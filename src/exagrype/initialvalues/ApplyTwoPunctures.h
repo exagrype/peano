@@ -74,6 +74,53 @@ namespace exagrype {
       double                                       t,
       double                                       mass
     );
+
+    /**
+     * Single black hole at the origin with linear momentum
+     *
+     * The same setup as singleBlackHole(), plus the Bowen-York momentum of
+     * the puncture (TwoPunctures' par_P_plus). The puncture then moves with a
+     * coordinate velocity of roughly momentum/mass. A vanishing momentum
+     * yields the data of singleBlackHole().
+     *
+     * @param mass     ADM mass of the black hole (TwoPunctures'
+     *                 target_M_plus).
+     * @param momentum Linear momentum of the black hole. All calls have to
+     *                 use the same mass and momentum, as the solution is
+     *                 computed only once.
+     */
+    void boostedBlackHole(
+      double* __restrict__ Q,
+      const tarch::la::Vector<Dimensions, double>& x,
+      double                                       t,
+      double                                       mass,
+      const tarch::la::Vector<3, double>&          momentum
+    );
+
+    /**
+     * Two black holes of the same bare mass at (+-separation/2, 0, 0)
+     *
+     * TwoPunctures with fixed bare masses (give_bare_mass), par_b =
+     * separation/2 and no centre offset. Without momentum, this is
+     * Brill-Lindquist data. The puncture at +separation/2 gets the linear
+     * momentum momentum, the other one the opposite momentum.
+     *
+     * Like singleBlackHole(), the routine solves TwoPunctures' elliptic
+     * problem upon the first call only, so all calls have to use the same
+     * parameters.
+     *
+     * @param bareMass   Bare mass of each puncture (par_m_plus, par_m_minus).
+     * @param separation Coordinate distance of the two punctures.
+     * @param momentum   Linear momentum of the puncture at +separation/2.
+     */
+    void binaryBlackHole(
+      double* __restrict__ Q,
+      const tarch::la::Vector<Dimensions, double>& x,
+      double                                       t,
+      double                                       bareMass,
+      double                                       separation,
+      const tarch::la::Vector<3, double>&          momentum
+    );
   } // namespace initialvalues
 } // namespace exagrype
 #endif

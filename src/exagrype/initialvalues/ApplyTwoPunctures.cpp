@@ -26,7 +26,28 @@ void exagrype::initialvalues::ApplyTwoPunctures(
 }
 
 namespace {
-  TP::TwoPunctures* createSingleBlackHole(double mass) {
+  void clearMomentaAndSpins(TP::TwoPunctures* twoPunctures) {
+    for (int d = 0; d < 3; d++) {
+      twoPunctures->par_P_plus[d]  = 0.0;
+      twoPunctures->par_S_plus[d]  = 0.0;
+      twoPunctures->par_P_minus[d] = 0.0;
+      twoPunctures->par_S_minus[d] = 0.0;
+    }
+  }
+
+  TP::TwoPunctures* solve(TP::TwoPunctures* twoPunctures) {
+    twoPunctures->grid_setup_method = "evaluation";
+    twoPunctures->TP_epsilon        = 1e-6;
+
+    twoPunctures->PrintParameters();
+    twoPunctures->Run();
+    return twoPunctures;
+  }
+
+  TP::TwoPunctures* createSingleBlackHole(
+    double                              mass,
+    const tarch::la::Vector<3, double>& momentum
+  ) {
     TP::TwoPunctures* result = new TP::TwoPunctures();
 
     result->par_b            = 1.0;
@@ -35,18 +56,33 @@ namespace {
     result->center_offset[2] = 0.0;
     result->target_M_plus    = mass;
     result->target_M_minus   = 0.0;
+    clearMomentaAndSpins(result);
     for (int d = 0; d < 3; d++) {
-      result->par_P_plus[d]  = 0.0;
-      result->par_S_plus[d]  = 0.0;
-      result->par_P_minus[d] = 0.0;
-      result->par_S_minus[d] = 0.0;
+      result->par_P_plus[d] = momentum[d];
     }
-    result->grid_setup_method = "evaluation";
-    result->TP_epsilon        = 1e-6;
+    return solve(result);
+  }
 
-    result->PrintParameters();
-    result->Run();
-    return result;
+  TP::TwoPunctures* createBinaryBlackHole(
+    double                              bareMass,
+    double                              separation,
+    const tarch::la::Vector<3, double>& momentum
+  ) {
+    TP::TwoPunctures* result = new TP::TwoPunctures();
+
+    result->par_b            = 0.5 * separation;
+    result->center_offset[0] = 0.0;
+    result->center_offset[1] = 0.0;
+    result->center_offset[2] = 0.0;
+    result->give_bare_mass   = true;
+    result->par_m_plus       = bareMass;
+    result->par_m_minus      = bareMass;
+    clearMomentaAndSpins(result);
+    for (int d = 0; d < 3; d++) {
+      result->par_P_plus[d]  = momentum[d];
+      result->par_P_minus[d] = -momentum[d];
+    }
+    return solve(result);
   }
 } // namespace
 
@@ -56,8 +92,42 @@ void exagrype::initialvalues::singleBlackHole(
   double                                       t,
   double                                       mass
 ) {
-  static TP::TwoPunctures* twoPunctures = createSingleBlackHole(mass);
+  static TP::TwoPunctures* twoPunctures = createSingleBlackHole(
+    mass,
+    {0.0, 0.0, 0.0}
+  );
   assertionNumericalEquals2(twoPunctures->target_M_plus, mass, x, t);
+  ApplyTwoPunctures(Q, x, t, twoPunctures, false);
+}
+
+void exagrype::initialvalues::boostedBlackHole(
+  double* __restrict__ Q,
+  const tarch::la::Vector<Dimensions, double>& x,
+  double                                       t,
+  double                                       mass,
+  const tarch::la::Vector<3, double>&          momentum
+) {
+  static TP::TwoPunctures* twoPunctures = createSingleBlackHole(mass, momentum);
+  assertionNumericalEquals2(twoPunctures->target_M_plus, mass, x, t);
+  assertionNumericalEquals2(twoPunctures->par_P_plus[0], momentum[0], x, t);
+  ApplyTwoPunctures(Q, x, t, twoPunctures, false);
+}
+
+void exagrype::initialvalues::binaryBlackHole(
+  double* __restrict__ Q,
+  const tarch::la::Vector<Dimensions, double>& x,
+  double                                       t,
+  double                                       bareMass,
+  double                                       separation,
+  const tarch::la::Vector<3, double>&          momentum
+) {
+  static TP::TwoPunctures* twoPunctures = createBinaryBlackHole(
+    bareMass,
+    separation,
+    momentum
+  );
+  assertionNumericalEquals2(twoPunctures->par_m_plus, bareMass, x, t);
+  assertionNumericalEquals2(twoPunctures->par_b, 0.5 * separation, x, t);
   ApplyTwoPunctures(Q, x, t, twoPunctures, false);
 }
 #endif

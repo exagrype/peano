@@ -52,6 +52,20 @@ def test_plain_fd4_keeps_halo_of_two():
     assert not hasattr(scheme, "kreiss_oliger_sigma")
 
 
+def test_volume_size_bounds_reach_the_scheme():
+    solver = exagrype.api.FOCCZ4Solver("CCZ4")
+    scheme = exagrype.api.FD4WithKODissipation(
+        solver,
+        patch_size=5,
+        rk_order=2,
+        kreiss_oliger_sigma=8.0,
+        min_volume_size=0.1,
+        max_volume_size=0.3,
+    )
+    assert scheme.min_volume_size == 0.1
+    assert scheme.max_volume_size == 0.3
+
+
 def test_dissipation_applies_to_all_unknowns_by_default():
     solver = _solver()
     assert solver.numerical_scheme.dissipative_quantities == list(range(58))

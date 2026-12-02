@@ -41,6 +41,7 @@ set(AHF_CORE_SOURCES
   interpolated-surface-residual.cpp
   diagnostics.cpp
   iteration.cpp
+  peano-input.cpp
 )
 
 set(AHF_CORE_HEADERS
@@ -262,6 +263,10 @@ if(ENABLE_CCZ4_AHF_TESTS)
   add_executable(ahf-iteration-tests test/iteration/IterationTests.cpp)
   target_link_libraries(ahf-iteration-tests PRIVATE ApparentHorizonFinderCore)
   add_test(NAME ahf-iteration-tests COMMAND ahf-iteration-tests)
+
+  add_executable(ahf-peano-input-tests test/peano-input/PeanoInputTests.cpp)
+  target_link_libraries(ahf-peano-input-tests PRIVATE ApparentHorizonFinderCore)
+  add_test(NAME ahf-peano-input-tests COMMAND ahf-peano-input-tests)
 
   # Figure-data generator for figures/plot-triangle-horizon.py. Deliberately not
   # an add_test: it asserts nothing, it writes a JSON history of the Newton
