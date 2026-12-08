@@ -1,10 +1,10 @@
 # Apparent Horizon Finder Build Notes
 
-This folder contains ExaGRyPE's apparent-horizon-finder (AHF) code. At the moment it is a standalone CMake postprocessing tool for VTK/VTU snapshots, not part of the ExaGRyPE library; on-the-fly use inside a simulation is planned (see below).
+This folder contains ExaGRyPE's apparent-horizon-finder (AHF) code. It builds as a standalone CMake postprocessing tool for VTK/VTU snapshots, and its core is also part of the ExaGRyPE library, so a simulation can run it on the data in memory (see On-The-Fly Use below).
 
 The source split is:
 
-- `peano-input.*`: on-the-fly input from Peano data structures
+- `peano-input.*`: on-the-fly input from the patches of a running Peano simulation
 - `file-input.*`: offline input from files, currently intended for VTK/VTU data
 - `output.*`: shared output helpers for both on-the-fly and offline modes
 - `interpolation.*`, `assemble-matrix.*`, `iteration.*`: shared AHF numerical pipeline pieces
@@ -54,7 +54,7 @@ Newton drives the expansion $\Theta$ to zero only through its spectral projectio
 
 Near the separation where a common horizon disappears it becomes strongly distorted, and at too low an `lMax` the same bound also rejects it as unresolved; raise `lMax` there.
 
-For several black holes, `FindApparentHorizons` with `AHCommonHorizonSearchOptions` first searches each individual horizon, then plans common searches. A pair is planned when the gap between its individual horizons is at most `searchMargin` plus `searchMarginPerMass` (0.5) times the sum of the two masses given. A common horizon forms while the individual ones are still apart: on equal-mass Brill–Lindquist data it exists up to a separation of $0.766\,M$ ($1.532$ for two unit masses, as published), where the individual horizons are still $0.414\,M$ apart. This margin was calibrated on data at $t = 0$; on evolved data, whose coordinates differ, it has not been measured. An individual search started too large can converge to the common horizon, which passes every other check, so each individual search rejects a surface that encloses another black hole's `physicalPosition` and tries its next attempt (`individualsExcludeOtherBlackHoles`, on by default). `FindBinaryMergerHorizons` plans its common search with the same margin, keeps each component from enclosing the other, and validates its common result (`commonValidation`).
+For several black holes, `FindApparentHorizons` with `AHCommonHorizonSearchOptions` first searches each individual horizon, then plans common searches. A pair is planned when the gap between its individual horizons is at most `searchMargin` plus `searchMarginPerMass` (0.5) times the sum of the two masses given. A common horizon forms while the individual ones are still apart: on equal-mass Brill–Lindquist data it exists up to a separation of $0.766\,M$ ($1.532$ for two unit masses, as published), where the individual horizons are still $0.414\,M$ apart. This margin was calibrated on data at $t = 0$; on evolved data, whose coordinates differ, it has not been measured. An individual search started too large can converge to the common horizon, which passes every other check, so each individual search rejects a surface that encloses another black hole's `physicalPosition` and tries its next attempt (`individualsExcludeOtherBlackHoles`, on by default). From a starting sphere that reaches the other black hole, the search can also converge to a surface that passes next to it, where the data are not resolved, with far too large an area. With `individualsExclusionFraction` below 1, the excluded point lies that fraction of the way to the other black hole instead. The in-memory search of `exagrype/horizons` uses 2/3: on Brill–Lindquist binaries the individual horizons reach at most half of the way, such surfaces more than 0.8 of it. `FindBinaryMergerHorizons` plans its common search with the same margin, keeps each component from enclosing the other, and validates its common result (`commonValidation`).
 
 For several black holes, give the postprocessor each puncture's position and mass instead of `--radius`:
 
@@ -123,6 +123,7 @@ ahf-io-tests
 ahf-interpolation-tests
 ahf-assemble-matrix-tests
 ahf-iteration-tests
+ahf-peano-input-tests
 ahf-harmonics-tests
 ahf-spectral-solver-tests
 ahf-spacetimes-tests
@@ -139,9 +140,19 @@ They can also be run directly:
 ./build/ahf-iteration-tests
 ```
 
-## On-The-Fly Use (planned)
+## On-The-Fly Use
 
-On-the-fly use inside an ExaGRyPE simulation is not available yet. The `--with-ahf` flag of the old `applications/exahype2/ccz4/ccz4.py` script has been removed, as ExaGRyPE runs are now built through `exagrype.api` (see `benchmarks/exagrype`). The plan is to compile the core into the ExaGRyPE library and add an `exagrype.api` action set that switches the finder on with `-DIncludeApparentHorizonFinder`. The Peano-side input, `peano-input.*` (`ReadGridFromPeano`), is still a stub. The on-the-fly build will not compile `file-input.cpp`, so it will not require VTK.
+`exagrype.api.CollectRegion` runs the finder while an ExaGRyPE simulation runs, without writing snapshots. The collector is a plotter: in the plot phase, it copies the fourteen AHF fields of the cells around the black holes into memory, and `ReadGridFromPeano()` (`peano-input.*`) turns these patches into `GridData`. The coupling itself, i.e. the collection, the tracking of the punctures, MPI and the output, lives in `src/exagrype/horizons`, as it needs the Peano runtime; this folder stays independent of Peano. The ExaGRyPE library compiles the core of this folder, but neither `file-input.cpp` nor `ahf-postprocess.cpp`, so it does not require VTK.
+
+The search and the puncture tracking of `src/exagrype/horizons` (`HorizonSearch.*`, `Punctures.*`) need only this core, so `-DENABLE_CCZ4_AHF_TESTS=ON` builds their tests here as well, without Peano: `horizons-punctures-tests`, `horizons-horizon-search-tests` and `horizons-tracking-tests` (`ctest -L horizons`). The tracking tests run sequences of collections as `HorizonTracker` does, with the functions it decides with, on Brill-Lindquist data and on empty, distant, non-finite and holed regions; ctest runs each of them on its own (`horizons-tracking-head-on-tests`, ...). `HORIZONS_TEST_ITERATIONS=10` runs ten times as many random cases.
+
+The single black hole benchmark shows the use (`benchmarks/exagrype/single-black-hole`, options `--ahf-*`):
+
+```bash
+python3 single-black-hole.py --scheme fv --variant profile --ahf-interval 0.5
+```
+
+The design decisions are written down in `src/exagrype/horizons/adrs`.
 
 ## Cleaning
 

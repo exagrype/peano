@@ -331,7 +331,8 @@ AHHorizonCatalogue FindApparentHorizons(
   const CartesianPointInterpolator interpolator(gridData, options.interpolation);
   const AHMultiHorizonOptions individualOptions{
     MakeIndividualHorizonTargets(
-      options.blackHoles, options.individualsExcludeOtherBlackHoles),
+      options.blackHoles, options.individualsExcludeOtherBlackHoles,
+      options.individualsExclusionFraction),
     options.lMax,
     options.interpolation, options.solver};
   AHHorizonCatalogue catalogue;

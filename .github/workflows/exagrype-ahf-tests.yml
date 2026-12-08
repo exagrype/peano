@@ -1,8 +1,9 @@
 name: AHF tests
 
-# Runs on a push to any branch that touches the module, so a branch in a fork
-# is checked before its PR is opened, and on PRs into the shared ExaGRyPE
-# branches that touch it. The PR path filter keeps the job off unrelated PRs,
+# Runs on a push to any branch that touches the module, or src/exagrype/horizons
+# whose search and puncture tracking its CMake build tests, so a branch in a
+# fork is checked before its PR is opened, and on PRs into the shared ExaGRyPE
+# branches that touch them. The PR path filter keeps the job off unrelated PRs,
 # such as the frequent p4 -> exagrype merges upstream. It also means the job
 # cannot be a required check, since a PR that does not trigger it could never
 # be merged: drop the filter before a ruleset requires it.
@@ -10,6 +11,7 @@ on:
   push:
     paths:
       - src/exagrype/ahf/**
+      - src/exagrype/horizons/**
       - .github/workflows/exagrype-ahf-tests.yml
   pull_request:
     branches:
@@ -17,6 +19,7 @@ on:
       - exagrype-*
     paths:
       - src/exagrype/ahf/**
+      - src/exagrype/horizons/**
       - .github/workflows/exagrype-ahf-tests.yml
   workflow_dispatch:
 
@@ -44,7 +47,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: src/exagrype/ahf
+          sparse-checkout: |
+            src/exagrype/ahf
+            src/exagrype/horizons
 
       - name: Configure
         run: >
@@ -72,7 +77,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: src/exagrype/ahf
+          sparse-checkout: |
+            src/exagrype/ahf
+            src/exagrype/horizons
 
       - name: Configure
         run: >

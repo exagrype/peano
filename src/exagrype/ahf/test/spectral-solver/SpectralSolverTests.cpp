@@ -79,6 +79,7 @@ void testNewtonConvergesToKnownSphere() {
   const SpectralNewtonResult result = SolveSpectralNewton(basis, residual, initial);
 
   assert(result.converged);
+  assert(result.stop == SpectralNewtonStop::Converged);
   assert(approxEqual(result.coefficients[0], targetRadius * std::sqrt(4.0 * std::numbers::pi), 1.0e-8));
   for (std::size_t j = 1; j < basis.nModes; ++j) {
     assert(approxEqual(result.coefficients[j], 0.0, 1.0e-8));
@@ -170,6 +171,7 @@ void testNonFiniteInitialResidualIsNotConvergence() {
 
   assert(!result.converged);
   assert(result.message.find("non-finite residual") != std::string::npos);
+  assert(result.stop == SpectralNewtonStop::InitialGuessNotEvaluable);
   std::cout
     << "An all-NaN initial residual reports \"" << result.message << "\""
     << std::endl;
@@ -257,6 +259,7 @@ void testLUFailureIsNotConvergence() {
   assert(!result.converged);
   assert(result.iterations == 1);
   assert(result.message.rfind("LU failure", 0) == 0);
+  assert(result.stop == SpectralNewtonStop::LinearSolveFailed);
   assert(result.coefficients == initial);
 
   std::cout << "A singular Jacobian reports \"" << result.message << "\"" << std::endl;
@@ -293,6 +296,7 @@ void testLineSearchFailure() {
   assert(!worse.converged);
   assert(worse.iterations == 1);
   assert(worse.message == "line search failed (no trial step reduced the residual)");
+  assert(worse.stop == SpectralNewtonStop::NoDescent);
   assert(worse.coefficients == initial);
 
   const SpectralNewtonResult unevaluable = SolveSpectralNewton(
@@ -300,6 +304,7 @@ void testLineSearchFailure() {
   assert(!unevaluable.converged);
   assert(unevaluable.iterations == 1);
   assert(unevaluable.message == "line search failed (every trial surface was non-finite)");
+  assert(unevaluable.stop == SpectralNewtonStop::NoEvaluableTrialSurface);
 
   std::cout << "A failed line search stops the solve and names the reason" << std::endl;
 }

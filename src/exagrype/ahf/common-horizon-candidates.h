@@ -94,10 +94,16 @@ void ValidateAHPhysicalBlackHoles(
  * With excludeOtherBlackHoles, each target excludes the other black holes'
  * physical positions, so that an individual search cannot settle on a surface
  * around another black hole, such as the common horizon.
+ *
+ * With an exclusionFraction below 1, the excluded point lies that fraction of
+ * the way from the black hole to the other one, so the surface must also stay
+ * away from the other black hole. A black hole without a physical position
+ * excludes the other positions themselves.
  */
 std::vector<AHHorizonTarget> MakeIndividualHorizonTargets(
   const std::vector<AHPhysicalBlackHole>& blackHoles,
-  bool excludeOtherBlackHoles = true
+  bool excludeOtherBlackHoles = true,
+  double exclusionFraction = 1.0
 );
 
 void ValidateAHCommonHorizonCandidateOptions(

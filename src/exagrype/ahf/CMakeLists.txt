@@ -41,6 +41,7 @@ set(AHF_CORE_SOURCES
   interpolated-surface-residual.cpp
   diagnostics.cpp
   iteration.cpp
+  peano-input.cpp
 )
 
 set(AHF_CORE_HEADERS
@@ -262,6 +263,38 @@ if(ENABLE_CCZ4_AHF_TESTS)
   add_executable(ahf-iteration-tests test/iteration/IterationTests.cpp)
   target_link_libraries(ahf-iteration-tests PRIVATE ApparentHorizonFinderCore)
   add_test(NAME ahf-iteration-tests COMMAND ahf-iteration-tests)
+
+  add_executable(ahf-peano-input-tests test/peano-input/PeanoInputTests.cpp)
+  target_link_libraries(ahf-peano-input-tests PRIVATE ApparentHorizonFinderCore)
+  add_test(NAME ahf-peano-input-tests COMMAND ahf-peano-input-tests)
+
+  # The search and the puncture tracking of src/exagrype/horizons, which
+  # ExaGRyPE runs on the data in memory, need only this core and the
+  # standard library, so their tests build without Peano. HorizonTracker and
+  # RegionBuffer need MPI and Peano and stay out; the tests call the
+  # functions they decide with.
+  set(HORIZONS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../horizons)
+  add_library(ExaGRyPEHorizonSearch STATIC
+    ${HORIZONS_DIR}/Punctures.cpp
+    ${HORIZONS_DIR}/HorizonSearch.cpp)
+  target_include_directories(ExaGRyPEHorizonSearch
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+  target_link_libraries(ExaGRyPEHorizonSearch PUBLIC ApparentHorizonFinderCore)
+  foreach(test IN ITEMS Punctures HorizonSearch Tracking)
+    string(REGEX REPLACE "([a-z])([A-Z])" "\\1-\\2" name ${test})
+    string(TOLOWER "horizons-${name}-tests" name)
+    add_executable(${name} ${HORIZONS_DIR}/tests/${test}Tests.cpp)
+    target_link_libraries(${name} PRIVATE ExaGRyPEHorizonSearch)
+  endforeach()
+  add_test(NAME horizons-punctures-tests COMMAND horizons-punctures-tests)
+  add_test(NAME horizons-horizon-search-tests COMMAND horizons-horizon-search-tests)
+  # One ctest per tracking test, so that ctest --parallel runs them together
+  set(HORIZONS_TESTS horizons-punctures-tests horizons-horizon-search-tests)
+  foreach(case IN ITEMS degenerate drift head-on random-binaries)
+    add_test(NAME horizons-tracking-${case}-tests COMMAND horizons-tracking-tests ${case})
+    list(APPEND HORIZONS_TESTS horizons-tracking-${case}-tests)
+  endforeach()
+  set_tests_properties(${HORIZONS_TESTS} PROPERTIES LABELS horizons)
 
   # Figure-data generator for figures/plot-triangle-horizon.py. Deliberately not
   # an add_test: it asserts nothing, it writes a JSON history of the Newton

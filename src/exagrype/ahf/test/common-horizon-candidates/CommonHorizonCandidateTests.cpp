@@ -69,6 +69,27 @@ void TestPhysicalConfigurationConversion() {
   assert(including[0].excludedPoints.empty());
   assert(including[1].excludedPoints.empty());
 
+  // With a fraction, the excluded point lies that far towards the other
+  // black hole; without an own position, at the other black hole.
+  placed[1].physicalPosition = ReferencePoint{2.0, 3.0, 0.0};
+  const auto closer = MakeIndividualHorizonTargets(placed, true, 0.75);
+  assert(std::abs(closer[0].excludedPoints[0].x - 1.5) < 1.0e-12);
+  assert(std::abs(closer[0].excludedPoints[0].y - 2.25) < 1.0e-12);
+  assert(std::abs(closer[1].excludedPoints[0].x - 0.5) < 1.0e-12);
+  assert(std::abs(closer[1].excludedPoints[0].y - 0.75) < 1.0e-12);
+  auto unplaced = placed;
+  unplaced[0].physicalPosition.reset();
+  const auto fallback = MakeIndividualHorizonTargets(unplaced, true, 0.75);
+  assert(fallback[0].excludedPoints.size() == 1);
+  assert(fallback[0].excludedPoints[0].x == 2.0);
+  assert(fallback[1].excludedPoints.empty());
+  for (const double fraction : {0.0, 1.5, std::nan("")}) {
+    bool rejected = false;
+    try { (void)MakeIndividualHorizonTargets(placed, true, fraction); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+  }
+
   bool threw = false;
   auto invalid = blackHoles;
   invalid[1].id = "A";

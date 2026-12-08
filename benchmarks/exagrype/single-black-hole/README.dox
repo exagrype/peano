@@ -241,6 +241,40 @@ smallest volume, one level makes the time step three times smaller.
 </div>
 
 
+## Apparent horizons in memory
+
+With `--ahf-interval`, the benchmark looks for the apparent horizon in regular time intervals, on the data in
+memory, without writing any snapshot (exagrype.api.CollectRegion, src/exagrype/horizons). In the plot phase, the
+code copies the fields the finder needs of a box around the puncture, the global master runs the finder of
+src/exagrype/ahf on them, and every search appends one line per horizon to `horizons-CCZ4.csv` in the output
+directory:
+
+    python3 single-black-hole.py --scheme fv --variant profile --ahf-interval 0.5 --ahf-half-width 2
+
+For the black hole at rest, the irreducible mass `M_irr` of the horizon is the mass `--mass`. The options of the
+group "in-memory horizon finder" of `--help` steer the search:
+
+| Option | Effect |
+| ------ | ------ |
+| `--ahf-half-width`, `--ahf-lmax`, `--ahf-support` | size of the box, resolution of the surface and of the interpolation |
+| `--ahf-follow` | the box moves to where the black hole will be at the next search |
+| `--ahf-auto-size`, `--ahf-min-margin`, `--ahf-max-half-width` | the box takes the size the horizon needs |
+| `--ahf-retry` | if the data do not suffice, search again with a larger box after the next time step |
+| `--ahf-max-puncture-speed` | ignore jumps of the minimum of phi which the black hole cannot have made |
+| `--ahf-async` | the finder runs in the background while the simulation goes on |
+| `--boost` | the black hole gets a linear momentum along x, i.e. it moves through the mesh |
+| `--binary-separation`, `--binary-bare-mass`, `--ahf-common-always` | two black holes: individual and common horizons |
+| `--amr-follow` | the refinement of `--amr-levels` follows the punctures the finder tracks |
+
+`horizons-CCZ4-timing.csv` records how long each search blocked the simulation. The design decisions behind the
+finder, the asynchronous search, the retry and `--amr-follow` are written down in src/exagrype/horizons/adrs.
+
+<div style="background-color: #ffc ; padding: 10px; border: 1px solid green;"> 
+  `--amr-follow` only refines: the mesh is never coarsened behind a moving black hole, as Peano erases a parent
+  only if its whole neighbourhood asks for it. A black hole which moves far therefore leaves a refined trail.
+</div>
+
+
 ## Study of numerical schemes
 
 The script studies-single-black-hole.py with the argument `schemes` builds and runs

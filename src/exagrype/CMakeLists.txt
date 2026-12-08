@@ -9,10 +9,16 @@ if(NOT WITH_GSL)
   list(FILTER SOURCES EXCLUDE REGEX "/twopunctures/")
   list(FILTER HEADERS EXCLUDE REGEX "/twopunctures/")
 endif()
-# The apparent-horizon finder is a standalone postprocessing tool with its own
-# build (ahf/CMakeLists.txt), not part of the ExaGRyPE library
-list(FILTER SOURCES EXCLUDE REGEX "/ahf/")
-list(FILTER HEADERS EXCLUDE REGEX "/ahf/")
+# The apparent-horizon finder has its own build (ahf/CMakeLists.txt) for the
+# postprocessing tool and the tests. Its core is part of the ExaGRyPE library
+# as well, so a simulation can run it on the data in memory (horizons/). The
+# snapshot reader (it needs VTK), the postprocessing executable and the tests
+# stay out.
+list(FILTER SOURCES EXCLUDE REGEX "/ahf/(file-input|ahf-postprocess\\.cpp|test/|figures/)")
+list(FILTER HEADERS EXCLUDE REGEX "/ahf/(file-input|ahf-postprocess\\.cpp|test/|figures/)")
+# The tests of horizons/ are programs of their own, built by ahf/CMakeLists.txt
+list(FILTER SOURCES EXCLUDE REGEX "/horizons/tests/")
+list(FILTER HEADERS EXCLUDE REGEX "/horizons/tests/")
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SOURCES})
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${HEADERS})
 

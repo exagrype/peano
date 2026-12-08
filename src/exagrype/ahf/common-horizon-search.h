@@ -111,6 +111,11 @@ struct AHCommonHorizonSearchOptions {
    * physicalPosition; see MakeIndividualHorizonTargets.
    */
   bool individualsExcludeOtherBlackHoles = true;
+  /**
+   * Fraction of the way to another black hole at which the excluded point of
+   * an individual surface lies; see MakeIndividualHorizonTargets.
+   */
+  double individualsExclusionFraction = 1.0;
   int lMax = 2;
   CartesianToSurfaceOptions interpolation{};
   SpectralNewtonOptions solver{};

@@ -140,3 +140,75 @@ def single_black_hole(mass: float = 1.0) -> exahype2.api.InitPointWisely:
 #endif
 """
     )
+
+
+def _vector(values) -> str:
+    return "{" + ", ".join(repr(float(v)) for v in values) + "}"
+
+
+def boosted_black_hole(
+    mass: float = 1.0, momentum=(0.0, 0.0, 0.0)
+) -> exahype2.api.InitPointWisely:
+    """!
+
+    Single black hole at the origin with linear momentum
+
+    Same TwoPunctures setup as single_black_hole(), plus the Bowen-York
+    momentum of the puncture, @see exagrype::initialvalues::boostedBlackHole().
+    The puncture then moves with a coordinate velocity of roughly
+    momentum/mass.
+
+    @param mass: float
+      ADM mass of the black hole.
+
+    @param momentum: 3-tuple of float
+      Linear momentum of the black hole.
+
+    """
+    return exahype2.api.InitPointWisely(
+        implementation=f"""
+#ifdef UseGSL
+  ::exagrype::initialvalues::boostedBlackHole(
+    Q, x, 0.0, {float(mass)!r}, {_vector(momentum)}
+  );
+#else
+#error "exagrype.api.initialvalues.boosted_black_hole() requires TwoPunctures: configure Peano with --with-gsl (or -DWITH_GSL=ON)"
+#endif
+"""
+    )
+
+
+def binary_black_hole(
+    bare_mass: float = 0.46477, separation: float = 2.0, momentum=(0.0, 0.0, 0.0)
+) -> exahype2.api.InitPointWisely:
+    """!
+
+    Two black holes of the same bare mass at (+-separation/2, 0, 0)
+
+    TwoPunctures with fixed bare masses, @see
+    exagrype::initialvalues::binaryBlackHole(). Without momentum, this is
+    Brill-Lindquist data. The defaults are those of the data sets of the
+    apparent-horizon finder's integration test (bare masses 0.46477).
+
+    @param bare_mass: float
+      Bare mass of each black hole.
+
+    @param separation: float
+      Coordinate distance of the two punctures.
+
+    @param momentum: 3-tuple of float
+      Linear momentum of the puncture at +separation/2. The other puncture
+      gets the opposite momentum.
+
+    """
+    return exahype2.api.InitPointWisely(
+        implementation=f"""
+#ifdef UseGSL
+  ::exagrype::initialvalues::binaryBlackHole(
+    Q, x, 0.0, {float(bare_mass)!r}, {float(separation)!r}, {_vector(momentum)}
+  );
+#else
+#error "exagrype.api.initialvalues.binary_black_hole() requires TwoPunctures: configure Peano with --with-gsl (or -DWITH_GSL=ON)"
+#endif
+"""
+    )
