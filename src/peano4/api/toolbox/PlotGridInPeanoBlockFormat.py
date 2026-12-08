@@ -17,7 +17,7 @@ class PlotGridInPeanoBlockFormat(ActionSet):
   NoMetaFile     = "no-meta-file"
   CountTimeSteps = "count-time-steps"
   
-  def __init__(self, filename, cell_unknown=None, time_stamp_evaluation=NoMetaFile, guard_predicate="true", additional_includes=""):
+  def __init__(self, filename, cell_unknown=None, time_stamp_evaluation=NoMetaFile, guard_predicate="true", additional_includes="", binary=False):
     """
       Plot only the grid structure
       
@@ -35,6 +35,13 @@ class PlotGridInPeanoBlockFormat(ActionSet):
       time_stamp_evaluation: String
          C++ expression returning a double. You can also hand in NoMetaFile
          or CountTimeSteps.         
+
+      binary: Boolean
+         Write the file with @ref tarch::plotter::griddata::blockstructured::PeanoBinaryPatchFileWriter
+         instead of the text writer. The grid holds five markers per cell
+         only, i.e. binary files are not much smaller, but they are written
+         and read the same way as the binary solution files. The suffix of the
+         file is .peano-patch-file in both cases.
           
     """
     super( PlotGridInPeanoBlockFormat, self ).__init__()
@@ -47,6 +54,7 @@ class PlotGridInPeanoBlockFormat(ActionSet):
     self.d[ "GUARD_PREDICATE" ]    = guard_predicate
     self.additional_includes       = additional_includes
     self.d[ "TIMESTAMP" ]          = time_stamp_evaluation
+    self.d[ "WRITER_CLASS" ]       = "PeanoBinaryPatchFileWriter" if binary else "PeanoTextPatchFileWriter"
     
 
   __Template_Constructor = """
@@ -121,31 +129,26 @@ class PlotGridInPeanoBlockFormat(ActionSet):
   static int counter = -1;
   counter++;
 
-  std::ostringstream snapshotFileName;
-  snapshotFileName << "{{FILENAME}}-" << counter;
-
-  if (tarch::mpi::Rank::getInstance().getNumberOfRanks()>1 ) {
-    snapshotFileName << "-rank-" << tarch::mpi::Rank::getInstance().getRank();
-  }
+  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
 
   {% if TIMESTAMP==\"""" + NoMetaFile + """\" %}
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName.str(), "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::NoIndexFile,
+  _writer = new tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}(
+    Dimensions, snapshotFileName, "{{FILENAME}}",
+    tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::IndexFileMode::NoIndexFile,
     0.0
   );
   {% elif TIMESTAMP==\"""" + CountTimeSteps + """\" %}
   static int timeStep = -1;
   timeStep++;
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName.str(), "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
+  _writer = new tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}(
+    Dimensions, snapshotFileName, "{{FILENAME}}",
+    tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::IndexFileMode::AppendNewData,
     timeStep
   );
   {% else %}
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName.str(), "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
+  _writer = new tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}(
+    Dimensions, snapshotFileName, "{{FILENAME}}",
+    tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::IndexFileMode::AppendNewData,
     {{TIMESTAMP}}
   );    
   {% endif %}
@@ -172,19 +175,21 @@ class PlotGridInPeanoBlockFormat(ActionSet):
 
 
   def get_attributes(self):
-    return """
+    return jinja2.Template("""
     static tarch::mpi::BooleanSemaphore                                              _semaphore;
     
     int                _treeNumber;
 
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter*                  _writer;
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::CellDataWriter*  _dataWriter;
-"""
+    tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}*                  _writer;
+    tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::CellDataWriter*  _dataWriter;
+""").render(**self.d)
 
 
   def get_includes(self):
     return """
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
+#include "tarch/plotter/griddata/blockstructured/PeanoBinaryPatchFileWriter.h"
+#include "tarch/plotter/SnapshotFileName.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 #include "tarch/mpi/Lock.h"

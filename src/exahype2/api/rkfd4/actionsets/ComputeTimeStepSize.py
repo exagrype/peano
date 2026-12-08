@@ -45,9 +45,10 @@ class ComputeTimeStepSize(AbstractRKFD4ActionSet):
     spending a traversal on it. Why the reduction over the cells happens
     elsewhere: a task that touches cells could not be of this kind.
 
-    The class is derived from exahype2.api.fv.actionsets.ComputeGlobalCFLCondition,
-    as rkfd4 does not depend on the Finite Volume package. Consult the
-    latter for details on the reduction over ranks.
+    The class mirrors exahype2.api.fv.actionsets.ComputeGlobalCFLCondition,
+    as rkfd4 does not depend on the Finite Volume package (exahype2.api ADR
+    0002). Both call the same C++ routines in exahype2/TimeStepping.h, which
+    document the reduction over the ranks.
 
     """
 
@@ -83,58 +84,32 @@ class ComputeTimeStepSize(AbstractRKFD4ActionSet):
         return self.cfl_constant is not None
 
     def get_body_of_unprepareTraversal(self):
+        """!
+
+        The CFL condition, the reduction over the ranks and the time step
+        bookkeeping are C++ routines, which the Finite Volumes share (@ref
+        exahype2.api.fv.actionsets.ComputeGlobalCFLCondition, exahype2.api ADR
+        0002): exahype2::computeGlobalAdmissibleTimeStepSize() and
+        exahype2::advanceGlobalTimeStep() in exahype2/TimeStepping.h.
+
+        """
         instance = "repositories::" + self._solver.get_name_of_global_instance()
         if self.is_adaptive:
-            admissible_time_step_size = f"""
-  const peano4::grid::GridStatistics globalStatistics = peano4::parallel::SpacetreeSet::getInstance().getGridStatistics();
-  const double                       globalMinGridCellH = tarch::la::max( globalStatistics.getMinH() ) / {self.patch_size};
-
-  double localMaxEigenvalue  = {instance}.getAndResetMaxEigenvalue();
-  double globalMaxEigenvalue = localMaxEigenvalue;
-  #ifdef Parallel
-  tarch::mpi::Rank::getInstance().allReduce(
-    &localMaxEigenvalue, &globalMaxEigenvalue, 1, MPI_DOUBLE, MPI_MAX,
-    [&]() -> void {{ tarch::services::ServiceRepository::getInstance().receiveDanglingMessages(); }}
-  );
-  #endif
-  const double admissibleTimeStepSize = {self.cfl_constant!r} * globalMinGridCellH / globalMaxEigenvalue / Dimensions;
-"""
+            new_time_step_size = f"::exahype2::computeGlobalAdmissibleTimeStepSize( {instance}.getAndResetMaxEigenvalue(), {self.cfl_constant!r}, {self.patch_size} )"
         else:
-            admissible_time_step_size = f"""
-  const double admissibleTimeStepSize = {self.time_step_size!r};
-"""
-        return (
-            admissible_time_step_size
-            + f"""
-  // The time stamp advances by the time step size the update used,
-  // newTimeStepSize is the one the next update will use
-  const double usedTimeStepSize = {instance}.getMaxTimeStepSize();
-  const double newTimeStamp     = {instance}.getMaxTimeStamp() + usedTimeStepSize;
-  // The last time step is not truncated, i.e. it may overshoot MaxTerminalTime
-  const double newTimeStepSize  = admissibleTimeStepSize;
-
-  {instance}.updateCell( newTimeStepSize, newTimeStamp );
-  {instance}.finishTimeStep();
-  {instance}.startTimeStep(
-    {instance}.getMinTimeStamp(),
-    {instance}.getMaxTimeStamp(),
-    {instance}.getMinTimeStepSize(),
-    {instance}.getMaxTimeStepSize()
+            new_time_step_size = f"{self.time_step_size!r}"
+        return f"""
+  ::exahype2::advanceGlobalTimeStep(
+    {instance},
+    {new_time_step_size}
   );
-  logInfo( "unprepareTraversal()", "t=" << {instance}.getMaxTimeStamp() << ", new dt=" << newTimeStepSize );
 """
-        )
 
     def get_includes(self):
         return (
             AbstractRKFD4ActionSet.get_includes(self)
             + """
-#include <algorithm>
-#include "tarch/mpi/Rank.h"
-#include "tarch/services/ServiceRepository.h"
-#include "tarch/la/VectorOperations.h"
-#include "peano4/parallel/SpacetreeSet.h"
-#include "peano4/grid/grid.h"
+#include "exahype2/TimeStepping.h"
 """
         )
 

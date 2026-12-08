@@ -110,10 +110,7 @@ class SetupSimulationOverRegularGrid(Solver.GridConstruction):
         self._construct_task_graph(exahype2_project, peano_project, setup_simulation)
         self._report_task_graph(setup_simulation)
 
-    def _construct_task_graph(self,
-                              exahype2_project,
-                              peano_project,
-                              setup_simulation):
+    def _construct_task_graph(self, exahype2_project, peano_project, setup_simulation, switch_off_load_balancing: bool = True):
         """!
 
         Add the tasks of the setup over a regular mesh to setup_simulation
@@ -138,9 +135,7 @@ class SetupSimulationOverRegularGrid(Solver.GridConstruction):
                                                                 entity=peano4.api.taskgraph.Task.GridEntity.CELL,
                                                                 task_has_to_repeat=(
                                                                     "not peano4::grid::isGridStationary( peano4::parallel::SpacetreeSet::getInstance().getGridStatistics() )"
-                                                                    " or ( ::toolbox::loadbalancing::LoadBalancingService::getInstance().hasLoadBalancing()"
-                                                                    " and ( not ::toolbox::loadbalancing::LoadBalancingService::getInstance().getLoadBalancing()->hasStagnated()"
-                                                                    " or not ::toolbox::loadbalancing::LoadBalancingService::getInstance().getLoadBalancing()->hasMeshBeenStationary() ) )"
+                                                                    " or " + toolbox.loadbalancing.api.actionsets.LoadBalancing.IS_LOAD_BALANCING_BUSY
                                                                 )
                                                                 )
         consolidate_load_balancing_task       = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Consolidate mesh",
@@ -187,14 +182,13 @@ class SetupSimulationOverRegularGrid(Solver.GridConstruction):
         # Once the mesh is constructed, switch the load balancing off and let
         # the mesh consolidate: we keep on running mesh sweeps until the
         # mesh is stationary and the most recent splits have been carried out.
-        consolidate_balance_task = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Consolidate load balancing", entity=peano4.api.taskgraph.Task.GridEntity.GLOBAL)
-        consolidate_balance_task.add_action_set(
-            toolbox.loadbalancing.api.actionsets.ToggleLoadBalancing(
-                enable_load_balancing=False, plug_into_prepare_traversal=True
-            )
-        )
-        consolidate_balance_task.add_action_set(toolbox.loadbalancing.api.actionsets.LoadBalancing())
-        consolidate_balance_task.add_dependency(consolidate_load_balancing_task)
+        # A subclass which refines the mesh further after the initial condition
+        # (switch_off_load_balancing=False) switches the load balancing off
+        # itself once it has finished (create_switch_off_load_balancing_task()).
+        consolidate_balance_task = None
+        if switch_off_load_balancing:
+            consolidate_balance_task = self.create_switch_off_load_balancing_task()
+            consolidate_balance_task.add_dependency(consolidate_load_balancing_task)
 
         initial_condition_task        = peano4.api.taskgraph.Task(name=f"{self._solver.name} Initial condition", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
         initial_condition_task.tags.add(self.FinishedInitialRegularMeshSetup)
@@ -251,7 +245,8 @@ class SetupSimulationOverRegularGrid(Solver.GridConstruction):
 
         setup_simulation.add_task(refine_task)
         setup_simulation.add_task(consolidate_load_balancing_task)
-        setup_simulation.add_task(consolidate_balance_task)
+        if consolidate_balance_task is not None:
+            setup_simulation.add_task(consolidate_balance_task)
         setup_simulation.add_task(initial_condition_task)
         if initialise_auxiliary_variables_task is not None:
             setup_simulation.add_task(initialise_auxiliary_variables_task)
@@ -261,6 +256,29 @@ class SetupSimulationOverRegularGrid(Solver.GridConstruction):
         project_on_faces_task.use_cell(self._solver._patch, peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE)
         project_on_faces_task.use_face(self._solver._patch_overlap_update, peano4.api.taskgraph.Task.DataAccess.TEMPORARY)
         project_on_faces_task.use_face(self._solver._patch_overlap_current_time_step, peano4.api.taskgraph.Task.DataAccess.WRITE)
+
+    def create_switch_off_load_balancing_task(self):
+        """!
+
+        Create the task which switches the load balancing off for the time stepping
+
+        The load balancing is switched off after the last mesh sweep of the setup.
+        Strategies which hand out a finite list of instructions (the hardcoded
+        one) have switched themselves off by then. The task does not depend on
+        anything yet.
+
+        """
+        task = peano4.api.taskgraph.Task(
+            name=f"{self._solver.name}_Consolidate load balancing",
+            entity=peano4.api.taskgraph.Task.GridEntity.GLOBAL,
+        )
+        task.add_action_set(
+            toolbox.loadbalancing.api.actionsets.ToggleLoadBalancing(
+                enable_load_balancing=False, plug_into_prepare_traversal=True
+            )
+        )
+        task.add_action_set(toolbox.loadbalancing.api.actionsets.LoadBalancing())
+        return task
 
     def _report_task_graph(self, setup_simulation):
         """!

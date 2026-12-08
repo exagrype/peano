@@ -45,6 +45,10 @@ Search for some common flaws in lots of projects:
    without that mode as a bug. Do NOT flag compute kernels and the code which DSLs generate for them: they decide themselves how to
    handle their memory. Details and exceptions are in the section "Memory allocation" of conventions.dox.
 
+8. Job scripts for batch systems (SLURM `.slurm`, `.slm`, `.sbatch`, ...) and similar machine-specific meta data
+   (module lists, queue names, accounts) do not belong into this repository. They live in repositories built on top of Peano.
+   Flag any such file, and any documentation that refers to one. See the section "Repository organisation" of conventions.dox.
+
 If we find such flaws, report them to the user.
 
 

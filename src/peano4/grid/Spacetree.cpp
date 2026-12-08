@@ -142,7 +142,11 @@ void peano4::grid::Spacetree::traverse(TraversalObserver& observer, bool calledF
   if (_spacetreeState == SpacetreeState::EmptyRun or _spacetreeState == SpacetreeState::NewFromSplit or _spacetreeState == SpacetreeState::Joining) {
     _gridControlEvents.clear();
   } else {
-    _gridControlEvents = merge(observer.createGridControlEventsForNextTraversal());
+    // Shrinking the merged refinement boxes has to be the very last step
+    // before the evaluation, see postprocessMergedRefinementBoxes()
+    _gridControlEvents = postprocessMergedRefinementBoxes(
+      merge(observer.createGridControlEventsForNextTraversal()), _root.getX(), _root.getH()
+    );
 
     if (not _gridControlEvents.empty()) {
       tarch::logging::Statistics::getInstance().log(

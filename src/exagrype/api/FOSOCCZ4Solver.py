@@ -167,7 +167,9 @@ class FOSOCCZ4Solver(CCZ4SolverBase):
           routines which fill all 58 entries.
 
         """
-        super().__init__(name, self.Unknowns, parameters)
+        new_parameters = parameters if parameters is not None else {}
+        new_parameters.update({"SecondOrder": False})
+        super().__init__(name, self.Unknowns, new_parameters)
         if initial_condition is None:
             initial_condition = initialvalues.gauge_wave_evolved_variables()
         self._check_initial_condition(initial_condition)

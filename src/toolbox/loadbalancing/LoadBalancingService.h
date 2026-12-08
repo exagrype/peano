@@ -93,6 +93,19 @@ class toolbox::loadbalancing::LoadBalancingService {
     bool hasLoadBalancing() const;
 
     /**
+     * Does the installed load balancing still have work to do
+     *
+     * Mesh sweeps of a setup repeat while this holds: a strategy is busy if
+     * it has not stagnated yet, or if the mesh has not been stationary for a
+     * sweep after its last activity (see AbstractLoadBalancing::hasStagnated()
+     * and AbstractLoadBalancing::hasMeshBeenStationary()). Newly created trees
+     * need these sweeps to receive their cells.
+     *
+     * @return False if no strategy is installed.
+     */
+    bool isLoadBalancingBusy() const;
+
+    /**
      * Delete the installed load balancing strategy (if any) and reset the
      * service, i.e. getLoadBalancing() returns nullptr afterwards.
      */

@@ -112,6 +112,47 @@ peano4::grid::merge(...)  merge two adjacent events ((refinementControl=Refine,o
      * filled this gap, and Peano coarsened cells which had not asked for it.
      */
     void testMergeDoesNotFillGaps();
+
+    /**
+     * merge() and postprocessMergedRefinementBoxes() on unscaled cell boxes
+     *
+     * The events mirror exahype2::RefinementControl, i.e. unscaled cells of
+     * size 1/3 whose faces are subject to round-off. A block of 2^d cells and
+     * a slab of two cells, which is one cell thick, are merged and shrunk
+     * strictly into their cells. An isolated cell and a cell at the domain
+     * boundary are expanded by 10%. An erase event stays unaltered.
+     */
+    void testPostprocessMergedRefinementBoxes();
+
+    /**
+     * The refinement pattern has to be invariant under 90 degree rotations
+     *
+     * We take refinement requests which are invariant under all 90 degree
+     * rotations of the mesh: All cells of a lattice of 11^d cells whose centre
+     * lies within a ball around the lattice's centre cell, for several radii.
+     * The requests are unscaled cell boxes, as exahype2::RefinementControl
+     * issues them. They run through merge() and
+     * postprocessMergedRefinementBoxes(), and the test then derives the cells
+     * which the spacetree would refine: every cell which overlaps a box
+     * (peano4::grid::overlaps(), i.e. the closed interval, plus the mesh size
+     * test of Spacetree::evaluateGridControlEvents()) marks its vertices, and
+     * every cell with a marked vertex is refined. The lattice lies far away
+     * from the domain boundary, so the boundary rule of the postprocessing
+     * does not interfere. The refined cells have to be invariant under the
+     * same rotations as the requests (one rotation in 2d, three in 3d).
+     *
+     * Two ingredients make the pattern invariant. First,
+     * postprocessMergedRefinementBoxes() must not depend on how merge()
+     * decomposes a region into boxes, so it expands isolated requests only.
+     * Second, merge() fuses refine events with a tolerance of 0. With the
+     * former default of 0.1, merge() fused two boxes if their bounding box
+     * covered at most 10% more than the boxes themselves, greedily along a
+     * fixed order of the axes. The bounding boxes then covered cells which
+     * had not asked for refinement, and which cells these were depended on
+     * the orientation of the region: the test failed for radius^2=10 in 2d
+     * and 3d.
+     */
+    void testRotationalSymmetryOfRefinementPattern();
   public:
     GridControlEventTest();
     virtual void run() override;

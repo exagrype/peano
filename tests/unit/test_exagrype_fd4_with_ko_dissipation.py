@@ -1,3 +1,4 @@
+import re
 import types
 
 import pytest
@@ -28,7 +29,9 @@ def _construct_time_step(solver, directory):
     solver, which registers the kernel terms first
     """
     solver._register_kernel_terms()
-    exahype2_project = types.SimpleNamespace(periodic_BC=[True, True, True])
+    exahype2_project = types.SimpleNamespace(
+        periodic_BC=[True, True, True], _dimensions=3
+    )
     peano_project = peano4.api.Project(["probe"], "probe", str(directory))
     time_step = peano4.api.taskgraph.Graph()
     solver.numerical_scheme.construct_output(exahype2_project, peano_project, time_step)
@@ -103,6 +106,7 @@ def test_dissipation_runs_after_right_hand_side_in_each_stage(tmp_path):
 def test_kernel_call_takes_no_dissipation_argument(tmp_path):
     solver = _solver()
     _construct_time_step(solver, tmp_path)
-    # The kernel gets the halo of three, and the functors follow patchData directly
-    assert "<\n    5,\n    3,\n    58,\n    0\n>" in solver.compute_kernel_call
-    assert "(\n    patchData,\n    [&](" in solver.compute_kernel_call
+    # dslhype2 builds the halo of the scheme into the kernel (as H), i.e. the call
+    # has no template arguments. The functors follow patchData directly.
+    assert solver.numerical_scheme.overlap == 3
+    assert re.search(r"\(\n    patchData,\n\s*\[&\]\(", solver.compute_kernel_call)

@@ -110,7 +110,7 @@ namespace {"::".join(function.namespace)} {{
 
         external_functions = []
         assert(function.function_map is not None)
-        for name, external_function in function.function_map.items():
+        for name, external_function in list(function.function_map.items()) + list(function.utility_functions.items()):
             external_parameter_types = []
             for argument_type in external_function.argument_types.values():
                 if isinstance(argument_type, TArray):
@@ -124,6 +124,16 @@ namespace {"::".join(function.namespace)} {{
                         )
                     )
                 elif isinstance(argument_type, TVector):
+                    #if isinstance(argument_type.base_type, TIndex):
+                    #    element_type = argument_type.base_type.print(self)
+                    #    assert(isinstance(element_type, Attribute))
+                    #    external_parameter_types.append(
+                    #        builtin.MemRefType(
+                    #            element_type,
+                    #            [argument_type.dimensions]
+                    #        )
+                    #    )
+                    #else:
                     element_type = argument_type.base_type.print(self)
                     assert(isinstance(element_type, Attribute))
                     external_parameter_types.append(
@@ -136,14 +146,25 @@ namespace {"::".join(function.namespace)} {{
                 else:
                     external_parameter_types.append(argument_type.print(self))
 
-            external_functions.append(
-                func.FuncOp(
-                    name=name.id + "Stateless",
-                    region=Region(),
-                    visibility=builtin.StringAttr("private"),
-                    function_type=(tuple(external_parameter_types), ()),
+            if external_function.return_type is None:
+                external_functions.append(
+                    func.FuncOp(
+                        name=name.id + "Stateless",
+                        region=Region(),
+                        visibility=builtin.StringAttr("private"),
+                        function_type=(tuple(external_parameter_types), ()),
+                    )
                 )
-            )
+            else:
+                external_parameter_types.append(external_function.return_type.print(self))
+                external_functions.append(
+                    func.FuncOp(
+                        name=name.id + "Stateless",
+                        region=Region(),
+                        visibility=builtin.StringAttr("private"),
+                        function_type=(tuple(external_parameter_types), ()),
+                    )
+                )
         
         module_op = builtin.ModuleOp(external_functions + [xdsl_function])
         self.xdsl_printer.print_op(module_op)
@@ -270,14 +291,30 @@ namespace {"::".join(function.namespace)} {{
         xdsl_function_call = func.CallOp(function_call.name.id + ("Stateless" if function_call.stateless else ""), argument_ssa_values, [])
         self.builders[-1].insert(xdsl_function_call)
     
-    def print_function_call_expression(self, function_call: FunctionCallStatement, indent_level: int = 0):
+    def print_function_call_expression(self, function_call: FunctionCallExpression, indent_level: int = 0):
         argument_ssa_values: list[SSAValue] = []
         for argument in function_call.arguments:
             argument_ssa_values.append(argument.print(self))
             assert(isinstance(argument_ssa_values[-1], SSAValue))
 
-        xdsl_function_call = func.CallOp(function_call.name.id + ("Stateless" if function_call.stateless else ""), argument_ssa_values, [])
+        assert(isinstance(function_call.return_type, TVector))
+        output_alloc = memref.AllocaOp.get(
+            return_type=function_call.return_type.base_type.print(self),
+            shape=[function_call.return_type.dimensions]
+        )
+        cast_op = memref.CastOp.get(output_alloc.memref, 
+            builtin.MemRefType(
+                function_call.return_type.base_type.print(self),
+                [builtin.DYNAMIC_INDEX],
+                builtin.StridedLayoutAttr([1], None),
+            )
+        )
+        argument_ssa_values.append(cast_op.results[0])
+        xdsl_function_call = func.CallOp(function_call.name.id.split("::")[-1] + "Stateless", argument_ssa_values, return_types=[])
+        self.builders[-1].insert(output_alloc)
+        self.builders[-1].insert(cast_op)
         self.builders[-1].insert(xdsl_function_call)
+        return cast_op.results[0]
     
     def print_for(self, for_loop: For, indent_level: int = 0):
         lower_bound_ssa_value = for_loop.iteration_start.print(self)
@@ -812,8 +849,35 @@ namespace {"::".join(function.namespace)} {{
         return load_op.result
 
     def print_vector(self, vector: Vector, indent_level: int = 0):
-        value_print = ", ".join([value.print(self) for value in vector.values])
-        return f"""{self.get_indent(indent_level)}tarch::la::Vector<{len(vector.values)}, {vector.base_type.print(self)}>{{{value_print}}}"""
+        value_prints = [value.print(self) for value in vector.values]
+        alloca_op = memref.AllocaOp.get(
+            return_type=vector.base_type.print(self),
+            shape=[len(vector.values)]
+        )
+        ops = [alloca_op]
+        for i, ssa_value in enumerate(value_prints):
+            const_map = builtin.AffineMapAttr(AffineMap.constant_map(i))
+            store_op = affine.StoreOp(
+                value=ssa_value,
+                memref=alloca_op.memref,
+                indices=[],
+                map=const_map,
+            )
+            ops.append(store_op)
+
+        dynamic_memref_cast = memref.CastOp.get(alloca_op.memref, 
+            builtin.MemRefType(
+                vector.base_type.print(self),
+                [builtin.DYNAMIC_INDEX],
+                builtin.StridedLayoutAttr([1], None),
+            )
+        )
+        ops.append(dynamic_memref_cast)
+
+        for op in ops:
+            self.builders[-1].insert(op)
+        
+        return dynamic_memref_cast.results[0]
         
     #################################
     # Type Prints
@@ -828,7 +892,8 @@ namespace {"::".join(function.namespace)} {{
         return builtin.Float64Type()
 
     def print_vector_type(self, vector_type: TVector, indent_level: int = 0):
-        return llvm.LLVMPointerType()
+        return builtin.MemRefType(vector_type.base_type.print(self), [builtin.DYNAMIC_INDEX], builtin.StridedLayoutAttr([1], None),)
+
     
     def print_array_type(self, array_type: TArray, indent_level: int = 0) -> builtin.MemRefType:
         element_type_print = array_type.element_type.print(self)

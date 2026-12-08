@@ -91,10 +91,12 @@ std::vector< peano4::grid::GridControlEvent > examples::grid::MyObserver::create
     newEvent.setOffset( {0.0,0.0} );
     newEvent.setWidth( {0.5,0.5} );
     newEvent.setH( {0.02,0.02} );
+    newEvent.setTriggeringCellSize( {0.02,0.02} );
 #elif Dimensions==3
     newEvent.setOffset( {0.0,0.0,0.0} );
     newEvent.setWidth( {0.5,0.5,0.5} );
     newEvent.setH( {0.02,0.02,0.02} );
+    newEvent.setTriggeringCellSize( {0.02,0.02,0.02} );
 #endif
     controlEvents.push_back(newEvent);
   }
@@ -106,10 +108,12 @@ std::vector< peano4::grid::GridControlEvent > examples::grid::MyObserver::create
 	newEvent.setOffset( {0.01,0.01} );
 	newEvent.setWidth( {0.99,0.99} );
 	newEvent.setH( {0.4,0.4} );
+	newEvent.setTriggeringCellSize( {0.4,0.4} );
 #elif Dimensions==3
 	newEvent.setOffset( {0.01,0.01,0.01} );
 	newEvent.setWidth( {0.99,0.99,0.99} );
 	newEvent.setH( {0.4,0.4,0.4} );
+	newEvent.setTriggeringCellSize( {0.4,0.4,0.4} );
 #endif
     controlEvents.push_back(newEvent);
   }

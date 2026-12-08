@@ -28,19 +28,69 @@ namespace toolbox {
 
 
 /**
- * Spread out
+ * Spread out once the mesh has stopped changing
  *
- * Try to give each thread on each rank one tree in one big decomposition rush.
- * After that, switch into stagnation.
+ * Like SpreadOut, this strategy cuts the tree of rank 0 into
+ * (ranks x trees per rank) parts of (nearly) the same size in one rush, and
+ * then switches into State::Stagnation for good. The difference: SpreadOut
+ * may split while the mesh still grows, as soon as the mesh holds enough
+ * cells for all cores. This strategy never does. It waits until the mesh is
+ * stable, i.e. until no vertex is refining and no refinement has been
+ * triggered anywhere in the most recent sweep.
  *
- * The routine tries to get as many cores/ranks in as possible. Therefore, we
- * employ a bottom-up splitting strategy which prioritises fair fine grid
- * splits over an "efficient" tree decomposition. Consult a discussion of
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *   mesh grows, grows, grows ...      mesh stable          afterwards
+ *   tree 0 [ ... ]  (no splits)  -->  one rush of splits -->  ranks x trees per rank trees
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * That makes the decomposition exact for the final mesh of the setup: the
+ * parts have equal cell counts as the mesh is no longer changing while the
+ * splits take effect. The price is that the mesh construction runs on one
+ * tree (on one core) until it has terminated. For adaptive meshes that keep
+ * refining throughout the simulation, the strategy never splits.
+ *
+ * Splits are always BottomUp, independent of the mode of the configuration. We
+ * therefore get exactly the requested number of cells per tree.
+ *
+ * The routine tries to get as many cores/ranks in as possible. Consult a discussion of
  * splitting variants and constraints in peano4::grid::Spacetree::isCellTopDownSplitCandidate()
  * and  peano4::grid::Spacetree::isCellBottomUpSplitCandidate(),
  * peano4::grid::Spacetree::splitOrJoinCell() and notably the general
  * @ref page_peano_domain_decomposition "domain decomposition overview" for the
  * rationale.
+ *
+ * @image html SpreadOutOnceGridStagnates.png
+ *
+ * The picture is generated from SpreadOutOnceGridStagnates.dot via
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ * dot -Tpng -Gdpi=110 SpreadOutOnceGridStagnates.dot -o SpreadOutOnceGridStagnates.png
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ *
+ * ## Number of trees
+ *
+ * Per rank, the strategy creates the minimum of
+ *
+ * - the number of threads (capped by Configuration::getMaxLocalTreesPerRank()),
+ *   and
+ * - the number of trees which still hold at least Configuration::getMinTreeSize()
+ *   cells each (at least one).
+ *
+ * Example: a stable mesh of 729 cells, one rank, eight threads, minimum tree size
+ * 200. Eight threads would give 91 cells per tree, but only 729/200 = 3 trees
+ * fulfil the minimum size, so the strategy cuts the mesh into three parts of
+ * 243 cells.
+ *
+ *
+ * ## Comparison with other strategies
+ *
+ * | Strategy | splits while mesh grows | exact cell counts | reacts to imbalance |
+ * |---|---|---|---|
+ * | SpreadOut | yes, once big enough | only if mesh is stable | no |
+ * | SpreadOutOnceGridStagnates | no | yes | no |
+ * | SpreadOutHierarchically | yes, in two phases | no | no |
+ * | strategies::Hardcoded | once mesh is stable (or mesh width reached) | yes | no |
  */
 class toolbox::loadbalancing::strategies::SpreadOutOnceGridStagnates: public toolbox::loadbalancing::AbstractLoadBalancing {
   public:

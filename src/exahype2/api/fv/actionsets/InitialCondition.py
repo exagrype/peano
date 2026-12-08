@@ -81,6 +81,7 @@ class InitialCondition(AbstractFVActionSet):
   #if defined (OMPUnifiedSharedMemory)
     if (device != tarch::accelerator::Device::HostDevice){
       cpp::flattened::{{SOLVER_NAME}}_initialiseCentreOfPatchStateless<Abstract{{SOLVER_NAME}}>(device, fineGridCell{{UNKNOWN_IDENTIFIER}}.value, marker.x());
+    }
     else{
       std::function<void(const tarch::la::Vector<Dimensions, double>&, double* __restrict__)> initFunction =
       [&](const tarch::la::Vector<Dimensions, double>& x, double* __restrict__ I) -> void {

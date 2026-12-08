@@ -107,6 +107,7 @@ class MPIAndStorageAspect(dastgen2.aspects.Aspect):
 #include "tarch/la/Vector.h"
 #include "tarch/la/SmartPointerVector.h"
 #include "tarch/mpi/Rank.h"
+#include "tarch/mpi/PollDanglingMessages.h"
 #include "tarch/services/ServiceRepository.h"
 #include "peano4/grid/LoadStoreComputeFlag.h"
 #include "peano4/utils/Globals.h"
@@ -193,36 +194,12 @@ class MPIAndStorageAspect(dastgen2.aspects.Aspect):
             """
 #ifdef Parallel
 void {{full_qualified_name}}::sendAndPollDanglingMessages(const {{full_qualified_name}}& message, int destination, int tag, MPI_Comm communicator ) {
-  {{full_qualified_name}}::send(
-    message, destination, tag,
-    [&]() {
-      tarch::mpi::Rank::getInstance().setDeadlockWarningTimeStamp();
-      tarch::mpi::Rank::getInstance().setDeadlockTimeOutTimeStamp();
-    },
-    [&]() {
-      tarch::mpi::Rank::getInstance().writeTimeOutWarning( "{{full_qualified_name}}", "sendAndPollDanglingMessages()",destination, tag );
-      tarch::mpi::Rank::getInstance().triggerDeadlockTimeOut( "{{full_qualified_name}}", "sendAndPollDanglingMessages()", destination, tag );
-      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages();
-    },
-    communicator
-  );
+  tarch::mpi::sendAndPollDanglingMessages( message, destination, tag, communicator, "{{full_qualified_name}}" );
 }
 
 
 void {{full_qualified_name}}::receiveAndPollDanglingMessages({{full_qualified_name}}& message, int source, int tag, MPI_Comm communicator ) {
-  {{full_qualified_name}}::receive(
-    message, source, tag,
-    [&]() {
-      tarch::mpi::Rank::getInstance().setDeadlockWarningTimeStamp();
-      tarch::mpi::Rank::getInstance().setDeadlockTimeOutTimeStamp();
-    },
-    [&]() {
-      tarch::mpi::Rank::getInstance().writeTimeOutWarning( "{{full_qualified_name}}", "receiveAndPollDanglingMessages()", source, tag );
-      tarch::mpi::Rank::getInstance().triggerDeadlockTimeOut( "{{full_qualified_name}}", "receiveAndPollDanglingMessages()", source, tag );
-      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages();
-    },
-    communicator
-  );
+  tarch::mpi::receiveAndPollDanglingMessages( message, source, tag, communicator, "{{full_qualified_name}}" );
 }
 #endif
     """

@@ -19,6 +19,7 @@ from .blockstructured import SommerfeldBoundaryConditions
 from .KernelVariants import *
 from .Solver import Solver
 from .AuxiliaryVariables import AuxiliaryVariables
+from .PlotGrid import PlotGrid
 from .SolverToCPPFiles import SolverToCPPFiles
 from . import fv
 from . import rungekutta

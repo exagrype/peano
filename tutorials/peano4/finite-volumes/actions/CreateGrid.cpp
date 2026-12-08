@@ -23,6 +23,7 @@ std::vector< peano4::grid::GridControlEvent > examples::finitevolumes::actions::
     peano4::grid::GridControlEvent::RefinementControl::Refine,
     tarch::la::Vector<Dimensions,double>(0.0),
     tarch::la::Vector<Dimensions,double>(1.0),
+    tarch::la::Vector<Dimensions,double>(0.3),
     tarch::la::Vector<Dimensions,double>(0.3)
 //    tarch::la::Vector<Dimensions,double>(0.1)
   ));

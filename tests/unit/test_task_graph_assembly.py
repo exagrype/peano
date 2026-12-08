@@ -6,6 +6,9 @@ from peano4.api.taskgraph.compiler import TaskGraphAssembly
 from peano4.api.taskgraph.compiler import Compilers
 from peano4.api.taskgraph.compiler.SpawnTaskActionSet import SpawnTaskActionSet
 from peano4.api.taskgraph.compiler.WaitForTasksActionSet import WaitForTasksActionSet
+from peano4.api.taskgraph.compiler.TaskAssemblyBarrierActionSet import (
+    TaskAssemblyBarrierActionSet,
+)
 
 ActionSet = peano4.api.solversteps.ActionSet
 Entity = Task.GridEntity
@@ -604,7 +607,19 @@ def _names(steps):
     return [step.name for step in steps]
 
 
-def test_consumers_of_a_chain_vanish_except_the_last_one():
+def _barriers(step):
+    return [
+        a for a in step.action_sets if isinstance(a, TaskAssemblyBarrierActionSet)
+    ]
+
+
+def _consumers(steps):
+    return [
+        a for s in steps for a in s.action_sets if isinstance(a, WaitForTasksActionSet)
+    ]
+
+
+def test_consumers_of_a_chain_vanish_and_the_last_traversal_waits():
     first, second, third = (
         _cell_task("First"),
         _cell_task("Second"),
@@ -615,19 +630,16 @@ def test_consumers_of_a_chain_vanish_except_the_last_one():
         "Probe_First_Producer",
         "Probe_Second_Producer",
         "Probe_Third_Producer",
-        "Probe_Third_Consumer",
     ]
-    consumers = [
-        a for s in steps for a in s.action_sets if isinstance(a, WaitForTasksActionSet)
-    ]
-    assert len(consumers) == 1
-    # It waits for the numbers of the whole chain: 3 tasks with 2 numbers each
-    code = consumers[0].get_implementation_of_operation(
-        Operation.OPERATION_TOUCH_CELL_FIRST_TIME
+    assert not _consumers(steps)
+    # Cell tasks are carried from traversal to traversal, the last one waits for all and hands the numbers back
+    assert not _barriers(steps[0]) and not _barriers(steps[1])
+    (barrier,) = _barriers(steps[2])
+    assert barrier.release_numbers
+    assert "waitForAllTasks" in barrier.get_body_of_operation(
+        Operation.OPERATION_END_TRAVERSAL
     )
-    assert code.count("waitForAndReleaseTask") == 6
-    for name in ("First", "Second", "Third"):
-        assert name in code
+    assert "getTaskEnumerator().reset()" in barrier.get_body_of_unprepareTraversal()
 
 
 def test_without_concatenation_every_task_keeps_its_consumer():
@@ -638,6 +650,7 @@ def test_without_concatenation_every_task_keeps_its_consumer():
         _chain(_cell_task("A"), _cell_task("B")), "Probe", None
     )
     assert len(steps) == 4
+    assert not any(_barriers(step) for step in steps)
 
 
 def test_the_follower_depends_on_the_numbers_of_the_removed_consumer():
@@ -653,17 +666,23 @@ def test_the_follower_depends_on_the_numbers_of_the_removed_consumer():
 
 def test_the_labels_carry_the_numbers_from_producer_to_producer():
     steps = _concatenated(_chain(_cell_task("First"), _cell_task("Second")))
-    producer_of_first, producer_of_second, consumer = steps
+    producer_of_first, producer_of_second = steps
     assert list(producer_of_first.cell_data_access.values()) == [Task.DataAccess.WRITE]
+    # Nobody loads the labels after the last producer: Peano must not store them
     assert list(producer_of_second.cell_data_access.values()) == [
-        Task.DataAccess.READ_AND_WRITE
-    ]
-    assert list(consumer.cell_data_access.values()) == [
         Task.DataAccess.READ_AND_DISCARD
     ]
 
 
-def test_a_consumer_stays_if_two_tasks_follow():
+def test_labels_which_nobody_loads_are_temporary():
+    steps = TaskGraphAssembly.translate_with_concatenation_and_fusion(
+        _chain(_cell_task("First"), _cell_task("Second")), "Probe", None
+    )
+    assert len(steps) == 1
+    assert list(steps[0].cell_data_access.values()) == [Task.DataAccess.TEMPORARY]
+
+
+def test_a_consumer_vanishes_if_several_tasks_follow():
     first = _cell_task("First")
     second, third = _cell_task("Second"), _cell_task("Third")
     second.add_dependency(first)
@@ -671,46 +690,80 @@ def test_a_consumer_stays_if_two_tasks_follow():
     graph = Graph()
     for task in (first, second, third):
         graph.add_task(task)
-    assert "Probe_First_Consumer" in _names(_concatenated(graph))
+    steps = _concatenated(graph)
+    assert not _consumers(steps)
+    wrappers = {w.task.name: w for w in _wrappers(steps)}
+    # Both followers wait for the tasks of the first one
+    for follower in ("Second", "Third"):
+        assert wrappers["First"] in wrappers[follower].earlier
 
 
-def test_a_consumer_stays_in_front_of_a_task_that_is_not_split():
+def test_a_global_follower_sees_a_barrier_instead_of_a_consumer():
     first = _cell_task("First")
     global_task = Task("Reduction", Entity.GLOBAL_END_OF_STEP)
     steps = _concatenated(_chain(first, global_task))
-    assert "Probe_First_Consumer" in _names(steps)
+    assert not _consumers(steps)
+    assert _barriers(steps[-1])
 
 
-def test_a_consumer_stays_if_the_follower_has_main_thread_action_sets_on_the_mesh():
-    first = _cell_task("First")
-    second = _cell_task("Second")
-    second.add_action_set(
-        _ActionSet(
-            "Plain",
-            {Operation.OPERATION_CREATE_HANGING_FACE: "interpolate();"},
-            may_run_in_task=False,
-        )
-    )
-    assert "Probe_First_Consumer" in _names(_concatenated(_chain(first, second)))
-
-
-def test_a_consumer_stays_if_a_follower_conflicts_on_face_data():
+def _submodel(name):
     class _Submodel:
         def __init__(self, name):
             self.name = name
             self.generator = None
 
-    faces = _Submodel("Q")
+    return _Submodel(name)
+
+
+def test_a_main_thread_action_set_of_a_follower_which_uses_the_data_gets_a_traversal_of_its_own():
+    faces = _submodel("Q")
+    first = _cell_task("First")
+    first.use_face(faces, Task.DataAccess.READ_AND_WRITE)
+    second = _cell_task("Second")
+    second.use_face(faces, Task.DataAccess.READ_AND_DISCARD)
+    second.add_action_set(
+        _ActionSet(
+            "Plain",
+            {Operation.OPERATION_CREATE_HANGING_FACE: "interpolate(coarseGridFacesQ);"},
+            may_run_in_task=False,
+        )
+    )
+    steps = _concatenated(_chain(first, second))
+    assert _names(steps) == ["Probe_First_Producer", "Probe_Second_Producer"]
+    # The interpolation does not wait for the tasks of the first task: they finish with the traversal
+    assert _barriers(steps[0])
+
+
+def test_a_main_thread_action_set_of_a_follower_which_does_not_use_the_data_keeps_no_consumer():
+    cells, faces = _submodel("Q"), _submodel("F")
+    # Bodies which name no submodel use all the data of their task
+    first = _task("First", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "a();"})
+    first.use_cell(cells, Task.DataAccess.READ_AND_WRITE)
+    second = _task("Second", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "b();"})
+    second.use_cell(cells, Task.DataAccess.READ_AND_WRITE)
+    second.use_face(faces, Task.DataAccess.READ_AND_WRITE)
+    second.add_action_set(
+        _ActionSet(
+            "Plain",
+            {Operation.OPERATION_CREATE_HANGING_FACE: "interpolate(coarseGridFacesF);"},
+            may_run_in_task=False,
+        )
+    )
+    assert "Probe_First_Consumer" not in _names(_concatenated(_chain(first, second)))
+
+
+def test_a_traversal_ends_with_a_barrier_if_a_later_traversal_conflicts_on_face_data():
+    faces = _submodel("Q")
     first = _cell_task("First")
     first.use_face(faces, Task.DataAccess.READ_AND_DISCARD)
     second = _cell_task("Second")
     third = _cell_task("Third")
     third.use_face(faces, Task.DataAccess.WRITE)
     steps = _concatenated(_chain(first, second, third))
-    names = _names(steps)
-    assert "Probe_First_Consumer" in names
-    # The second one can still be dropped
-    assert "Probe_Second_Consumer" not in names
+    assert not _consumers(steps)
+    # The third task writes faces which the cell tasks of the first one around them read
+    assert _barriers(steps[0])
+    assert not _barriers(steps[1])
 
 
 def test_concatenating_compilers_are_registered():
@@ -787,3 +840,204 @@ def test_no_barrier_before_the_end_of_the_traversal_is_needed_anymore():
     wrapper = _wrapper_of(_task("Mesh", SIX_EVENTS))
     assert _code(wrapper, Operation.OPERATION_END_TRAVERSAL) == ""
     assert wrapper.get_attributes() == ""
+
+
+class PatchWithSmartPointer:
+    """! Stands in for a generator which holds the data via a smart pointer"""
+
+
+def _data(name):
+    submodel = _submodel(name)
+    submodel.generator = PatchWithSmartPointer()
+    return submodel
+
+
+def _fused(graph):
+    return TaskGraphAssembly.translate_with_concatenation_and_fusion(
+        graph, "Probe", None
+    )
+
+
+def _graph(*tasks):
+    graph = Graph()
+    for task in tasks:
+        graph.add_task(task)
+    return graph
+
+
+def _finite_volume_like_tasks():
+    """! Reconstruct, update and project as the explicit Finite Volumes do: one traversal is possible"""
+    Access = Task.DataAccess
+    solution, halo, update, faces, face_update = (
+        _data("Q"),
+        _data("QWithHalo"),
+        _data("QNew"),
+        _data("QFace"),
+        _data("QFaceUpdate"),
+    )
+    reconstruct = _task(
+        "Reconstruct",
+        {
+            Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "reconstruct(fineGridCellQ, fineGridFacesQFace, fineGridCellQWithHalo);"
+        },
+    )
+    reconstruct.use_cell(solution, Access.READ_AND_WRITE)
+    reconstruct.use_cell(halo, Access.WRITE)
+    reconstruct.use_face(faces, Access.READ_AND_WRITE)
+    update_cell = _task(
+        "Update",
+        {
+            Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "update(fineGridCellQWithHalo, fineGridCellQNew);"
+        },
+    )
+    update_cell.use_cell(halo, Access.READ_AND_DISCARD)
+    update_cell.use_cell(update, Access.WRITE)
+    project = _task(
+        "Project",
+        {
+            Operation.OPERATION_TOUCH_FACE_FIRST_TIME: "clear(fineGridFaceQFaceUpdate);",
+            Operation.OPERATION_TOUCH_CELL_LAST_TIME: "project(fineGridCellQNew, fineGridFacesQFaceUpdate);",
+            Operation.OPERATION_TOUCH_FACE_LAST_TIME: "rollOver(fineGridFaceQFaceUpdate, fineGridFaceQFace);",
+        },
+    )
+    project.use_cell(update, Access.READ_AND_WRITE)
+    project.use_face(face_update, Access.TEMPORARY)
+    project.use_face(faces, Access.READ_AND_WRITE)
+    update_cell.add_dependency(reconstruct)
+    project.add_dependency(update_cell)
+    return reconstruct, update_cell, project
+
+
+def test_a_finite_volume_like_time_step_needs_one_traversal():
+    steps = _fused(_graph(*_finite_volume_like_tasks()))
+    assert len(steps) == 1
+    assert not _consumers(steps)
+    (barrier,) = _barriers(steps[0])
+    assert barrier.release_numbers
+
+
+def test_fusion_without_concatenation_is_not_affected():
+    # The other compilers keep their traversals: consumers and the event order of the sequential execution
+    steps = TaskGraphAssembly.translate_with_fusion(
+        _graph(*_finite_volume_like_tasks()), "Probe", None
+    )
+    assert len(steps) > 1
+    assert _consumers(steps)
+    assert not any(_barriers(step) for step in steps)
+
+
+def test_the_fused_traversal_declares_the_data_of_the_tasks():
+    reconstruct, update_cell, project = _finite_volume_like_tasks()
+    (step,) = _fused(_graph(reconstruct, update_cell, project))
+    faces = {submodel.name: access for submodel, access in step.face_data_access.items()}
+    # The face data are hidden from the fusion and restored afterwards
+    assert faces["QFace"] == Task.DataAccess.READ_AND_WRITE
+    assert faces["QFaceUpdate"] == Task.DataAccess.TEMPORARY
+    cells = {submodel.name: access for submodel, access in step.cell_data_access.items()}
+    assert cells["Q"] == Task.DataAccess.READ_AND_WRITE
+    # Written by the update and consumed within the traversal
+    assert cells["QWithHalo"] == Task.DataAccess.TEMPORARY
+
+
+def test_the_roll_over_waits_for_the_cells_around_the_face():
+    steps = _fused(_graph(*_finite_volume_like_tasks()))
+    wrappers = {w.task.name: w for w in _wrappers(steps)}
+    project = wrappers["Project"]
+    around_tasks = {source.task.name for source in project.around_sources}
+    # The reconstruction reads the faces which the roll over writes
+    assert "Reconstruct" in around_tasks
+    around = wrappers["Reconstruct"].attributes[TaskGraphAssembly.FACE].around
+    code = _code(project, Operation.OPERATION_TOUCH_FACE_LAST_TIME)
+    assert f"get{around[0].upper()}{around[1:]}(i)" in code
+
+
+def test_no_task_waits_for_a_later_event_of_its_traversal():
+    steps = _fused(_graph(*_finite_volume_like_tasks()))
+    wrappers = {w.task.name: w for w in _wrappers(steps)}
+    # The update acts in touchCellFirstTime(), the projection in touchCellLastTime(): the first
+    # task of the update must not wait for the last task of the projection, which does not exist yet
+    code = _code(wrappers["Update"], Operation.OPERATION_TOUCH_CELL_FIRST_TIME)
+    project_last = wrappers["Project"].attributes[TaskGraphAssembly.CELL].last
+    assert project_last[0].upper() + project_last[1:] not in code
+
+
+def test_independent_tasks_which_conflict_on_face_data_do_not_share_a_traversal():
+    Access = Task.DataAccess
+    faces = _data("F")
+    writer = _task(
+        "Writer", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "w(fineGridFacesF);"}
+    )
+    writer.use_face(faces, Access.READ_AND_WRITE)
+    reader = _task(
+        "Reader", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "r(fineGridFacesF);"}
+    )
+    reader.use_face(faces, Access.READ_AND_WRITE)
+    assert len(_fused(_graph(writer, reader))) == 2
+
+
+def test_two_cells_which_share_face_data_do_not_share_a_traversal():
+    # A cell task cannot wait for the cell tasks of its neighbours: one traversal per stage
+    Access = Task.DataAccess
+    faces = _data("F")
+    writer = _task(
+        "Writer", {Operation.OPERATION_TOUCH_CELL_LAST_TIME: "w(fineGridFacesF);"}
+    )
+    writer.use_face(faces, Access.READ_AND_WRITE)
+    reader = _task(
+        "Reader", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "r(fineGridFacesF);"}
+    )
+    reader.use_face(faces, Access.READ_AND_WRITE)
+    steps = _fused(_chain(writer, reader))
+    assert len(steps) == 2
+    assert not _consumers(steps)
+    # Without consumer, the cell tasks of the writer finish with its traversal
+    assert _barriers(steps[0])
+
+
+def _last_event_pair():
+    """! Y reads in touchCellLastTime() what X writes in touchCellLastTime()"""
+    Access = Task.DataAccess
+    cells = _data("C")
+    x = _task("X", {Operation.OPERATION_TOUCH_CELL_LAST_TIME: "x(fineGridCellC);"})
+    x.use_cell(cells, Access.READ_AND_WRITE)
+    y = _task("Y", {Operation.OPERATION_TOUCH_CELL_LAST_TIME: "y(fineGridCellC);"})
+    y.use_cell(cells, Access.READ_AND_WRITE)
+    return x, y
+
+
+def test_a_task_which_follows_in_the_same_last_event_precedes_in_the_traversal():
+    x, y = _last_event_pair()
+    (step,) = _fused(_chain(x, y))
+    wrappers = [a for a in step.action_sets if isinstance(a, SpawnTaskActionSet)]
+    # Peano invokes the action sets in reverse order in the last events: Y has to come first
+    assert [w.task.name for w in wrappers] == ["Y", "X"]
+    y_wrapper, x_wrapper = wrappers
+    code = _code(y_wrapper, Operation.OPERATION_TOUCH_CELL_LAST_TIME)
+    x_last = x_wrapper.attributes[TaskGraphAssembly.CELL].last
+    assert x_last[0].upper() + x_last[1:] in code
+
+
+def test_a_task_which_follows_in_the_same_first_event_follows_in_the_traversal():
+    Access = Task.DataAccess
+    cells = _data("C")
+    x = _task("X", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "x(fineGridCellC);"})
+    x.use_cell(cells, Access.READ_AND_WRITE)
+    y = _task("Y", {Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "y(fineGridCellC);"})
+    y.use_cell(cells, Access.READ_AND_WRITE)
+    (step,) = _fused(_chain(x, y))
+    wrappers = [a for a in step.action_sets if isinstance(a, SpawnTaskActionSet)]
+    assert [w.task.name for w in wrappers] == ["X", "Y"]
+
+
+def test_tasks_which_conflict_in_a_first_and_a_last_event_do_not_share_a_traversal():
+    Access = Task.DataAccess
+    cells = _data("C")
+    bodies = {
+        Operation.OPERATION_TOUCH_CELL_FIRST_TIME: "a(fineGridCellC);",
+        Operation.OPERATION_TOUCH_CELL_LAST_TIME: "b(fineGridCellC);",
+    }
+    x = _task("X", bodies)
+    x.use_cell(cells, Access.READ_AND_WRITE)
+    y = _task("Y", bodies)
+    y.use_cell(cells, Access.READ_AND_WRITE)
+    assert len(_fused(_chain(x, y))) == 2

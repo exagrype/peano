@@ -141,6 +141,8 @@ def main():
     parser.add_argument("-p", 	"--plot", 		dest="plot_flag", 	                action="store_true",    default=False,          help="Generate and save visualization plots of the tree structure" )
     parser.add_argument("-d",   "--dimensions", dest="grid_dimensions", type=int,                                                   help="Spatial dimensions of the grid (2 for 2D, 3 for 3D) - auto-detected from YAML if not specified" )
     parser.add_argument("-l",   "--max-level",  dest="max_level",  	    type=int,                           default=0,              help="Maximum refinement level for artificial regular grid generation" )
+    parser.add_argument("--domain-offset", dest="domain_offset",    type=float, nargs="+",                                          help="Lower left corner of the domain of a regular grid (-l), one value per dimension. Default: the origin")
+    parser.add_argument("--domain-size",   dest="domain_size",      type=float, nargs="+",                                          help="Extent of the domain of a regular grid (-l) per axis. One value is used for all axes. Default: the unit domain")
     parser.add_argument("-s",   "--subtrees", 	dest="subtrees",      type=int,                                                   help="Total number of subtrees to create via splitting")
     parser.add_argument("-o",   "--output",     dest="output_yaml",     type=str,                           default="output.yaml",  help="Output YAML file path for storing split results and tree structure")
     parser.add_argument("-t",   "--traversal",  dest="traversal_mode",  type=str,   choices=["bfs", "bfs_finest_first", "dfs"], default="bfs_finest_first",          help="Stage I traversal mode for split_tree(): 'bfs', 'bfs_finest_first' (default) or 'dfs'")
@@ -170,7 +172,19 @@ def main():
             sys.exit(1)
         name = "Regular-Grid-Generator"
         filename="TreeStructure"
-        tree = RegularGridGenerator(name=name, max_level=args.max_level, dimensions=args.grid_dimensions)
+        domain_offset = args.domain_offset or [0.0]
+        domain_size = args.domain_size or [1.0]
+        if len(domain_offset) == 1:
+            domain_offset = domain_offset * args.grid_dimensions
+        if len(domain_size) == 1:
+            domain_size = domain_size * args.grid_dimensions
+        tree = RegularGridGenerator(
+            name=name,
+            max_level=args.max_level,
+            dimensions=args.grid_dimensions,
+            domain_offset=domain_offset,
+            domain_size=domain_size,
+        )
     else:
         print("No input specified. Use one of: -f (grid files), -y (YAML file), or -l (regular grid generation)")
         sys.exit(1)

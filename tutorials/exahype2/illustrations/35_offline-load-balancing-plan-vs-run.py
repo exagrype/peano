@@ -56,7 +56,7 @@ TreeColours = split_modes.TreeColours
 
 def offline_plan():
     """! Split tree and Hardcoded arguments of the tutorial's offline decomposition"""
-    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2)
+    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0])
     SplitTrees.split_tree(
         tree,
         decomposition=Decomposition.equidistant_splitting(

@@ -2,6 +2,13 @@
 
 #include "tarch/Assertions.h"
 #include "tarch/la/la.h"
+#include "tarch/mpi/Rank.h"
+#include "tarch/services/ServiceRepository.h"
+
+#include "peano4/grid/GridStatistics.h"
+#include "peano4/parallel/SpacetreeSet.h"
+
+#include "Solver.h"
 
 
 
@@ -71,4 +78,57 @@ double exahype2::discretiseAndTruncateTimeStepSizes(
 
   logDebug( "discretiseAndTruncateTimeStepSizes(double,double,int)", "reduce dt=" << cellTimeStepSize << " to " << result );
   return result;
+}
+
+
+double exahype2::computeGlobalAdmissibleTimeStepSize(
+  double localMaxEigenvalue,
+  double cflConstant,
+  int    gridCellsPerPatchAxis
+) {
+  const peano4::grid::GridStatistics globalStatistics
+    = peano4::parallel::SpacetreeSet::getInstance().getGridStatistics();
+  const double globalMinGridCellH = tarch::la::max(globalStatistics.getMinH())
+                                    / gridCellsPerPatchAxis;
+
+  double globalMaxEigenvalue = localMaxEigenvalue;
+#ifdef Parallel
+  tarch::mpi::Rank::getInstance().allReduce(
+    &localMaxEigenvalue,
+    &globalMaxEigenvalue,
+    1,
+    MPI_DOUBLE,
+    MPI_MAX,
+    [&]() -> void {
+      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages(
+      );
+    }
+  );
+#endif
+
+  return cflConstant * globalMinGridCellH / globalMaxEigenvalue / Dimensions;
+}
+
+
+void exahype2::advanceGlobalTimeStep(
+  ::exahype2::Solver& solver,
+  double              newTimeStepSize
+) {
+  static tarch::logging::Log _log("exahype2");
+
+  const double newTimeStamp = solver.getMaxTimeStamp()
+                              + solver.getMaxTimeStepSize();
+
+  solver.updateCell(newTimeStepSize, newTimeStamp);
+  solver.finishTimeStep();
+  solver.startTimeStep(
+    solver.getMinTimeStamp(),
+    solver.getMaxTimeStamp(),
+    solver.getMinTimeStepSize(),
+    solver.getMaxTimeStepSize()
+  );
+  logInfo(
+    "advanceGlobalTimeStep(...)",
+    "t=" << solver.getMaxTimeStamp() << ", new dt=" << newTimeStepSize
+  );
 }

@@ -8,7 +8,7 @@ import toolbox.loadbalancing.api.strategies.SplitTrees as split_strategy
 
 def _split_regular_grid(number_of_subtrees, periodic_BC=None):
     """Split the 27x27 mesh of tutorial 35 into number_of_subtrees subtrees"""
-    tree = RegularGridGenerator(name="pytest-hardcoded", max_level=3, dimensions=2)
+    tree = RegularGridGenerator(name="pytest-hardcoded", max_level=3, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0])
     split_strategy.split_tree(
         tree,
         decomposition=Decomposition.equidistant_splitting(
@@ -76,7 +76,8 @@ def test_single_marker_holds_for_all_splits():
     assert mode == "peano4::SplitInstruction::Mode::BottomUp"
     assert (
         configuration
-        == "{{0, 0, 0}, {182, 182, 182}, {0, 0, 0}, peano4::SplitInstruction::Mode::BottomUp}"
+        == "{{0, 0, 0}, {182, 182, 182}, {0, 0, 0}, peano4::SplitInstruction::Mode::BottomUp, "
+            "{" + ", ".join([repr(1.0 / 27)] * 3) + "}}"
     )
 
 
@@ -92,7 +93,8 @@ def test_one_marker_per_split():
         "peano4::SplitInstruction::Mode::AggressiveTopDown, "
         "peano4::SplitInstruction::Mode::BottomUp}"
     )
-    assert configuration.endswith(mode + "}")
+    assert (mode + ", {") in configuration
+    assert configuration.endswith(", ".join([repr(1.0 / 27)] * 3) + "}}")
 
 
 @pytest.mark.parametrize("modes", [[Hardcoded.BottomUp], ["sideways"] * 3])
@@ -135,3 +137,44 @@ def test_number_of_ranks_is_taken_into_account():
         Hardcoded.create_constructor_initialisation_string(
             tree, destination_ranks, number_of_ranks=4
         )
+
+
+# ---------------------------------------------------------------------------
+# Domain of the tree
+# ---------------------------------------------------------------------------
+
+
+def test_maximum_mesh_width_is_absolute():
+    """The width which Hardcoded waits for is the one of the finest cells of the domain, not of a unit domain."""
+    tree = RegularGridGenerator(
+        name="pytest-width",
+        max_level=3,
+        dimensions=3,
+        domain_offset=[-86.0] * 3,
+        domain_size=[172.0] * 3,
+    )
+    split_strategy.split_tree(
+        tree,
+        decomposition=Decomposition.equidistant_splitting(
+            peano_tree=tree, number_of_subtrees=4
+        ),
+    )
+    configuration, _ = Hardcoded.create_constructor_initialisation_string(tree, [0, 0, 0])
+    assert tree._domain_size == [172.0] * 3
+    assert tree._domain_offset == [-86.0] * 3
+    assert f"{{{', '.join([repr(172.0 / 27.0)] * 3)}}}}}" in configuration
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"domain_offset": [0.0, 0.0]},
+        {"domain_size": [1.0, 1.0]},
+        {"domain_offset": [0.0], "domain_size": [1.0, 1.0]},
+        {"domain_offset": [0.0, 0.0], "domain_size": [1.0, 0.0]},
+    ],
+)
+def test_regular_grid_needs_a_valid_domain(arguments):
+    with pytest.raises(ValueError):
+        RegularGridGenerator(max_level=2, dimensions=2, **arguments)

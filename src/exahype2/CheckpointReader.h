@@ -138,6 +138,32 @@ public:
   ) const;
 
   /**
+   * Load a cell's patch from the checkpoint
+   *
+   * Reads the patch including its halo (see readPatch()) into
+   * patchWithHalo and copies the interior of it, i.e. without the halo, into
+   * patch. The halo width is the one the reader has been created with. If
+   * the checkpoint holds no patch for the cell, the mesh does not match the
+   * checkpoint, and the routine logs an error and aborts.
+   *
+   * @param cellCentre Centre of the cell, i.e. marker.x().
+   * @param cellH Size of the cell, i.e. marker.h().
+   * @param unknowns Number of unknowns per grid cell or volume.
+   * @param numberOfEntriesPerAxis Number of volumes or grid cells per axis
+   *   of the patch without halo.
+   * @param patchWithHalo Scratch space for the patch with halo.
+   * @param patch Destination of the patch without halo.
+   */
+  void loadPatch(
+    const tarch::la::Vector<Dimensions, double>& cellCentre,
+    const tarch::la::Vector<Dimensions, double>& cellH,
+    int                                          unknowns,
+    int                                          numberOfEntriesPerAxis,
+    double*                                      patchWithHalo,
+    double*                                      patch
+  ) const;
+
+  /**
    * Content of the meta-data block of the dataset's files, i.e. the solver's
    * state (@ref exahype2::Solver::fromCheckpointMetaData()). One key-value
    * pair per line, without indentation.
@@ -162,6 +188,7 @@ private:
   static tarch::multicore::BooleanSemaphore                       _semaphore;
   static std::map<std::string, std::unique_ptr<CheckpointReader>> _instances;
 
+  const std::string                           _indexFileName;
   const int                                   _haloWidth;
   const tarch::la::Vector<Dimensions, double> _domainOffset;
   const tarch::la::Vector<Dimensions, double> _domainSize;

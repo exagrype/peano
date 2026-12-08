@@ -1,6 +1,16 @@
 /**
 
-@page page_toolbox_loadbalancing_api_api_postprocessing Postprocessing of load balancing data
+@page page_toolbox_loadbalancing_api_postprocessing Postprocessing and visualisation of load balancing data
+
+<div style="background-color: #ffe9b3 ; padding: 10px; border: 1px solid #c90;">
+<b>Disclaimer:</b> This page documents the code and its implementation, i.e. the
+scripts and classes which parse and visualise load balancing data. It is not a
+user guide. If you want to know how to use the load balancing and its
+visualisation within your own experiments, please turn to the tutorials:
+
+- @ref tutorials_exahype2_30_domain-decomposition "Domain decomposition with an off-the-shelf heuristic"
+- @ref tutorials_exahype2_35_offline-load-balancing "Offline load balancing"
+</div>
 
 There are multiple postprocessing scripts shipped with the toolbox.
 All of them use instances of OutputFile to parse a text file as written 
@@ -29,8 +39,6 @@ i.e. trace information has to be there as well.
 - The @ref benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment "Schwarzschild black hole benchmark" 
   is shipped with a script which employs the load balancing parser to distill some 
   domain-specific knowledge. It can serve as a baseline of other tailored scripts
-  producing outputs similar to
-  
-  @image html benchmarks/exahype2/ccz4/single-black-hole/trees-vs-runtime-regular.png
-   
+  producing outputs for a run.
+
 */

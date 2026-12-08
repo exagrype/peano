@@ -5,6 +5,8 @@ from typing import Dict, List, Optional
 
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from ..Task import Task
+
 VERTEX = "vertex"
 FACE = "face"
 CELL = "cell"
@@ -53,6 +55,27 @@ SPECS: Dict[str, EntitySpec] = {
 }
 
 BARRIER_OPERATIONS = (ActionSet.OPERATION_END_TRAVERSAL,)
+
+_EVENT_OF = {
+    (VERTEX, "first"): Task.TraversalEvent.VERTEX_FIRST,
+    (FACE, "first"): Task.TraversalEvent.FACE_FIRST,
+    (CELL, "first"): Task.TraversalEvent.CELL_FIRST,
+    (CELL, "last"): Task.TraversalEvent.CELL_LAST,
+    (FACE, "last"): Task.TraversalEvent.FACE_LAST,
+    (VERTEX, "last"): Task.TraversalEvent.VERTEX_LAST,
+}
+
+
+_LAST_EVENTS = {
+    Task.TraversalEvent.CELL_LAST,
+    Task.TraversalEvent.FACE_LAST,
+    Task.TraversalEvent.VERTEX_LAST,
+}
+
+
+def event_of(kind: str, which: str) -> "Task.TraversalEvent":
+    """! The event in which the first or the last task of an entity is spawned"""
+    return _EVENT_OF[(kind, which)]
 """! Events which have to wait for all tasks. The unprepareTraversal() is handled separately, as it is no operation of the action set. """
 
 
@@ -171,6 +194,13 @@ class SpawnTaskActionSet(ActionSet):
         self.earlier = list(earlier)
         self.needs_around = dict(needs_around)
         self.task = task
+        self.traversal_peers: Dict[int, int] = {}
+        """! Ids of the wrappers of the same traversal, mapped onto their position within the step"""
+        """! Ids of the wrappers within the same mesh traversal, set after the fusion"""
+        self.around_sources: List["SpawnTaskActionSet"] = []
+        """! Wrappers of earlier tasks whose cell tasks the last tasks of faces and vertices wait for"""
+        self.needs_end_barrier = False
+        """! The tasks use attributes of the action set object, i.e. they have to finish within the traversal"""
         self._face_enumerators = list(face_enumerators)
         self._vertex_enumerators = list(vertex_enumerators)
 
@@ -199,7 +229,12 @@ class SpawnTaskActionSet(ActionSet):
         return ", ".join(captures)
 
     def _chain(
-        self, kind: str, which: str, include_self: bool, scope: str = "all"
+        self,
+        kind: str,
+        which: str,
+        include_self: bool,
+        scope: str = "all",
+        at_event=None,
     ) -> List["SpawnTaskActionSet"]:
         """!
 
@@ -208,8 +243,23 @@ class SpawnTaskActionSet(ActionSet):
         @param scope: str
           all, or ancestors for the wrappers of the tasks which this task depends on, or own for the wrappers of this task.
 
+        @param at_event: Task.TraversalEvent or None
+          The event in which the dependency is assembled. Wrappers of the same traversal
+          whose task on the entity (first or last, see which) belongs to a later event, or to
+          the same last event, are skipped: their task has not been spawned yet. Peano invokes
+          the action sets of a traversal in reverse order in the last events
+          (@ref src/peano4/api/taskgraph/adrs/0004-concatenation-realises-data-dependencies-in-one-traversal.md).
+
         """
         wrappers = self.earlier + ([self] if include_self else [])
+        if at_event is not None:
+            wrappers = [
+                wrapper
+                for wrapper in wrappers
+                if wrapper is self
+                or id(wrapper) not in self.traversal_peers
+                or self._spawned_before(wrapper, event_of(kind, which), at_event)
+            ]
         if scope == "ancestors":
             wrappers = [
                 wrapper for wrapper in wrappers if wrapper.task is not self.task
@@ -218,6 +268,23 @@ class SpawnTaskActionSet(ActionSet):
             wrappers = [wrapper for wrapper in wrappers if wrapper.task is self.task]
         return [wrapper for wrapper in reversed(wrappers) if kind in wrapper.attributes]
 
+    def _spawned_before(self, peer, event, at_event) -> bool:
+        """!
+
+        Has the peer of the same traversal spawned its task of event when this wrapper is in at_event?
+
+        Peano invokes the action sets in their order within the step in the first events
+        and in reverse order in the last events.
+
+        """
+        if event != at_event:
+            return event < at_event
+        position_of_peer = self.traversal_peers[id(peer)]
+        position = self.traversal_peers[id(self)]
+        if event in _LAST_EVENTS:
+            return position_of_peer > position
+        return position_of_peer < position
+
     def _latest(
         self,
         kind: str,
@@ -225,6 +292,7 @@ class SpawnTaskActionSet(ActionSet):
         entity: str,
         include_self: bool,
         scope: str = "all",
+        at_event=None,
     ) -> str:
         """!
 
@@ -234,7 +302,7 @@ class SpawnTaskActionSet(ActionSet):
           C++ expression of the entity's label object, e.g. fineGridCellX or fineGridVerticesX(i)
 
         """
-        chain = self._chain(kind, which, include_self, scope)
+        chain = self._chain(kind, which, include_self, scope, at_event)
         if not chain:
             return "tarch::multicore::TaskEnumerator::NoNumber"
         getters = ", ".join(
@@ -341,10 +409,11 @@ class SpawnTaskActionSet(ActionSet):
         me = self._me(kind)
         result = ""
         helper = "peano4::datamanagement::taskassembly"
-        result += self._add(self._latest(kind, "first", me, include_self=False))
+        at = event_of(kind, "first")
+        result += self._add(self._latest(kind, "first", me, include_self=False, at_event=at))
         # Tasks in front whose consumer is gone: Their last tasks are still running
         result += self._add(
-            self._latest(kind, "last", me, include_self=False, scope="ancestors")
+            self._latest(kind, "last", me, include_self=False, scope="ancestors", at_event=at)
         )
         # Parent to child
         if kind == CELL:
@@ -369,10 +438,10 @@ class SpawnTaskActionSet(ActionSet):
                 )
                 if "latestTask" in expression:
                     result += f"  for (int i=0; i<{count}; i++) {helper}::addTask( inDependencies, {expression} );\n"
-        result += self._dependencies_on_lower_entities(kind)
+        result += self._dependencies_on_lower_entities(kind, at)
         return result
 
-    def _dependencies_on_lower_entities(self, kind: str) -> str:
+    def _dependencies_on_lower_entities(self, kind: str, at_event=None) -> str:
         """!
 
         Statements which add the first tasks of the vertices and faces of the entity
@@ -397,6 +466,7 @@ class SpawnTaskActionSet(ActionSet):
                     "first",
                     f"{enumerator}{self.labels[lower]}(i)",
                     include_self=True,
+                    at_event=at_event,
                 )
                 if "latestTask" in expression:
                     result += f"  for (int i=0; i<{count}; i++) {helper}::addTask( inDependencies, {expression} );\n"
@@ -406,6 +476,7 @@ class SpawnTaskActionSet(ActionSet):
                     f"{enumerator}{self.labels[lower]}(i)",
                     include_self=False,
                     scope="ancestors",
+                    at_event=at_event,
                 )
                 if "latestTask" in expression:
                     result += f"  for (int i=0; i<{count}; i++) {helper}::addTask( inDependencies, {expression} );\n"
@@ -416,9 +487,10 @@ class SpawnTaskActionSet(ActionSet):
         helper = "peano4::datamanagement::taskassembly"
         result = "  std::set<tarch::multicore::TaskNumber> inDependencies;\n"
         attributes = self.attributes[kind]
-        result += self._add(self._latest(kind, "first", me, include_self=True))
-        result += self._add(self._latest(kind, "last", me, include_self=False))
-        result += self._dependencies_on_lower_entities(kind)
+        at = event_of(kind, "last")
+        result += self._add(self._latest(kind, "first", me, include_self=True, at_event=at))
+        result += self._add(self._latest(kind, "last", me, include_self=False, at_event=at))
+        result += self._dependencies_on_lower_entities(kind, at)
         if attributes.children is not None:
             if kind == VERTEX:
                 result += f"  {helper}::addTask( inDependencies, {me}.get{accessor(attributes.children)}() );\n"
@@ -427,7 +499,11 @@ class SpawnTaskActionSet(ActionSet):
                 result += f"  for (int i=0; i<{size}; i++) {helper}::addTask( inDependencies, {me}.get{accessor(attributes.children)}(i) );\n"
         if kind in (VERTEX, FACE):
             size = "TwoPowerD" if kind == VERTEX else "2"
-            for wrapper in self._all_arrays(kind):
+            for wrapper in self._all_arrays(kind) + [
+                source
+                for source in self.around_sources
+                if kind in source.attributes
+            ]:
                 around = wrapper.attributes[kind].around
                 if around is not None:
                     result += f"  for (int i=0; i<{size}; i++) {helper}::addTask( inDependencies, {me}.get{accessor(around)}(i) );\n"
@@ -584,8 +660,14 @@ class SpawnTaskActionSet(ActionSet):
             entity, loop = f"coarseGridVertices{labels}(i)", "TwoPowerD"
         result = ""
         for which, scope in (("first", "all"), ("last", "ancestors")):
+            # The last task of a coarse entity of the same traversal is spawned after its fine entities
             expression = self._latest(
-                kind, which, entity, include_self=True, scope=scope
+                kind,
+                which,
+                entity,
+                include_self=True,
+                scope=scope,
+                at_event=event_of(kind, "first") if which == "last" else None,
             )
             if "latestTask" not in expression:
                 continue
@@ -658,7 +740,7 @@ class SpawnTaskActionSet(ActionSet):
             return prefix + body
         if operation_name == ActionSet.OPERATION_END_TRAVERSAL:
             body = self.action_set.get_implementation_of_operation(operation_name)
-            if body.strip() == "":
+            if body.strip() == "" and not self.needs_end_barrier:
                 return body
             return "  tarch::multicore::waitForAllTasks();\n" + body
         return self.action_set.get_implementation_of_operation(operation_name)

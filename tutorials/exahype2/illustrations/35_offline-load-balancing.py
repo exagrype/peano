@@ -41,7 +41,7 @@ SubdomainsPicture = os.path.join(Here, "35_offline-load-balancing-subdomains.png
 
 def offline_decomposition():
     """! Arguments of the hardcoded load balancing, as computed by the tutorial"""
-    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2)
+    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0])
     SplitTrees.split_tree(
         tree,
         decomposition=Decomposition.equidistant_splitting(

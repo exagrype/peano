@@ -112,7 +112,7 @@ def rightHandSideWithFD43D(patchData: "::exahype2::CellData<double, double>&") -
     output = 0.0 * input[0:NumberOfUnknowns, 0:NC, 0:NC, 0:NC]
 
     if volumetricSource:
-        source = DataBlock([[0, NumberOfUnknowns], [0, NC], [0, NC], [0, NC], [0, N]], eval("volumetricSource", input[:, 0:NC, 0:NC, 0:NC], x, t))
+        source = DataBlock([[0, NumberOfUnknowns], [0, NC], [0, NC], [0, NC], [0, N]], eval("volumetricSource", input[:, 0:NC, 0:NC, 0:NC], getVolumeCentre(x, h, NC), t))
         output = output + source
 
     if flux:
@@ -125,7 +125,7 @@ def rightHandSideWithFD43D(patchData: "::exahype2::CellData<double, double>&") -
 
     if nonconservativeProduct:
         delta_x = (1.0 / 12.0) * (input[:, -2:NC-2, 0:NC, 0:NC] - 8.0 * input[:, -1:NC-1, 0:NC, 0:NC] + 8.0 * input[:, 1:NC+1, 0:NC, 0:NC] - input[:, 2:NC+2, 0:NC, 0:NC])
-        ncp_x = DataBlock([[0, NumberOfUnknowns], [0, NC], [0, NC], [0, NC], [0, N]], eval("nonconservativeProduct", input[:, 0:NC, 0:NC, 0:NC], delta_x, x, h, t, dt, 0))
+        ncp_x = DataBlock([[0, NumberOfUnknowns], [0, NC], [0, NC], [0, NC], [0, N]], eval("nonconservativeProduct", input[:, 0:NC, 0:NC, 0:NC], delta_x, x, getVolumeSize(h, NC), t, dt, 0))
         output = output - NC / h(0) * ncp_x
 
         delta_y = (1.0 / 12.0) * (input[:, 0:NC, -2:NC-2, 0:NC] - 8.0 * input[:, 0:NC, -1:NC-1, 0:NC] + 8.0 * input[:, 0:NC, 1:NC+1, 0:NC] - input[:, 0:NC, 2:NC+2, 0:NC])

@@ -276,15 +276,10 @@ class PlotPatchesInPeanoBlockFormat(ActionSet):
 """
 
   __Template_BeginTraversal_Generic = """
-  std::ostringstream snapshotFileName;
-  snapshotFileName << "{{FILENAME}}-" << counter;
-
-  if (tarch::mpi::Rank::getInstance().getNumberOfRanks()>1 ) {
-    snapshotFileName << "-rank-" << tarch::mpi::Rank::getInstance().getRank();
-  }
+  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
 
   _writer = new tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}(
-    Dimensions, snapshotFileName.str(), "{{FILENAME}}",
+    Dimensions, snapshotFileName, "{{FILENAME}}",
     tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::IndexFileMode::AppendNewData,
     {{TIMESTAMP}},
     {{WRITER_PRECISION}}
@@ -388,6 +383,7 @@ class PlotPatchesInPeanoBlockFormat(ActionSet):
     return """
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
 #include "tarch/plotter/griddata/blockstructured/PeanoBinaryPatchFileWriter.h"
+#include "tarch/plotter/SnapshotFileName.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 #include "tarch/mpi/Lock.h"

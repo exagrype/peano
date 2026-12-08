@@ -225,7 +225,7 @@ if args.application == "euler":
         unknowns,
     )
     thesolver.add_user_solver_includes("#include <cmath>\n" "#include <algorithm>\n")
-
+    external_mlir_file = f"euler{args.dimensions}d"
     for stateless in [True, False]:
         set_euler_pde_terms(thesolver, args.dimensions, stateless)
         
@@ -253,6 +253,7 @@ if args.application == "euler":
 elif args.application == "ccz4":
     thesolver = exagrype.api.FOCCZ4Solver(solver_name)
     thesolver.add_pde_term(exagrype.api.initialvalues.gauge_wave())
+    external_mlir_file = "ccz4_old.mlir"
 
 
 thesolver.numerical_scheme = exahype2.api.fv.RusanovWithExplicitEuler(thesolver, args.patch_size)
@@ -265,15 +266,15 @@ if args.cpu == True or args.gpu == False:
         solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.CPP, exahype2.api.MemoryLayout.AoS_AllFlattened, []))
 
     if args.mlir:
-        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllNested, [IncludeMLIRFunctions("euler2d.mlir"), InlineFunctions()]))
-        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_CellDataFlattened_TemporariesNested, [IncludeMLIRFunctions("euler2d.mlir"), InlineFunctions()]))
-        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_CellDataNested_TemporariesFlattened, [IncludeMLIRFunctions("euler2d.mlir"), InlineFunctions()]))
-        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllFlattened, [IncludeMLIRFunctions("euler2d.mlir"), InlineFunctions()]))
+        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllNested, [IncludeMLIRFunctions(external_mlir_file), InlineFunctions()]))
+        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_CellDataFlattened_TemporariesNested, [IncludeMLIRFunctions(external_mlir_file), InlineFunctions()]))
+        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_CellDataNested_TemporariesFlattened, [IncludeMLIRFunctions(external_mlir_file), InlineFunctions()]))
+        solver_variants.append((exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllFlattened, [IncludeMLIRFunctions(external_mlir_file), InlineFunctions()]))
 if args.gpu == True:
     if args.cpp == True or args.mlir == False:
         solver_variants.append((exahype2.api.Target.Accelerator, True, exahype2.api.OutputLanguage.CPP, exahype2.api.MemoryLayout.AoS_AllFlattened, []))
     if args.mlir == True:
-        solver_variants.append((exahype2.api.Target.Accelerator, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllFlattened, [IncludeMLIRFunctions("euler2d.mlir"), InlineFunctions()]))
+        solver_variants.append((exahype2.api.Target.Accelerator, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllFlattened, [IncludeMLIRFunctions(external_mlir_file), InlineFunctions()]))
     
 
 thesolver.numerical_scheme._generator = exahype2.api.fv.RusanovWithExplicitEulerGenerator(thesolver, solver_variants)

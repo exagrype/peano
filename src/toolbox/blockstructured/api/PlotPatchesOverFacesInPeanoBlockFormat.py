@@ -240,15 +240,10 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   static int counter = -1;
   counter++;
 
-  std::ostringstream snapshotFileName;
-  snapshotFileName << "{{FILENAME}}-" << counter;
-
-  if (tarch::mpi::Rank::getInstance().getNumberOfRanks()>1 ) {
-    snapshotFileName << "-rank-" << tarch::mpi::Rank::getInstance().getRank();
-  }
+  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
 
   _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName.str(), "{{FILENAME}}",
+    Dimensions, snapshotFileName, "{{FILENAME}}",
     tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
     {{TIMESTAMP}}
   );    
@@ -319,6 +314,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   def get_includes(self):
     return """
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
+#include "tarch/plotter/SnapshotFileName.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 #include "tarch/mpi/Lock.h"

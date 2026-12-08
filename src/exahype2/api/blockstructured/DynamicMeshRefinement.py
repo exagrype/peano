@@ -65,6 +65,22 @@ class DynamicMeshRefinement(ActionSet):
 
     """
 
+    CRITERION_OPERATION = ActionSet.OPERATION_TOUCH_CELL_LAST_TIME
+    """!
+
+    The event in which a cell evaluates the criterion
+
+    The last touch of the cell: The projection of the patch onto the faces acts
+    in touchCellLastTime() and declares that it reads and writes the patch. The
+    task graph assembly with concatenation can only let the refinement follow
+    the projection within the same traversal if the criterion is evaluated in the
+    same event or a later one
+    (@ref src/peano4/api/taskgraph/adrs/0004-concatenation-realises-data-dependencies-in-one-traversal.md).
+    The criterion sees the same data in both events, as no other action set
+    alters the patch in between.
+
+    """
+
     def __init__(
         self,
         solver,
@@ -148,7 +164,7 @@ class DynamicMeshRefinement(ActionSet):
         return self.TemplateEvaluateVolume
 
     TemplateEvaluateCriterion = """
-  logTraceIn( "touchCellFirstTime(...)---DynamicMeshRefinement" );
+  logTraceIn( "touchCellLastTime(...)---DynamicMeshRefinement" );
   bool anyVolumeWantsToRefine = false;
   bool allVolumesWantToErase  = true;
   dfor( volume, {{NUMBER_OF_VOLUMES_PER_AXIS}} ) {
@@ -163,7 +179,7 @@ class DynamicMeshRefinement(ActionSet):
     _localRefinementControl.addCommand( marker.x(), marker.h(), ::exahype2::RefinementCommand::Erase, {{EVENT_LIFETIME}}, marker.getRelativePositionWithinFatherCell() );
   }
 {%- endif %}
-  logTraceOut( "touchCellFirstTime(...)---DynamicMeshRefinement" );
+  logTraceOut( "touchCellLastTime(...)---DynamicMeshRefinement" );
 """
 
     def get_body_of_operation(self, operation_name):
@@ -171,7 +187,7 @@ class DynamicMeshRefinement(ActionSet):
             return "  _localRefinementControl.clear();\n"
         if operation_name == ActionSet.OPERATION_END_TRAVERSAL:
             return "  ::exahype2::RefinementControlService::getInstance().merge( _localRefinementControl );\n"
-        if operation_name == ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
+        if operation_name == self.CRITERION_OPERATION:
             refine_bound = ""
             if self.min_volume_size is not None:
                 min_cell_size = float(self.min_volume_size) * self.patch_size
@@ -200,7 +216,7 @@ class DynamicMeshRefinement(ActionSet):
         return ""
 
     def get_guard_of_operation(self, operation_name):
-        if operation_name == ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
+        if operation_name == self.CRITERION_OPERATION:
             return self.guard
         return "true"
 

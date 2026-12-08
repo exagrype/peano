@@ -3,6 +3,7 @@ from exahype2.api import Solver, Target, OutputLanguage, MemoryLayout, PDETerm, 
     IncludeMLIRFunctions, InlineFunctions, MoveMemRefAllocationsToStart, LowerAffineToScf
 import os
 from enum import Enum
+from collections import OrderedDict
 
 def generate_namespace(output_language: OutputLanguage, target: Target, memory_layout: MemoryLayout):
     if output_language == OutputLanguage.MLIR:
@@ -151,23 +152,61 @@ def translate_dslhype_function(
         file.close()
 
 
-def generate_mlir_function_call_bridges(solver: Solver, function_map: dict[dslhype.Name, dslhype.TFunction], pde_terms: list[PDETerm], stateless: bool, output_file_name: str, output_directory: str = "."):
+def generate_mlir_function_call_bridges(solver: Solver, function_map: dict[dslhype.Name, dslhype.TFunction], pde_terms: list[PDETerm], stateless: bool, output_file_name: str, dimensions: int = 3, output_directory: str = "."):
         cpp_printer = dslhype.CPPPrinter(4)
-        reduced_functor_parameters: list[dslhype.Argument] = []
+        external_functions: list[dslhype.Argument] = []
         for functor_name, functor_type in function_map.items():
             function_in_pde_terms = False
             for pde_term in pde_terms:
                 if pde_term.NAME == functor_name.id:
                     function_in_pde_terms = True
             if function_in_pde_terms:
-                reduced_functor_parameters.append(dslhype.Argument(functor_name, functor_type))
+                external_functions.append(dslhype.Argument(functor_name, functor_type))
+
+        utility_function_map = {
+            dslhype.Name("getVolumeCentre"): 
+            dslhype.TFunction(f"std::function<tarch::la::Vector<Dimensions,double>(const tarch::la::Vector<{dimensions},double>&, const tarch::la::Vector<{dimensions},double>&, int, const tarch::la::Vector<{dimensions},int>&)", 
+                OrderedDict({
+                    dslhype.Name("x"): dslhype.TVector(dslhype.TFloat(), dimensions),
+                    dslhype.Name("h"): dslhype.TVector(dslhype.TFloat(), dimensions),
+                    dslhype.Name("numberOfGridCellsPerPatchPerAxis"): dslhype.TInteger(),
+                    dslhype.Name("index"): dslhype.TVector(dslhype.TIndex(), dimensions)
+                }),
+                return_type=dslhype.TVector(dslhype.TFloat(), dimensions)
+            ),
+            dslhype.Name("getCentreOfFaceWithinPatch"): 
+            dslhype.TFunction(f"std::function<tarch::la::Vector<Dimensions,double>(const tarch::la::Vector<{dimensions},double>&, const tarch::la::Vector<{dimensions},double>&, int, int, const tarch::la::Vector<{dimensions},int>&)", 
+                OrderedDict({
+                    dslhype.Name("x"): dslhype.TVector(dslhype.TFloat(), dimensions),
+                    dslhype.Name("h"): dslhype.TVector(dslhype.TFloat(), dimensions),
+                    dslhype.Name("numberOfGridCellsPerPatchPerAxis"): dslhype.TInteger(),
+                    dslhype.Name("normal"): dslhype.TInteger(),
+                    dslhype.Name("index"): dslhype.TVector(dslhype.TIndex(), dimensions)
+                }),
+                return_type=dslhype.TVector(dslhype.TFloat(), dimensions)
+            ),
+            dslhype.Name("getVolumeSize"): 
+            dslhype.TFunction(f"std::function<tarch::la::Vector<Dimensions,double>(const tarch::la::Vector<{dimensions},double>&, int)", 
+                OrderedDict({
+                    dslhype.Name("h"): dslhype.TVector(dslhype.TFloat(), dimensions),
+                    dslhype.Name("numberOfGridCellsPerPatchPerAxis"): dslhype.TInteger(),
+                }),
+                return_type=dslhype.TVector(dslhype.TFloat(), dimensions)
+            ),
+        }
+
+        for functor_name, functor_type in utility_function_map.items():
+            external_functions.append(dslhype.Argument(functor_name, functor_type))
+
         # Generate PDE function calls
         fully_qualified_solver_name = "::".join(solver.numerical_scheme.kernel_namespace + [f"Abstract{solver.name}"])
 
         term_definitions = """#include <cstdint>
 extern "C" {
 """
-        for pde_term_parameter in reduced_functor_parameters:
+        
+
+        for pde_term_parameter in external_functions:
             pde_term_name = pde_term_parameter.name
             pde_term_type = pde_term_parameter.type
             assert(isinstance(pde_term_type, dslhype.TFunction))
@@ -189,6 +228,9 @@ extern "C" {
                     )
                 elif isinstance(parameter_type, dslhype.TVector):
                     element_type = parameter_type.base_type.print(cpp_printer)
+                    if isinstance(parameter_type.base_type, dslhype.TIndex):
+                        element_type = "std::int64_t"
+
                     term_prints.extend([
                         f"{element_type}* {parameter_name.id}_allocated",
                         f"{element_type}* {parameter_name.id}_aligned",
@@ -196,20 +238,49 @@ extern "C" {
                         f"std::int64_t {parameter_name.id}_size",
                         f"std::int64_t {parameter_name.id}_stride",
                     ])
-                    type_casts.append(
-                        f"tarch::la::Vector<{parameter_type.dimensions},{element_type}> "
-                        f"{parameter_name.id} = "
-                        f"{parameter_name.id}_aligned + {parameter_name.id}_offset;"
-                    )
+                    if isinstance(parameter_type.base_type, dslhype.TIndex):
+                        type_casts.append(
+                            f"tarch::la::Vector<{parameter_type.dimensions},{element_type}> "
+                            f"{parameter_name.id}_i64 = "
+                            f"{parameter_name.id}_aligned + {parameter_name.id}_offset;"
+                        )
+                        type_casts.append(
+                            f"tarch::la::Vector<{parameter_type.dimensions},int> "
+                            f"{parameter_name.id} = "
+                            f"tarch::la::convertScalar<int>({parameter_name.id}_i64);"
+                        )
+                    else:
+                        type_casts.append(
+                            f"tarch::la::Vector<{parameter_type.dimensions},{element_type}> "
+                            f"{parameter_name.id} = "
+                            f"{parameter_name.id}_aligned + {parameter_name.id}_offset;"
+                        )
+
                 else:
                     term_prints.append(f"{parameter_type.print(cpp_printer)} {parameter_name.id}")
 
+            if pde_term_type.return_type is not None:
+                if isinstance(pde_term_type.return_type, dslhype.TVector):
+                    element_type = pde_term_type.return_type.base_type.print(cpp_printer)
+                    term_prints.extend([
+                        f"{element_type}* output_allocated",
+                        f"{element_type}* output_aligned",
+                        f"std::int64_t output_offset",
+                        f"std::int64_t output_size",
+                        f"std::int64_t output_stride",
+                    ])
+            
             argument_prints = [argument.print(cpp_printer) for argument in pde_term_type.argument_types.keys()]
 
-            if stateless:
-                function_call = f"{fully_qualified_solver_name}::{pde_term_name.id}({", ".join(argument_prints)}, ::exahype2::Solver::Offloadable::Yes);"
+            if pde_term_name in utility_function_map:
+                function_call = f"auto temp = ::exahype2::fv::{pde_term_name.id}({", ".join(argument_prints)});\n"
+                for i in range(dimensions):
+                    function_call += f"output_aligned[output_offset + {i}] = temp({i});\n"
             else:
-                function_call = f"{"::".join(solver.numerical_scheme.kernel_namespace + ["repositories"])}::{solver.get_name_of_global_instance()}.{pde_term_name.id}({", ".join(argument_prints)});"
+                if stateless:
+                    function_call = f"{fully_qualified_solver_name}::{pde_term_name.id}({", ".join(argument_prints)}, ::exahype2::Solver::Offloadable::Yes);"
+                else:
+                    function_call = f"{"::".join(solver.numerical_scheme.kernel_namespace + ["repositories"])}::{solver.get_name_of_global_instance()}.{pde_term_name.id}({", ".join(argument_prints)});"
             term_definitions += f"""void {pde_term_name.id}{"Stateless" if stateless else ""}({", ".join(term_prints)}){{
 {os.linesep.join(type_casts)}
 {function_call}
@@ -252,7 +323,7 @@ def construct_mlir_pipeline(target: Target, passes: list[MLIRPass]) -> str:
 
     if len(optional_passes_in_order) == 0:
         if target == Target.Serial:
-            return "mlir-opt --pass-pipeline=\"builtin.module(inline,canonicalize,cse,loop-invariant-code-motion,canonicalize,cse,loop-invariant-code-motion,cse,canonicalize,expand-strided-metadata,fold-memref-alias-ops,lower-affine,finalize-memref-to-llvm,loop-invariant-code-motion,canonicalize,cse,finalize-memref-to-llvm,convert-scf-to-cf,convert-openmp-to-llvm,convert-math-to-llvm,convert-func-to-llvm,reconcile-unrealized-casts,canonicalize,cse)\" $<"
+            return "mlir-opt --pass-pipeline=\"builtin.module(lower-affine,canonicalize,cse,loop-invariant-code-motion,canonicalize,cse,loop-invariant-code-motion,cse,canonicalize,expand-strided-metadata,fold-memref-alias-ops,lower-affine,finalize-memref-to-llvm,loop-invariant-code-motion,canonicalize,cse,finalize-memref-to-llvm,convert-scf-to-cf,convert-openmp-to-llvm,convert-math-to-llvm,convert-func-to-llvm,reconcile-unrealized-casts,canonicalize,cse)\" $<"
         elif target == Target.Accelerator:
             return "xdsl-opt -p 'include-mlir-functions{mlir-file=\"euler_clean.mlir\" filename-being-modified=\"$<\"}' $< | mlir-opt --pass-pipeline=\"builtin.module(lower-affine,inline)\" | dslhype-opt --pass-pipeline=\"builtin.module(canonicalize,cse,loop-invariant-code-motion,inline,expand-strided-metadata,fold-memref-alias-ops,symbol-dce,canonicalize,func.func(gpu-map-parallel-loops),convert-parallel-loops-to-gpu,fold-memref-alias-ops,lower-affine,gpu-kernel-outlining,func.func(gpu-async-region),canonicalize,convert-arith-to-llvm{index-bitwidth=64},convert-scf-to-cf,convert-cf-to-llvm{index-bitwidth=64},nvvm-attach-target{chip=sm_90},gpu.module(inline,convert-gpu-to-nvvm,canonicalize,cse),gpu-to-llvm,gpu-module-to-binary,finalize-memref-to-llvm{index-bitwidth=64},reconcile-unrealized-casts)\""
     else:
@@ -275,4 +346,4 @@ def construct_mlir_pipeline(target: Target, passes: list[MLIRPass]) -> str:
                 pipeline_command = f"{pipeline_command} | xdsl-opt -p '{",".join([str(optional_pass) for optional_pass in pass_group[1]])}'"
             else:
                 pipeline_command = f"{pipeline_command} | mlir-opt --pass-pipeline=\"builtin.module({",".join([str(optional_pass) for optional_pass in pass_group[1]])})\""
-        return f"{pipeline_command} | mlir-opt --pass-pipeline=\"builtin.module(inline,canonicalize,cse,loop-invariant-code-motion,canonicalize,cse,loop-invariant-code-motion,cse,canonicalize,expand-strided-metadata,fold-memref-alias-ops,lower-affine,finalize-memref-to-llvm,loop-invariant-code-motion,canonicalize,cse,finalize-memref-to-llvm,convert-scf-to-cf,convert-openmp-to-llvm,convert-math-to-llvm,convert-func-to-llvm,reconcile-unrealized-casts,canonicalize,cse)\" "
+        return f"{pipeline_command} | mlir-opt --pass-pipeline=\"builtin.module(lower-affine,canonicalize,cse,loop-invariant-code-motion,canonicalize,cse,loop-invariant-code-motion,cse,canonicalize,expand-strided-metadata,fold-memref-alias-ops,lower-affine,finalize-memref-to-llvm,loop-invariant-code-motion,canonicalize,cse,finalize-memref-to-llvm,convert-scf-to-cf,convert-openmp-to-llvm,convert-math-to-llvm,convert-func-to-llvm,reconcile-unrealized-casts,canonicalize,cse)\" "

@@ -1,11 +1,13 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
 import numpy as np
-import os, math
+import os, math, sys, io, contextlib
 import re
 from collections import defaultdict
 
 from ..Tree import Tree
+from tarch.plotter.api.output.Visualiser import Visualiser
+from tarch.plotter.api.input.PatchFileParser import PatchFileParser
 
 """
 Grid Patch File Reader for Peano Load Balancing API
@@ -77,6 +79,12 @@ generate_tree_yaml(tree, "optimized_decomposition.yaml")
 See the load balancing API documentation for complete workflow details.
 """
 
+LAST_SNAPSHOT = -1
+"""
+Pass this as snapshot to GridPatchIndexFileReader() to pick the last snapshot of the index file.
+"""
+
+
 def round_sig(x, sig):
 	"""
 	Round a number to a specified number of significant figures.
@@ -138,7 +146,7 @@ def read_patches(file_path, size_group, dimensions):
 
 	return size_group
 
-def GridPatchFileReader(name=None, file_path=None, dimensions=None):
+def GridPatchFileReader(name=None, file_path=None, dimensions=None, domain_offset=None, domain_size=None):
 	"""
 	Main function to read Peano grid patch files and convert to Tree structure.
 	
@@ -169,6 +177,14 @@ def GridPatchFileReader(name=None, file_path=None, dimensions=None):
 			If not provided, a deterministic default name is generated.
 		file_path (str): Path to directory containing grid patch files
 		dimensions (int): Spatial dimensions count (2 for 2D, 3 for 3D)
+		domain_offset (list of float, optional): Lower left corner of the computational domain.
+			The files hold coordinates with six digits only, i.e. the domain which the reader derives
+			from them is off by up to 1e-6 relative to the one of the simulation. The strategies compute
+			absolute mesh widths from the domain (e.g. the maximum mesh width of Hardcoded), and
+			those would then not match the widths of the run. Pass the domain of the simulation to
+			use it instead. The reader rejects a domain which differs from the one in the files by
+			more than a thousandth of the domain size. Default: derived from the files.
+		domain_size (list of float, optional): Extent of the computational domain per axis, see domain_offset.
 		
 	Returns:
 		Tree: Tree object with complete spatial structure and subtree assignments
@@ -215,6 +231,22 @@ def GridPatchFileReader(name=None, file_path=None, dimensions=None):
 		read_patches(folder_path+'/'+file_path, size_group, dimensions)
 		size_groups.append(size_group)
 
+	return _tree_from_size_groups(name, dimensions, size_groups, domain_offset, domain_size)
+
+
+def _tree_from_size_groups(name, dimensions, size_groups, domain_offset_argument=None, domain_size_argument=None):
+	"""
+	Build the Tree from the patches of all subtrees.
+
+	Args:
+		name (str): Name of the tree
+		dimensions (int): Spatial dimensions count (2 or 3)
+		size_groups (list): One defaultdict {size: [offsets]} per subtree. Size and
+			offset are strings of whitespace-separated numbers, one per axis.
+
+	Returns:
+		Tree: Tree object with complete spatial structure and subtree assignments
+	"""
 	total_level=-1
 	for size_group in size_groups:
 		total_level=max(total_level, len(size_group.keys()))
@@ -260,6 +292,21 @@ def GridPatchFileReader(name=None, file_path=None, dimensions=None):
 	domain_size = tuple(map(float, max_size_key.split()))
 	domain_size = tuple( round_sig(x * 3,5) for x in domain_size)
 
+	if domain_offset_argument is not None or domain_size_argument is not None:
+		if domain_offset_argument is None or domain_size_argument is None:
+			raise ValueError("domain_offset and domain_size have to be passed together")
+		if len(domain_offset_argument) != dimensions or len(domain_size_argument) != dimensions:
+			raise ValueError(f"domain_offset and domain_size need {dimensions} entries each")
+		for axis in range(dimensions):
+			tolerance = 1e-3 * domain_size_argument[axis]
+			if abs(domain_size_argument[axis] - domain_size[axis]) > tolerance or abs(domain_offset_argument[axis] - domain_offset[axis]) > tolerance:
+				raise ValueError(
+					f"The domain of the simulation (offset {list(domain_offset_argument)}, size {list(domain_size_argument)}) "
+					f"is not the one of the files (offset {list(domain_offset)}, size {list(domain_size)})"
+				)
+		domain_offset = tuple(float(x) for x in domain_offset_argument)
+		domain_size = tuple(float(x) for x in domain_size_argument)
+
 	tree_matrices = []
 
 	#calculate the tree matrices
@@ -268,7 +315,7 @@ def GridPatchFileReader(name=None, file_path=None, dimensions=None):
 		tree_matrix   = [None]*total_level
 		for size, offsets in size_group.items():
 			size_tuple = tuple(map(float, size.split()))
-			level=int( math.log( int(round_sig(domain_size[0]/size_tuple[0],1)), 3) )
+			level=round( math.log( int(round_sig(domain_size[0]/size_tuple[0],1)), 3) )
 			matrix_size=(3**level)
 			#print(level, matrix_size)
 
@@ -298,3 +345,83 @@ def GridPatchFileReader(name=None, file_path=None, dimensions=None):
 	peano_tree.read_in_tree_from_arrays(input_tree_arrays=tree_matrices, max_level=total_level, weighted=False)
 
 	return peano_tree
+
+
+def _is_snapshot_file(file_name):
+	"""
+	A patch file which holds the patches themselves rather than the index of snapshots.
+
+	Only the header is searched: binary files hold raw bytes behind it.
+	"""
+	with open(file_name, "r", encoding="latin-1") as f:
+		for line in f:
+			if line.startswith("begin dataset"):
+				return False
+			if line.startswith("begin patch"):
+				return True
+	return False
+
+
+def GridPatchIndexFileReader(index_file=None, snapshot=LAST_SNAPSHOT, name=None, dimensions=None, domain_offset=None, domain_size=None):
+	"""
+	Read one snapshot of a Peano patch index file into a Tree.
+
+	The index file is the file which a plotter writes next to its patch files, such as
+	mesh-Solver.peano-patch-file of exahype2.api.PlotGrid. It lists the snapshots, and each
+	snapshot lists its patch files, one per subtree of the run which has written it.
+	A patch file with the patches themselves (e.g. mesh-Solver-0.peano-patch-file) is accepted
+	as well. It counts as one snapshot with one file, i.e. one subtree. The files
+	are parsed with the same parser as the visualisation uses, i.e. text and binary files work.
+	The result is the same as the one of GridPatchFileReader().
+
+	Args:
+		index_file (str): Path to the index file
+		snapshot (int): Number of the snapshot within the index file, counted from 0.
+			Negative numbers count from the end, i.e. LAST_SNAPSHOT (the default) picks the last one.
+		name (str, optional): Descriptive name for the resulting tree
+		dimensions (int, optional): 2 or 3. Read from the patch files if omitted.
+		domain_offset (list of float, optional): Lower left corner of the computational domain.
+			The files hold coordinates with six digits only, i.e. the domain which the reader derives
+			from them is off by up to 1e-6 relative to the one of the simulation. The strategies compute
+			absolute mesh widths from the domain (e.g. the maximum mesh width of Hardcoded), and
+			those would then not match the widths of the run. Pass the domain of the simulation to
+			use it instead. The reader rejects a domain which differs from the one in the files by
+			more than a thousandth of the domain size. Default: derived from the files.
+		domain_size (list of float, optional): Extent of the computational domain per axis, see domain_offset.
+
+	Returns:
+		Tree: Tree object with complete spatial structure and subtree assignments
+	"""
+	if index_file is None:
+		raise ValueError("index_file must be provided")
+
+	if _is_snapshot_file(index_file):
+		snapshots = [[index_file]]
+	else:
+		visualiser = Visualiser(index_file, start=0, end=sys.maxsize)
+		with contextlib.redirect_stdout(io.StringIO()):
+			visualiser.read_metadata()
+		snapshots = [list(entry.filenames) for entry in visualiser.snapshots]
+	if not -len(snapshots) <= snapshot < len(snapshots):
+		raise ValueError(f"{index_file} holds {len(snapshots)} snapshots, but snapshot {snapshot} was requested")
+
+	size_groups = []
+	for patch_file in snapshots[snapshot]:
+		parser = PatchFileParser(patch_file, "", 0)
+		with contextlib.redirect_stdout(io.StringIO()):
+			parser.parse_file()
+		size_group = defaultdict(list)
+		for attributes in parser.unknown_attributes.values():
+			if dimensions is None:
+				dimensions = attributes.dimensions
+			if attributes.dimensions != dimensions:
+				raise ValueError(f"{patch_file} holds {attributes.dimensions}d patches, but {dimensions}d were expected")
+			for patch in attributes.cell_data:
+				size_group[" ".join(f"{x:.6e}" for x in patch.size)].append(" ".join(f"{x:.6e}" for x in patch.offset))
+		size_groups.append(size_group)
+
+	if dimensions not in [2, 3]:
+		raise ValueError(f"dimensions must be 2 or 3, got {dimensions}")
+	if name is None:
+		name = f"grid-patch-index-reader-{dimensions}d"
+	return _tree_from_size_groups(name, dimensions, size_groups, domain_offset, domain_size)

@@ -18,7 +18,7 @@ def test_extract_split_instructions_no_splits_returns_empty_lists(dimensions):
     tree = RegularGridGenerator(
         name=f"pytest-tree-no-splits-{dimensions}d",
         max_level=2,
-        dimensions=dimensions,
+        dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions,
     )
 
     # Act: extract split instructions
@@ -46,7 +46,7 @@ def test_extract_split_instructions_level_zero_introduction(dimensions):
     tree = RegularGridGenerator(
         name=f"pytest-tree-level0-intro-{dimensions}d",
         max_level=2,
-        dimensions=dimensions,
+        dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions,
     )
     tree._subtree_count = 2
 
@@ -81,7 +81,7 @@ def test_extract_split_instructions_parent_child_edge_introduction(dimensions):
     tree = RegularGridGenerator(
         name=f"pytest-tree-parent-child-intro-{dimensions}d",
         max_level=3,
-        dimensions=dimensions,
+        dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions,
     )
     tree._subtree_count = 2
 
@@ -123,7 +123,7 @@ def test_extract_split_instructions_multi_level_split_chain(dimensions):
     tree = RegularGridGenerator(
         name=f"pytest-tree-chain-{dimensions}d",
         max_level=3,
-        dimensions=dimensions,
+        dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions,
     )
     tree._subtree_count = 3
 
@@ -171,7 +171,7 @@ def test_extract_split_instructions_ambiguous_parent_source_defaults_to_zero(dim
     tree = RegularGridGenerator(
         name=f"pytest-tree-ambiguous-{dimensions}d",
         max_level=3,
-        dimensions=dimensions,
+        dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions,
     )
     tree._subtree_count = 3
 
@@ -215,7 +215,7 @@ def test_extract_split_instructions_consistency_with_split_tree():
     tree = RegularGridGenerator(
         name="pytest-tree-consistency",
         max_level=2,
-        dimensions=2,
+        dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0],
     )
 
     # Manually set up a simple split pattern
@@ -253,7 +253,7 @@ def test_extract_split_instructions_only_introduced_cells_counted(dimensions):
     tree = RegularGridGenerator(
         name=f"pytest-tree-introduced-only-{dimensions}d",
         max_level=3,
-        dimensions=dimensions,
+        dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions,
     )
     tree._subtree_count = 2
 
@@ -292,7 +292,7 @@ def test_extract_split_instructions_result_tuple_structure():
     tree = RegularGridGenerator(
         name="pytest-tree-tuple-structure",
         max_level=1,
-        dimensions=2,
+        dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0],
     )
 
     # Act: extract instructions (no splits)

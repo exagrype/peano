@@ -138,6 +138,13 @@ void exahype2::runSimulation(
           report
         );
 
+        if (::toolbox::loadbalancing::LoadBalancingService::getInstance()
+              .hasLoadBalancing()) {
+          ::toolbox::loadbalancing::LoadBalancingService::getInstance()
+            .getLoadBalancing()
+            ->finishMeshConstruction();
+        }
+
         double maxTimeStepSize               = 1.0;
         int    numberOfStagnatingTimeSteps   = 0;
         bool   timeStampsHaveStagnated       = false;

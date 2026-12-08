@@ -12,6 +12,11 @@
 
 
 namespace exahype2 {
+  class Solver;
+}
+
+
+namespace exahype2 {
   namespace internal {
     /**
      * Run over all neighbours and analyse their time stamp.
@@ -307,5 +312,85 @@ namespace exahype2 {
     double maxGlobalTimeStepSize,
     int    discretisationStepsSize
   );
-}
 
+  /**
+   * Admissible global time step size of an explicit scheme from the CFL
+   * condition
+   *
+   * The schemes update all dimensions in one explicit step, so the CFL
+   * condition reads @f$ \Delta t \sum _d \lambda _d / h_d \leq 1 @f$, i.e. the
+   * admissible time step size is cflConstant * h / (Dimensions * lambda_max),
+   * with h the minimal size of a volume or grid cell and lambda_max the maximum
+   * eigenvalue.
+   *
+   * The routine combines two kinds of "global", reduced in two different ways:
+   *
+   * - The mesh size comes out of peano4::grid::GridStatistics, which
+   *   peano4::parallel::SpacetreeSet reduces over all ranks at the end of every
+   *   traversal. Every rank hence reads the same, global value. The statistics
+   *   hold the size of the mesh cells; the CFL condition needs the size of the
+   *   volumes or grid cells, i.e. the mesh cell size divided by
+   *   gridCellsPerPatchAxis.
+   * - The maximum eigenvalue is a local, per-rank value. The routine reduces it
+   *   via tarch::mpi::Rank::allReduce() with MPI_MAX.
+   *
+   * Call it once per rank and only after the mesh traversal, i.e. from an
+   * observer's unprepareTraversal(): allReduce() requires that only one thread
+   * per rank calls it, and the grid statistics are only complete once the
+   * traversal has terminated. Finite Volumes (exahype2.api.fv) and Runge-Kutta
+   * Finite Differences (exahype2.api.rkfd4) both use it, as the formula and the
+   * reduction are the same for both schemes (exahype2.api ADR 0002).
+   *
+   * @param localMaxEigenvalue Maximum eigenvalue over all cells of this rank,
+   *   e.g. as the solver's getAndResetMaxEigenvalue() returns it.
+   * @param cflConstant Safety factor relative to the stability limit CFL=1.
+   * @param gridCellsPerPatchAxis Number of volumes or grid cells per patch and
+   * axis.
+   * @return Admissible time step size, identical on all ranks.
+   */
+  double computeGlobalAdmissibleTimeStepSize(
+    double localMaxEigenvalue,
+    double cflConstant,
+    int    gridCellsPerPatchAxis
+  );
+
+  /**
+   * Advance the global time stamp of a solver and hand over the next time step
+   * size
+   *
+   * Used by the global time stepping of the Finite Volumes and Runge-Kutta
+   * Finite Differences once per time step, after the time step's last mesh
+   * traversal (exahype2.api ADR 0002). The time stamp advances by the time step
+   * size the update has just used (getMaxTimeStepSize() before the call), not
+   * by newTimeStepSize, which only the next update uses. The solver starts with
+   * a time step size of zero, so the very first time step does not advance the
+   * solution: it only yields the first admissible time step size.
+   * newTimeStepSize is not truncated by the terminal time: the last time step
+   * may overshoot it, and the simulation stops afterwards, i.e. the terminal
+   * time is a lower bound on the final time.
+   *
+   * With global time stepping, getMinTimeStamp()==getMaxTimeStamp() and
+   * getMinTimeStepSize()==getMaxTimeStepSize() always hold, so one updateCell()
+   * per time step, not one per cell, keeps both in sync. The routine then runs
+   * the solver's complete life cycle:
+   *
+   * - updateCell() folds the new values into the solver's accumulators.
+   * - finishTimeStep() reduces the accumulators over the ranks. The values are
+   *   identical on all ranks already, but an override of the life cycle might
+   *   rely on the call.
+   * - startTimeStep() promotes the accumulators immediately to what
+   *   getMaxTimeStepSize() and friends return. There is no lag of one time
+   * step: the very first time step has to leave a positive time step size
+   * behind, or the main loop never advances.
+   *
+   * Call it once per rank from an observer's unprepareTraversal().
+   *
+   * @param solver Solver whose time stamp and time step size advance.
+   * @param newTimeStepSize Time step size of the next time step, i.e. the one
+   * of computeGlobalAdmissibleTimeStepSize() or a fixed one.
+   */
+  void advanceGlobalTimeStep(
+    ::exahype2::Solver& solver,
+    double              newTimeStepSize
+  );
+} // namespace exahype2

@@ -69,7 +69,8 @@ peano4::grid::GridControlEvent exahype2::RefinementControl::createEraseEvent(
     peano4::grid::GridControlEvent::RefinementControl::Erase,
     x-0.5 * h - shift,
     expandedWidth,
-    refinedMeshSize
+    refinedMeshSize,
+    h
   );
 
   assertionNumericalEquals1( newEvent.getWidth(0), newEvent.getWidth(1), newEvent.toString() );
@@ -128,14 +129,17 @@ void exahype2::RefinementControl::addCommand(
   switch (command) {
     case ::exahype2::RefinementCommand::Refine:
       {
-        tarch::la::Vector<Dimensions,double> expandedWidth   = (1.0+_Tolerance) * h;
         tarch::la::Vector<Dimensions,double> refinedMeshSize = (1.0+_Tolerance) * 1.0/3.0 * h;
 
+        // The box is the cell itself, without any scaling. merge() and
+        // peano4::grid::postprocessMergedRefinementBoxes() take care of the
+        // floating point robustness and of the final size of the boxes.
         peano4::grid::GridControlEvent newEvent(
           peano4::grid::GridControlEvent::RefinementControl::Refine,
-          x-0.5*expandedWidth,
-          expandedWidth,
-          refinedMeshSize
+          x-0.5*h,
+          h,
+          refinedMeshSize,
+          h
         );
 
         assertionNumericalEquals1( newEvent.getWidth(0), newEvent.getWidth(1), newEvent.toString() );

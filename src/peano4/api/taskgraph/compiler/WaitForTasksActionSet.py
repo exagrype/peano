@@ -25,10 +25,22 @@ class WaitForTasksActionSet(ActionSet):
 
     """
 
-    def __init__(self, name: str, wrappers: List[SpawnTaskActionSet]):
+    def __init__(
+        self, name: str, wrappers: List[SpawnTaskActionSet], release: bool = True
+    ):
+        """!
+
+        @param release: bool
+          Return the numbers to the task enumerator after the wait. The assembly with
+          concatenation does not: several consumers might wait for the same numbers, and
+          the last traversal of the graph resets the enumerator
+          (@ref peano4.api.taskgraph.compiler.TaskAssemblyBarrierActionSet).
+
+        """
         super().__init__(descend_invocation_order=0, parallel=False)
         self._name = name
         self._wrappers = list(wrappers)
+        self._release = release
 
     def kinds(self) -> List[str]:
         """! Entities for which at least one wrapper spawns a task"""
@@ -77,12 +89,15 @@ class WaitForTasksActionSet(ActionSet):
                     wrapper.attributes[kind].last,
                     wrapper.attributes[kind].first,
                 ):
-                    result += f"""  {{
+                    if self._release:
+                        result += f"""  {{
     int number = {me}.get{accessor(attribute)}();
     peano4::datamanagement::taskassembly::waitForAndReleaseTask( peano4::datamanagement::taskassembly::getTaskEnumerator(), number );
     {me}.set{accessor(attribute)}( number );
   }}
 """
+                    else:
+                        result += f"  tarch::multicore::waitForTask( {me}.get{accessor(attribute)}() );\n"
             return result
         return ""
 

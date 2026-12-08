@@ -9,6 +9,7 @@ ExaHyPE2Sources = \
   CellAccess.cpp \
   CellDataMLIR.cpp \
   CheckpointReader.cpp \
+  KernelBenchmark.cpp \
   LoadBalancingConfiguration.cpp \
   PlotFilter.cpp \
   RefinementControl.cpp \

@@ -110,6 +110,9 @@ bool toolbox::loadbalancing::AbstractLoadBalancing::fitsIntoMemory([[maybe_unuse
 void toolbox::loadbalancing::AbstractLoadBalancing::finishSimulation() {}
 
 
+void toolbox::loadbalancing::AbstractLoadBalancing::finishMeshConstruction() {}
+
+
 bool toolbox::loadbalancing::AbstractLoadBalancing::isInterRankBalancingBad() const {
   if (_statistics.getGlobalNumberOfTrees() < tarch::mpi::Rank::getInstance().getNumberOfRanks()) {
     return true;

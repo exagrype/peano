@@ -116,6 +116,11 @@ MLIR_OBJS={{MLIR_OBJS}}
 	{{pipeline}} | mlir-translate --mlir-to-llvmir > $@
 {% endfor %}
 
+{% for polygeist_prefix, pipeline in POLYGEIST_DICT.items() -%}
+{{polygeist_prefix}}_clean.mlir: {{polygeist_prefix}}.mlir
+	{{pipeline}} > $@
+{% endfor %}
+
 {% for mlir_prefix in MLIR_DICT.keys() -%}
 {{mlir_prefix}}_mlir.o: {{mlir_prefix}}.ll
 	llc -relocation-model=pic -filetype=obj $< -o $@

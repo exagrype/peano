@@ -6,23 +6,31 @@
 // however are not subject of copyright, i.e. feel free to add your copyright in
 // here
 //
-#pragma once 
+#pragma once
 
 #include <string>
 
+
+
 #ifdef Parallel
-#include <mpi.h>
-#include <functional>
+  #include <mpi.h>
+  #include <functional>
 #endif
 
+
+
 #include "tarch/la/Vector.h"
+#include "tarch/la/SmartPointerVector.h"
 #include "tarch/mpi/Rank.h"
+#include "tarch/mpi/PollDanglingMessages.h"
 #include "tarch/services/ServiceRepository.h"
 #include "peano4/grid/LoadStoreComputeFlag.h"
 #include "peano4/utils/Globals.h"
 #include "peano4/grid/TraversalObserver.h"
 
 
+
+       
 
 namespace peano4{
 namespace grid{
@@ -31,17 +39,22 @@ namespace grid{
 }
 }
 
+
+
 struct peano4::grid::GridControlEvent {
   public:
+
     enum class RefinementControl: int {
       Refine=0, Erase=1
     };
 
     GridControlEvent() {}
-    GridControlEvent(RefinementControl  __refinementControl, tarch::la::Vector<Dimensions,double>  __offset, tarch::la::Vector<Dimensions,double>  __width, tarch::la::Vector<Dimensions,double>  __h);
+    GridControlEvent(RefinementControl  __refinementControl, tarch::la::Vector<Dimensions,double>  __offset, tarch::la::Vector<Dimensions,double>  __width, tarch::la::Vector<Dimensions,double>  __h, tarch::la::Vector<Dimensions,double>  __triggeringCellSize);
+
 
     peano4::grid::GridControlEvent::RefinementControl   getRefinementControl() const;
     void   setRefinementControl(RefinementControl value);
+    static std::string   toString(RefinementControl value);
     tarch::la::Vector<Dimensions,double>   getOffset() const;
     void   setOffset(const tarch::la::Vector<Dimensions,double>& value);
     double   getOffset(int index) const;
@@ -54,6 +67,10 @@ struct peano4::grid::GridControlEvent {
     void   setH(const tarch::la::Vector<Dimensions,double>& value);
     double   getH(int index) const;
     void   setH(int index, double value);
+    tarch::la::Vector<Dimensions,double>   getTriggeringCellSize() const;
+    void   setTriggeringCellSize(const tarch::la::Vector<Dimensions,double>& value);
+    double   getTriggeringCellSize(int index) const;
+    void   setTriggeringCellSize(int index, double value);
     GridControlEvent(const GridControlEvent& copy) = default;
 
 
@@ -132,6 +149,7 @@ struct peano4::grid::GridControlEvent {
     #endif
 
 
+
     enum ObjectConstruction {
       NoData
     };
@@ -152,10 +170,13 @@ struct peano4::grid::GridControlEvent {
     tarch::la::Vector<Dimensions,double>   _offset;
     tarch::la::Vector<Dimensions,double>   _width;
     tarch::la::Vector<Dimensions,double>   _h;
+    tarch::la::Vector<Dimensions,double>   _triggeringCellSize;
+
+
 
     #ifdef Parallel
     private:
-      int _senderDestinationRank;
+      int                  _senderDestinationRank;
 
       #if !defined(__MPI_ATTRIBUTES_LANGUAGE_EXTENSION__)
       /**
@@ -170,4 +191,9 @@ struct peano4::grid::GridControlEvent {
 
 
 
+
 };
+
+  
+
+

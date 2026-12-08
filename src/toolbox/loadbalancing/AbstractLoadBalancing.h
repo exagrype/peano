@@ -182,6 +182,17 @@ public:
 
 
   /**
+   * The setup has constructed the mesh
+   *
+   * ExaHyPE's runSimulation() invokes this routine once, after the setup has
+   * terminated and before the first time step. A strategy can check here
+   * whether it has achieved what it set out to do, and it may terminate the
+   * code if not. The default does nothing.
+   */
+  virtual void finishMeshConstruction();
+
+
+  /**
    * Finish the step
    *
    * No matter what you do here, you have to invoke

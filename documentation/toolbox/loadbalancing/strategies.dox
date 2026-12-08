@@ -1,229 +1,292 @@
 /**
 
-@page page_toolbox_loadbalancing_strategies Load balancing strategies
+@page page_toolbox_loadbalancing_offline Offline load balancing
 
 @tableofcontents
 
-# Problem formulation
+This page documents the code and its implementation, i.e. the building blocks of
+`toolbox.loadbalancing.api` and how they fit together. It is a reference, not a
+tutorial. If you want to learn how to use offline load balancing within a
+simulation, work through the tutorials. They are extension-specific:
 
-## Terminology
+- ExaHyPE 2: @ref tutorials_exahype2_30_domain-decomposition "Domain decomposition with an off-the-shelf heuristic"
+  and @ref tutorials_exahype2_35_offline-load-balancing "Offline load balancing".
+- ExaGRyPE: the @ref benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment "single black hole benchmark"
+  (`benchmarks/exagrype/single-black-hole`) runs and compares all strategies below.
+- General background on domains and trees: @ref page_exahype_domain-decomposition "Domain decomposition".
+- What to do with the runs afterwards: @ref page_toolbox_loadbalancing_api_postprocessing "Postprocessing and visualisation".
 
-We have tree @f$ \mathcal{T} @f$ where each node has either 0 or @f$ k^d @f$
-children, and @f$ k,d \in \{2,3\} @f$ are fixed constants.
-The level @f$ \ell(n) @f$ is the distance from the tree's root
-@f$ n_0 @f$ in graph. Let @f$ n_i \sqsubseteq_{\text{child of}} n_j, \  n_i,n_j \in \mathcal{T} @f$
-denote that @f$ n_i @f$ is a child of @f$ n_j @f$, i.e. there's an edge from
-@f$ n_i @f$ to @f$ n_j @f$ and @f$ \ell (n_i) = \ell (n_j) + 1 @f$.
-Nodes @f$ \mathcal{T}_{leaves} = \{ n \in \mathcal{T}: \not \exists j: n_j \sqsubseteq_{\text{child of}} n  \} @f$
-are the leaves of the tree.
+The design decisions behind the code are written down in the architecture decision
+records `src/toolbox/loadbalancing/adrs/`. The ADR 0003 holds the measurements.
 
-We also have a set
-@f$ \mathcal{P} = \{p_0, p_1, \ldots, p_{N_{comp}-1} \} @f$ of compute resources.
-Let @f$ C: \mathcal{T} \mapsto \mathcal{P} @f$ assign each tree node to a compute resource.
-
-
-## Tree manipulation
-
-There is only one operation available: @f$ split(p_i, p_j, n, N) @f$ operates on @f$ \{ n_k: C(n_k)=p_i \} \neq \emptyset @f$
-and @f$ \{ n_l: C(n_l)=p_j \} = \emptyset @f$.
-It takes @f$ n \leq \hat n @f$ leaf nodes assigned to @f$ p_i @f$ and
-assigns them to @f$ p_j @f$.
-Hereby, @f$ \hat n @f$ is the number of leaf nodes associated to @f$ p_i @f$.
-The split consequently might also reassign some non-leaf nodes. @f$ N @f$ is the total
-size of the current tree. The movement of the non-leaf nodes must following the tree topology: if
-the parent and at least one child of a node are both associated to @f$ p_i @f$, then this non-leaf node
-must be associated to @f$ p_i @f$ as well.
+All pictures on this page are created by running the real code; `documentation/toolbox/loadbalancing/illustrations.py`
+recreates them.
 
 
-W.l.g. we may assume that the root @f$ n_0 @f$ is originally assigned to the
-first available compute resource: @f$ C(n_0) = p_0 @f$.
+# What offline means
 
-Notice we can not merge subtrees, i.e., split is not allowed to operate if 
-@f$ \{ n_l: C(n_l)=p_j \} \neq \emptyset @f$. The splitted subtree can continue to 
-construct to following levels without any further cost (see next section, and the example section).
+Peano's online load balancing decides while the mesh is built up. It does not know what
+the mesh will look like and cannot undo a split. The offline load balancing
+splits the work in two:
 
-## Tree construction
+1. A first run (or a script) provides the final mesh. The mesh is a tree of cells, each with 0 or @f$ 3^d @f$ children.
+2. The scripts of `toolbox.loadbalancing.api` decide which leaf cells belong to which tree (subdomain)
+   and extract an enumerated list of splits: "the kth split lets tree p hand n cells over to a new tree on rank r".
+3. A second run hands this list to the C++ strategy `toolbox::loadbalancing::strategies::Hardcoded`.
+   It issues the kth split as soon as the mesh of the tree is fine enough (the maximum mesh width of the split).
 
-The tree is not constructed in one rush.
-It originally consists solely of the root node.
-After that, we add one more level per step.
-After @f$ \ell_{max} @f$ steps, the tree is complete.
-We build it up level by level.
-
-The @f$ \ell_{max} @f$ is known a priori.
-So is a @f$ \ell_{min} @f$ which is the minimal distance from any leaf node, i.e. unrefined node to the tree's root in the final tree.
-Throughout the grid construction, @f$ \ell < \ell_{max} @f$ is admissible for an unrefined node, and even @f$ \ell < \ell_{min} \leq \ell_{max} @f$ will occur early throughout the mesh construction.
-Once the tree construction has terminated, we however guarantee @f$ \ell_{min} \leq \ell(n) \leq \ell_{max} @f$ for each leaf.
-
-By default, any new node that is added to the tree is assigned to the
-compute entity its parent has been assigned to.
-@f$ n_i, n_j \in \mathcal{T}: \ n_i \sqsubseteq_{\text{child of}} n_j \Rightarrow C(n_i) = C(n_j) @f$.
-Only the slits can change this transition afterwards.
-Without any split operations, the whole tree would eventually be associated to the root's compute
-resource @f$ C(n_0) = p_0 @f$.
+The only operation is the split: a tree hands cells over to a new, empty tree. Trees are never merged. The new
+tree continues to build up its part of the mesh. The quality of a decomposition is its balance (largest tree over optimum),
+and how early the trees fork, as an early fork lets the new tree build up the mesh in parallel.
+The number of virtual cells (cells which a tree holds but does not own) matters, too, and the postprocessing measures it.
 
 
-## Objective
+# Overview of the steps
 
-Due to a sequence of split calls, we want to construct a mapping @f$ C @f$, such that
+A decomposition is a pipeline. Each row is one step, in the order in which they run. Steps in italics
+are optional, i.e. you pick what you need. All steps live in `src/toolbox/loadbalancing/api`.
 
-@f$ \forall p_i,p_j: \ \mathcal{T}_{leaves}(p_i) \approx \mathcal{T}_{leaves}(p_i) @f$
+| Step | Routine | What it does | Picture |
+|---|---|---|---|
+| Input | `input.RegularGridGenerator.RegularGridGenerator()` | A regular mesh of a given level, all cells on tree 0. For testing and benchmarks. | @ref offline_lb_input |
+| Input | `input.GridPatchFileReader.GridPatchFileReader()`, `GridPatchIndexFileReader()` | Reads the mesh (and the current decomposition, one patch file per tree) from the patch files of a run. | @ref offline_lb_input |
+| Input | `input.CustomGridGenerator.CustomGridGenerator()` | Reads a tree from a YAML file which `strategies.SplitTrees.generate_tree_yaml()` has written. | @ref offline_lb_input |
+| Sizes | `strategies.Decomposition.equidistant_splitting()` | Every tree gets the same number of leaves (up to one). | @ref offline_lb_sizes |
+| Sizes | *`strategies.Decomposition.quantised_splitting()`* | Pass 1 of ADR 0003: chunks of @f$ m \cdot 3^{kd} @f$ leaves, i.e. complete subtrees, within a tolerance of the optimum. | @ref offline_lb_sizes |
+| Leaves | `strategies.SplitTrees.split_tree()` with `traversal` | Hands the leaves out to the trees in the order of the chosen traversal: `sfc`, `bfs`, `bfs_finest_first` or `dfs`. | @ref offline_lb_leaves |
+| Hierarchy | *`split_tree(..., enable_optimize_hierarchy=True)`* | Lifts mixed parents to their dominant tree to lower the number of splits. Predates the passes below. | -- |
+| Roots | *`split_tree(..., bottom_up_propagation=True)`*, `strategies.BottomUpPropagation.bottom_up_propagation()` | Pass 2: hands inner cells to the tree of their leaves. Trees fork as early as the mesh allows. | @ref offline_lb_bottom_up |
+| Topology | *`split_tree(..., multiscale_tree_topology=True)`*, `strategies.MultiscaleTreeTopology.multiscale_tree_topology()` | Pass 3: trees which share a coarse cell form a chain. A head forks the cell and splits again. Only on top of pass 2. | @ref offline_lb_multiscale |
+| Numbering | `strategies.SplitPlan.renumber_in_issue_order()` | Runs automatically after pass 2 or 3: tree n is the tree of the nth split. | @ref offline_lb_renumber |
+| Plan | `strategies.SplitPlan.extract_split_plan()` | The list of splits (parent, target, level, number of cells) of the early forks. | @ref offline_lb_plan |
+| Output | `output.Hardcoded.create_constructor_initialisation_string()`, `assign_trees_to_ranks_round_Robin()` | Writes the arguments of the C++ class `Hardcoded` as a string, and draws the decomposition if the logger asks for it. | @ref offline_lb_plan, @ref offline_lb_logger |
+| Inspection | `visualize.TreeVisualizer.TreeVisualizer()`, `visualize.DecompositionVisualizer.plot_decomposition()` | Pictures of a tree or of its decomposition. | @ref offline_lb_tree_visualiser |
+| Postprocessing | `postprocessing.plot_load_distribution` | Compares the plan with what the run realises. | @ref offline_lb_postprocessing |
 
-where @f$ \mathcal{T}_{leaves}(p) = \{ n \in \mathcal{T}_{leaves}: C(n)=p \} @f$.
-We want to have a well-balanced assignment of leaves to processing units.
-The @f$ \approx @f$ sign is used, as we work with integers and hence cannot ensure
-exact equality.
-We might also be willing to accept a small, fixed deterioration from the optimum.
+The flow chart shows the same steps in the order in which they run. Where a row has several nodes, pick one of them (every alternative leads to the next row). Green steps are the strategies of
+`toolbox.loadbalancing.api.strategies`, dashed ones are optional, and `split_tree()` runs the steps inside the grey frame in one call. The
+dotted arrows mark where you can look at an intermediate result (see @ref offline_lb_logger).
 
-For a more advance metric of measuring the quality of the splitting, we introduce the 
-splitting quality score @f$ w=C_2 \cdot \text{SplitCost}+C_1 \cdot \text{Imbalance} @f$,
-where @f$ \text{SplitCost}=\sum F(split(...)) @f$ is the sum up of costmetric output for 
-every split operation (see next section), and @f$ \text{Imbalance}=MAX(\mathcal{T}_{leaves}(p_i)+C_3 \text{Surface}(p_i)) - MIN(\mathcal{T}_{leaves}(p_i)+C_3 \text{Surface}(p_i)) @f$.
-@f$\text{Surface}(p_i)@f$ is the spatial boundaries for the subtree associated with @f$ p_i @f$, as the tree 
-represents an adaptive refinement of a spatial domain. The smaller the quality score is, the better the splitting algorithm is.
+@image html offline-lb-flowchart.png
 
-In the current problem, @f$ C_3 \ll 1 @f$. i.e., for now, we do not care too much about the surface size as long as
-all leaves are spatially connected. For online problem where we do not know the tree structure in advance, We also set
-@f$ C_2 \ll C_1 @f$ (holds even for the superlinear model of splitting cost), i.e., the balance among compute resources is the top priority.
-For offline problem it does not hold anymore and we would like a low-cost spliting process as well.
+The standard use of the Python API is
 
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+import toolbox.loadbalancing.api.input.RegularGridGenerator as RegularGridGenerator
+import toolbox.loadbalancing.api.strategies.Decomposition as Decomposition
+import toolbox.loadbalancing.api.strategies.SplitTrees as SplitTrees
+import toolbox.loadbalancing.api.output.Hardcoded as Hardcoded
 
-## Challenge
+tree = RegularGridGenerator.RegularGridGenerator(
+  max_level=4, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0]
+)
+decomposition = Decomposition.quantised_splitting(tree, number_of_subtrees=12, dimension=2)
+SplitTrees.split_tree(
+  tree, decomposition=decomposition, traversal="sfc", bottom_up_propagation=True
+)
+destination_ranks = Hardcoded.assign_trees_to_ranks_round_Robin(
+  number_of_subtrees=tree.number_of_subtrees, max_ranks=1
+)
+configuration, mode = Hardcoded.create_constructor_initialisation_string(tree, destination_ranks)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-This challenge in principle is very simple: We take the whole tree, count the number
-of leaves and issue a series of splitting calls. However, we want to
-make the splitting as cheap as possible:
-There is a cost function @f$ F( split(p_i, p_j, n, N) ) @f$ which depend on
-both in the number @f$ n @f$ (the number of leaves moved) and @f$ N @f$ (toal size of current tree).
-Due to the cost function, it consequently might be reasonable to issue splits while
-the tree is constructed and not at the very end, where @f$ N @f$ would become rather big.
-
-In online problem, unfortunately, we do not know what the tree eventually will look like. We have
-guarantees regarding the minimum and maximum level of each node, but no further
-domain knowledge. On the other hand, in offline problem we know the complete structure of the tree, thus
-make lives much easier.
-Conclusively, the development of an "optimal" splitting strategy is not straightforward.
-We permanently have to balance between an eager decision to split, which is cheap yet
-might introduce the wrong splits that we cannot undo later, or waiting for further
-information which might make future splits more accurate but excessively expensive.
-
-# Offline Problem Summary
-An offline problem means that we first construct the tree once without any splitting. And then restart
-from the beginning to do the split with the information of the whole tree. It can avoid the biggest problem 
-in the online version: we can not make clever decisions as we know nothing about the future. Achieving low imbalance is easy 
-in this case, and thus, the leading measure of split quality would be split cost. 
-Several important remarks for the offline version of splitting:
-1. we can still only split subtree as described above, so not merge or delete subtree.
-2. The split cost function depends on both @f$ n @f$ and @f$ N @f$, a simple model would be @f$ F( split(p_i, p_j, n, N) )=A_1 n + A_2 N @f$, though we do not know the ratio between @f$ A_1 @f$ and @f$ A_2 @f$.
-3. the formulation of the quality score above still holds, however, as an offline problem, finding a minimum of @f$ \text{Imbalance} @f$ is always possible using a bottom-up algorithm (e.g., SFC-based traversal), therefore
-the goal of a good algorithm would be reducing splitcost.
-4. The surface term is still in low priority as long as leaves in one subtree are connected (@f$ C_3 \ll 1 @f$).
-5. The idea of offline is to utilize the information of the whole tree to do the splitting operation as early as possible.
-6. It is because the tree is constructed layers by layers, thus an early split at a lower level costs much less than a later split.
-
-The example section below can be helpful in understanding the offline splitting further. 
-
-# Observations
-
-The topology over @f$ \mathcal{P} @f$ is a tree topology in itself, i.e. the
-way how we split the tree introduces a tree topology over the individual
-compute entities.
+`configuration` is the constructor argument of the C++ class `Hardcoded`.
+The ExaHyPE 2 projects pass it to the load balancing of the setup (see the tutorials).
 
 
-# Extensions
+# The steps in detail
 
-## Chains on chains
+@anchor offline_lb_input
+## Input
 
-In reality, the set @f$ \mathcal{P} @f$ is hierarchical in itself, i.e. it is
-actually a @f$ \mathcal{P} = \{ p_{0,0}, p_{0,1}, \ldots, p_{0,N_{cores}-1}, p_{1,0}, p_{1,1}, \ldots, p_{N_{nodes}-1,0}, \ldots, p_{N_{nodes}-1,N_{cores}-1} \} @f$.
-A good partition minimises
+The input is a toolbox.loadbalancing.api.Tree.Tree: one array per level, each entry (weight, tree), where the
+weight is 1 for a cell which exists. Level `l` has @f$ 3^{l+1} @f$ cells per axis.
 
-@f$ n_i \sqsubseteq_{\text{child of}} n_j \ \text{with} \ C(n_i)=p_{a,b} \wedge C(n_j)=p_{c,d}: a \not= c @f$
+- `RegularGridGenerator` creates the full mesh. Pass the domain (offset and size) of the simulation: the
+  strategies derive the absolute mesh widths of the splits from it.
+- `GridPatchFileReader` and `GridPatchIndexFileReader` read the mesh a run has written (`plot_grid_properties`
+  or the grid plot of ExaHyPE 2). Each patch file is one tree, i.e. the reader also recovers the decomposition of
+  the run. The files hold six digits only; pass the true domain, too.
+- `CustomGridGenerator` restores a tree which was stored by `generate_tree_yaml()`, e.g. to try
+  further strategies on a stored mesh.
 
+@image html offline-lb-input.png
 
-## Weighted graph nodes
-
-In the outline challenge, all leaves are considered to have the same weight.
-However, it is possible that we introduce weights for each individual (interior)
-node.
-
-The notion of leaves changes over time: As we build up the tree level by
-level, a node that has been a leaf at one point (and did feed into a split's cost
-function at this point) might become refined later on.
-While we do not know, in general, what the tree will look like, a lot of
-problems can provide indicators (it is likely that we'll refine up to a level
-@f$ \ell \geq \ell _{\text{min}} @f$ in this area) and consequently can assign
-a tree node which eventually becomes a refined one a weight that's bigger than
-other nodes.
-A lot of application codes can map their domain-specific knowledge about what
-the tree might look like onto a non-uniform cost metric.
+Left: a mesh which is refined within a disc, created with the regular generator (the picture script cuts the refinement out). Middle: the mesh and
+decomposition of a 3d run, read from the ten patch files in `src/toolbox/loadbalancing/api/input/example`.
+Right: the first mesh after a round trip through a YAML file.
 
 
-## Guided refinement
+@anchor offline_lb_sizes
+## Sizes of the chunks
 
-In the vanilla version of the code, we assume that the tree is built up
-level-by-level.
-While the underlying simulation code constructs the tree in this way at the
-moment, we can alter the code such that the splitting algorithm decides where
-the tree is allowed to refine in the next step.
+`Decomposition.equidistant_splitting()` returns the number of leaves per tree. The first trees get the remainder.
+It is the baseline.
 
-It is not clear if such a degree of freedom is of any use, but in principle
-it allows an algorithm to query more information about the tree before it
-continues, i.e. it can hold back with splitting decisions and instead tell
-the algorithm to continue to construct the tree (in certain areas) before it
-comes to its next decision.
+`Decomposition.quantised_splitting()` is pass 1 of the quantised decomposition (ADR 0003): The chunks are
+multiples @f$ m \cdot 3^{kd} @f$ of complete subtrees, as coarse as the tolerance `maximum_imbalance` (default 0.1) allows.
+Each chunk then starts at the boundary of a cell of a coarser level, i.e. the later passes can hand cells over instead of
+single leaves. Without admissible chunks, e.g. with a tolerance of zero, the result is the equidistant one.
 
-# Example
+@image html offline-lb-sizes.png
 
-## Online Two Spliting
-We provide an example of (online) tree splitting. Below is a tree of four levels, where 
-only the first nodes on levels 1 and 2 have children. The tree is constructed level by
-level, going through stages (I) to (IV). As we only have the split operation, the three good 
-two-split candidates can be 
+The equidistant chunks are within one leaf of the optimum. The quantised ones deviate by a few percent but stay
+on cell boundaries. Whether this pays off depends on what follows: on its own, pass 1 changes little
+(ADR 0003, results).
 
-@image html visualise_tree_split_example0.png
 
-(1) split the first node in stage (II) to the second tree and finish the following 
-construct. The imbalancing would be @f$ |7C_1-3C_1|=4C_1 @f$ (omit the surface term), with a split cost of @f$ C_2(A_1 + 4A_2) @f$
-(assuming linear costmetric). The total quality score would be @f$ 4C_1+C_2(A_1 + 4A_2) @f$ (the smaller the better).
+@anchor offline_lb_leaves
+## Distribution of the leaves
 
-@image html visualise_tree_split_example1.png
+`split_tree()` colours the leaves of tree 0 in the order of its `traversal` and cuts the sequence
+into the chunks of the decomposition. Leaves along periodic boundaries stay on tree 0 if you pass `periodic_BC`,
+as Peano never hands such cells over.
 
-(2) split the first two nodes in stage (III) to the second tree and finish the following
-construct. The imbalancing would be @f$ |5C_1-5C_1|=0 @f$, with a split cost of @f$ C_2(2A_1 + 7A_2) @f$.
-The total quality score would be @f$ 2C_2(2A_1 + 7A_2) @f$.
+- `sfc`: along Peano's space-filling curve. Tree j>0 gets the jth chunk, tree 0 keeps the tail. The chunks end between the cells of the finest
+  complete level. This is the traversal which the passes below need.
+- `bfs`, `bfs_finest_first`: level by level (the latter from the finest level), in curve order within a level.
+- `dfs`: depth-first along the curve.
 
-@image html visualise_tree_split_example2.png
+@image html offline-lb-leaf-distribution.png
 
-(3) Split the first two nodes on level 2 and all in level 3 in stage (IV) to the 
-second tree. The imbalance would be @f$ |5C_1-5C_1|=0 @f$, with a split cost of @f$ C_2(5A_1 + 10A_2) @f$ (number of leaves
-moved). The total quality score would be @f$ C_2(5A_1 + 10A_2) @f$.
+On this mesh, `bfs` and `bfs_finest_first` coincide: the leaves of the coarse levels are the ones which stay with the
+last tree. Only `sfc` yields chunks which are connected along the curve and are not mixed up with the refined region.
 
-It is quite clear that option (1) is not good as it chooses an early, aggressive tree splitting,
-though the splitting cost is cheap, the heavy imbalance indicates it is not a good strategy. Comparing 
-options (2) and (3) is a little more tricky: (2) has a smaller score, however, it has to 
-"foresee" that the first node is going to be refined to make this clever decision. (3), on the other
-hand, does not have this issue, as at stage (IV) the tree has been constructed completely. Of course, it 
-then has to pay the price for moving more nodes in the split operation. 
 
-To summarise, option (1) is not acceptable, option (3) is acceptable but expensive, and option (2) is best but 
-requires a clever splitting strategy. For the corresponding offline version of this example, (3) is quite easy to find and we
-hope a good algorhitm to find (2) efficiently. It is more practical in offline version because we do know the future at stage (III)
-in this case.
+@anchor offline_lb_bottom_up
+## Bottom-up propagation
 
-## Offline Triple Spliting
-Here we provide a example of splitting on the same tree, but now triple splitting from an offline problem prespective.
+After the distribution, only the leaves have a colour. All inner cells belong to tree 0, i.e. a tree can only
+fork once the mesh is complete and its leaves exist. `bottom_up_propagation()` (pass 2) hands a cell
+to a tree if all its children belong to it, level by level from the finest. A tree of @f$ m \cdot 3^{kd} @f$ leaves
+then has m root cells k levels above its leaves. With `early_forks`, Hardcoded issues the split as soon
+as the mesh has reached the level of these roots. This is the pass that matters on adaptive meshes: in the
+single black hole with AMR, the first tree realises 3.4 times the optimum without it, and 1.06 with it (ADR 0003).
 
-@image html visualise_tree_split_example3.png
+@image html offline-lb-bottom-up.png
 
-There are multiple ways to split the tree with minimum leaf imbalance (again we drop surface term), which is @f$ 3:3:4 @f$. However they are
-from different splitting processes:
-1. Start with green, split 4 yellow at level 2, split 3 red at level 3. Total cost @f$ C_2(4A_1 + 7A_2 + 3A_1 + 10A_2) = C_2(7A_1 + 17A_2) @f$
-2. Start with red, split 4 yellow at level 2, split 3 green at level 3. Total cost @f$ C_2(4A_1 + 7A_2 + 3A_1 + 10A_2) = C_2(7A_1 + 17A_2) @f$
-3. Start with yellow, split 1 red at level 1, split 3 green at level 3. Total cost @f$ C_2(1A_1 + 4A_2 + 3A_1 + 10A_2) = C_2(4A_1 + 14A_2) @f$
-4. Start with yellow, split 1 red at level 1, split 1 green at level 2. Total cost @f$ C_2(1A_1 + 4A_2 + 1A_1 + 7A_2) = C_2(2A_1 + 11A_2) @f$
+Top: after the distribution of the leaves, the cells of the coarse levels belong to tree 0 (blue). Bottom: after the propagation, the coarse cells
+carry the colour of the trees below. Cells where a chunk starts or ends remain with tree 0, as their leaves belong to different trees.
 
-It is obvious (4) have the lowest cost of splitting, and it is because it makes better split decisions at early stage of tree construction, while 
-keep the leaves imbalance unchanged. Now the problem is: given the structure of an arbitrary tree, can we find an algorithm to find the good splitting like (4)? 
+
+@anchor offline_lb_multiscale
+## Multiscale tree topology
+
+Pass 3 searches for coarse cells whose leaves all belong to trees which hold no leaf elsewhere (and none of them tree 0).
+These trees form a chain: the head forks the whole cell, unfolds, and then hands the cells of the
+others over. The tree topology gets depth, tree 0 has fewer children, and the forks of the head happen on the
+mesh below the cell, not on the whole mesh. The pass needs pass 2 and is no partitioning strategy of its own:
+`multiscale_tree_topology=True` always includes the propagation.
+
+@image html offline-lb-multiscale.png
+
+Left: bottom-up propagation only, all 16 trees are children of tree 0. Right: eight cells of level 0 each hold two trees. Tree 0
+forks eight heads, and each head splits again (depth 2). Both sides use the same chunk sizes (36 and 45 leaves per tree).
+
+Chains appear only with enough trees per cell. On adaptive meshes, the gates of the child splits need to look at
+the mesh below the head. This is open (ADR 0003, open points).
+
+
+@anchor offline_lb_renumber
+## Renumbering
+
+Peano gives the nth split the nth tree. Plans which fork on different levels, or which have a tree topology, issue the splits in another order
+than the numbers of the colouring. `renumber_in_issue_order()` therefore renames the trees. It runs inside `split_tree()` after
+pass 2 or 3. You only call it yourself if you assemble the passes by hand.
+
+@image html offline-lb-renumber.png
+
+The same decomposition before and after the renumbering. The colours follow the new numbers. The table gives the mapping.
+
+
+@anchor offline_lb_plan
+## The plan and the output
+
+`extract_split_plan()` reads the splits from the colouring: each root cell whose parent belongs to another tree is a gate. Per split,
+the plan holds the parent tree, the new tree, the level of the roots and the number of cells.
+`create_constructor_initialisation_string()` turns it into the arguments of `Hardcoded`: the parent trees, the number of cells per split,
+the destination ranks, the split mode (`BottomUp` for exact counts, `AggressiveTopDown` for the top-most candidate) and the maximum mesh width of each split. With `early_forks=False`, all splits
+wait for the finest mesh width of the plan (extraction of the leaf splits, `extract_split_instructions()`).
+`assign_trees_to_ranks_round_Robin()` provides the destination ranks, as Peano hands out the trees round robin.
+
+@image html offline-lb-split-plan.png
+
+The mesh width, i.e. how fine the mesh has to be before the kth split fires. Left: all trees wait for the finest level of the
+plan. Right: the trees wait only for the level of their root cells and fork much earlier.
+
+
+@anchor offline_lb_tree_visualiser
+## Visualising the tree
+
+`TreeVisualizer()` writes a scatter plot of the cells per level (PNG, PDF and an interactive HTML file). `plot_decomposition()`
+draws the decomposition itself (see below). The picture shows the first two levels of a tree with three trees.
+
+@image html offline-lb-tree-visualiser.png
+
+
+@anchor offline_lb_postprocessing
+## Postprocessing
+
+After the run, `postprocessing.plot_load_distribution` reads the output of a run and plots local cells and trees per rank. Compare it to the plan
+to see how far the run realises what the script planned. The page
+@ref page_toolbox_loadbalancing_api_postprocessing "Postprocessing and visualisation" explains the scripts and the
+visualisation of the decomposition in ParaView.
+
+@image html src/toolbox/loadbalancing/runtime_analysis_loadbalancing_example00.png
+
+
+@anchor offline_lb_logger
+# Visualising intermediate steps with the logger
+
+`create_constructor_initialisation_string()` draws the decomposition of its tree if Peano's logger runs in
+visualisation mode:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+import peano4.api
+peano4.api.Logger().verbosity = peano4.api.LoggerVerbosity.VISUALISATION
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The routine then writes `<name of the tree>-decomposition.png` and a PDF (or the file of its argument
+`visualisation_file`), opens it in a window, and logs the name of the file. The picture shows the mesh
+(three slices in 3d), the leaves per tree against the optimum and the tree topology. Any other verbosity draws nothing. Without a display,
+set the matplotlib backend to Agg (`MPLBACKEND=Agg`); the files are still written.
+The logger needs to be configured before the first call.
+
+`split_tree()` runs all passes in one go. To see an intermediate step, run the pipeline several times on a fresh copy of the
+mesh, each time with more passes enabled, and let the output routine draw each outcome:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+for name, propagate in [("leaves-only", False), ("bottom-up", True)]:
+  tree = RegularGridGenerator.RegularGridGenerator(max_level=4, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0])
+  decomposition = Decomposition.quantised_splitting(tree, number_of_subtrees=12, dimension=2)
+  SplitTrees.split_tree(tree, decomposition=decomposition, traversal="sfc", bottom_up_propagation=propagate)
+  Hardcoded.create_constructor_initialisation_string(
+    tree, list(range(1, 12)), visualisation_file=name + ".png"
+  )
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Add `multiscale_tree_topology=True` for the next step. The pictures below are the ones that the routine has
+written for an adaptive mesh with 12 trees, once after the leaves have been handed out only
+(`bottom_up_propagation=False`) and once after the propagation:
+
+@image html offline-lb-logger-leaves-only.png
+@image html offline-lb-logger-bottom-up.png
+
+The leaf decomposition is the same in both pictures. What the propagation changes is the plan: without it, the edge labels
+of the topology count the leaves a split hands over (144, 153, ...), the split mode is `mixed`, and all splits wait for the finest mesh. With it, the
+labels count root cells (4, 1, 9, ...), all splits are `BottomUp`, and each fires as soon as the mesh has reached the level of its roots.
+
+To look at a single pass, you can also call `bottom_up_propagation()` and the others yourself on a tree after
+`split_tree()` and pass the tree to `DecompositionVisualizer.plot_decomposition()`, which is what the
+logger calls.
+
+
+# Pitfalls
+
+- The passes after the distribution of the leaves need `traversal="sfc"`. The plan then matches what Peano hands out.
+- Hardcoded needs the domain: wrong `domain_size` yields wrong mesh widths and splits which fire too early or never.
+- The run realises the plan only if the mesh of the run equals the mesh of the script. Read the mesh from a run with the
+  same refinement criterion, and check with the postprocessing.
+- Tree 0 keeps the periodic frame and the tail of the curve. Do not expect it to hold exactly the optimum.
 
 */

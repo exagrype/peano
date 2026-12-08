@@ -150,6 +150,13 @@ grid_control_event.add_attribute(
     peano4.api.dastgen2.Peano4DoubleArray("width", "Dimensions")
 )
 grid_control_event.add_attribute(peano4.api.dastgen2.Peano4DoubleArray("h", "Dimensions"))
+# Size of the cell which has triggered the event, without any scaling. After
+# merge(), it is the maximum over all events which have been fused. It is part
+# of the MPI datatypes, as the events are exchanged between ranks. See
+# peano4::grid::postprocessMergedRefinementBoxes().
+grid_control_event.add_attribute(
+    peano4.api.dastgen2.Peano4DoubleArray("triggeringCellSize", "Dimensions")
+)
 
 grid_control_event.add_aspect(
     dastgen2.aspects.MPI()

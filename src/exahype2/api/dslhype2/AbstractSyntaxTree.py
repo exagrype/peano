@@ -11,7 +11,8 @@ class Function:
         self.arguments: list[Argument] = []
         self.body: list[Statement] = []
         self.stateless = stateless
-        self.function_map: dict[Name, TFunction] = None
+        self.utility_functions: dict[Name, TFunction] = {}
+        self.function_map: dict[Name, TFunction] = {}
 
     def add_statements(self, new_statements: list[Statement]):
         self.body.extend(new_statements)
