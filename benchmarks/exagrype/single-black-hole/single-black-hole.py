@@ -407,6 +407,8 @@ def create_numerical_scheme(solver, arguments):
                 rk_order=arguments.rk_order,
                 kreiss_oliger_sigma=arguments.ko_sigma,
                 quantities=arguments.ko_quantities,
+                min_volume_size=min_volume_size(arguments),
+                max_volume_size=arguments.volume_size,
                 **options,
             )
         else:
