@@ -27,7 +27,7 @@ def test_optimize_hierarchy_promotes_parent_to_dominant_child_subtree(
     differs from the parent subtree and improves split pressure, parent is promoted.
     """
     tree = RegularGridGenerator(
-        name=f"pytest-tree-stage-iii-promote-{dimensions}d", max_level=2, dimensions=dimensions
+        name=f"pytest-tree-stage-iii-promote-{dimensions}d", max_level=2, dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions
     )
 
     parent_level = 0
@@ -73,7 +73,7 @@ def test_optimize_hierarchy_does_not_promote_when_move_would_be_backward(
     Parent ownership is never moved backward to a smaller subtree id.
     """
     tree = RegularGridGenerator(
-        name=f"pytest-tree-stage-iii-backward-{dimensions}d", max_level=2, dimensions=dimensions
+        name=f"pytest-tree-stage-iii-backward-{dimensions}d", max_level=2, dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions
     )
 
     parent_level = 0
@@ -116,7 +116,7 @@ def test_optimize_hierarchy_does_not_promote_when_children_are_incomplete(
     No promotion occurs unless all 3^d children of a parent exist.
     """
     tree = RegularGridGenerator(
-        name=f"pytest-tree-stage-iii-incomplete-{dimensions}d", max_level=2, dimensions=dimensions
+        name=f"pytest-tree-stage-iii-incomplete-{dimensions}d", max_level=2, dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions
     )
 
     parent_level = 0
@@ -162,7 +162,7 @@ def test_optimize_hierarchy_can_promote_with_incomplete_children_when_enabled(
     promote a parent to the dominant subtree.
     """
     tree = RegularGridGenerator(
-        name=f"pytest-tree-stage-iii-incomplete-allowed-{dimensions}d", max_level=2, dimensions=dimensions
+        name=f"pytest-tree-stage-iii-incomplete-allowed-{dimensions}d", max_level=2, dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions
     )
 
     parent_level = 0
@@ -199,7 +199,7 @@ def test_optimize_hierarchy_preserves_node_existence_weights(dimensions):
     Optimisation modifies only subtree ids, never node existence flags (weights).
     """
     tree = RegularGridGenerator(
-        name=f"pytest-tree-stage-iii-weights-{dimensions}d", max_level=2, dimensions=dimensions
+        name=f"pytest-tree-stage-iii-weights-{dimensions}d", max_level=2, dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions
     )
 
     # Introduce mixed assignments to trigger potential promotions.

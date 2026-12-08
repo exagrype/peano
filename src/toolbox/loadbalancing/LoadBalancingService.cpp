@@ -36,6 +36,12 @@ toolbox::loadbalancing::AbstractLoadBalancing* toolbox::loadbalancing::LoadBalan
 bool toolbox::loadbalancing::LoadBalancingService::hasLoadBalancing() const { return _loadBalancing != nullptr; }
 
 
+bool toolbox::loadbalancing::LoadBalancingService::isLoadBalancingBusy() const {
+  return hasLoadBalancing()
+         and (not _loadBalancing->hasStagnated() or not _loadBalancing->hasMeshBeenStationary());
+}
+
+
 void toolbox::loadbalancing::LoadBalancingService::shutdown() {
   delete _loadBalancing;
   _loadBalancing = nullptr;

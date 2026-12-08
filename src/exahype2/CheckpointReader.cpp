@@ -1,6 +1,7 @@
 #include "CheckpointReader.h"
 
 #include "tarch/multicore/Lock.h"
+#include "toolbox/blockstructured/Copy.h"
 #include "tarch/reader/PeanoBinaryPatchFileReader.h"
 #include "tarch/reader/PeanoTextPatchFileReader.h"
 
@@ -91,6 +92,7 @@ exahype2::CheckpointReader::CheckpointReader(
   const tarch::la::Vector<Dimensions, double>& domainOffset,
   const tarch::la::Vector<Dimensions, double>& domainSize
 ):
+  _indexFileName(indexFileName),
   _haloWidth(haloWidth),
   _domainOffset(domainOffset),
   _domainSize(domainSize),
@@ -264,6 +266,7 @@ void exahype2::CheckpointReader::createRefinementEvents() {
       peano4::grid::GridControlEvent::RefinementControl::Refine,
       middleThirdOffset,
       parentH / 3.0,
+      parentH,
       parentH
     ));
   }
@@ -300,6 +303,38 @@ bool exahype2::CheckpointReader::readPatch(
   }
   std::copy(values.begin(), values.end(), patchWithHalo);
   return true;
+}
+
+
+void exahype2::CheckpointReader::loadPatch(
+  const tarch::la::Vector<Dimensions, double>& cellCentre,
+  const tarch::la::Vector<Dimensions, double>& cellH,
+  int                                          unknowns,
+  int                                          numberOfEntriesPerAxis,
+  double*                                      patchWithHalo,
+  double*                                      patch
+) const {
+  int numberOfEntries = unknowns;
+  for (int d = 0; d < Dimensions; d++) {
+    numberOfEntries *= numberOfEntriesPerAxis + 2 * _haloWidth;
+  }
+  if (!readPatch(cellCentre, cellH, numberOfEntries, patchWithHalo)) {
+    logError(
+      "loadPatch(...)",
+      "checkpoint " << _indexFileName << " holds no patch for the cell at "
+                    << cellCentre << " of size " << cellH
+                    << ". The mesh does not match the checkpoint"
+    );
+    std::abort();
+  }
+  toolbox::blockstructured::copyUnknowns(
+    numberOfEntriesPerAxis,
+    patchWithHalo,
+    _haloWidth,
+    patch,
+    0,
+    unknowns
+  );
 }
 
 

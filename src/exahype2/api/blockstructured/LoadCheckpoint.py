@@ -118,38 +118,14 @@ class _LoadPatchesFromCheckpoint(ActionSet):
         patch = self._solver._patch
         patch_with_halo = self._solver._patch_with_halo
         return f"""
-  constexpr int Unknowns           = {patch.no_of_unknowns};
-  constexpr int DoFsPerAxis        = {patch.dim[0]};
-  constexpr int Halo               = {self._halo_width};
-  constexpr int EntriesPerAxisHalo = DoFsPerAxis + 2 * Halo;
-
-  int numberOfEntries = Unknowns;
-  for (int d=0; d<Dimensions; d++) {{
-    numberOfEntries *= EntriesPerAxisHalo;
-  }}
-
-  const bool found = {self._reader}.readPatch(
+  {self._reader}.loadPatch(
     marker.x(),
     marker.h(),
-    numberOfEntries,
-    fineGridCell{patch_with_halo.name}.value
+    {patch.no_of_unknowns},
+    {patch.dim[0]},
+    fineGridCell{patch_with_halo.name}.value,
+    fineGridCell{patch.name}.value
   );
-  if (not found) {{
-    logError(
-      "touchCellFirstTime(...)",
-      "checkpoint {self._index_file_name} holds no patch for cell " << marker.toString()
-      << ". The mesh does not match the checkpoint"
-    );
-    std::abort();
-  }}
-
-  dfor(cell, DoFsPerAxis) {{
-    const int cellSerialised     = peano4::utils::dLinearised(cell, DoFsPerAxis);
-    const int cellWithHaloSerial = peano4::utils::dLinearised(cell + tarch::la::Vector<Dimensions,int>(Halo), EntriesPerAxisHalo);
-    for (int unknown=0; unknown<Unknowns; unknown++) {{
-      fineGridCell{patch.name}.value[cellSerialised*Unknowns+unknown] = fineGridCell{patch_with_halo.name}.value[cellWithHaloSerial*Unknowns+unknown];
-    }}
-  }}
 """
 
     def get_guard_of_operation(self, operation_name):
@@ -347,9 +323,8 @@ class LoadCheckpoint(Solver.GridConstruction):
             entity=Entity.CELL,
             task_has_to_repeat=(
                 "not peano4::grid::isGridStationary( peano4::parallel::SpacetreeSet::getInstance().getGridStatistics() )"
-                " or ( ::toolbox::loadbalancing::LoadBalancingService::getInstance().hasLoadBalancing()"
-                " and ( not ::toolbox::loadbalancing::LoadBalancingService::getInstance().getLoadBalancing()->hasStagnated()"
-                " or not ::toolbox::loadbalancing::LoadBalancingService::getInstance().getLoadBalancing()->hasMeshBeenStationary() ) )"
+                " or "
+                + toolbox.loadbalancing.api.actionsets.LoadBalancing.IS_LOAD_BALANCING_BUSY
             ),
         )
         refine_task.add_action_set(_RefineFromCheckpoint(reader, includes))
@@ -367,7 +342,10 @@ class LoadCheckpoint(Solver.GridConstruction):
                 " and ::toolbox::loadbalancing::LoadBalancingService::getInstance().getLoadBalancing()->hasSplitRecently() )"
             ),
         )
-        consolidate_balance_task = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Consolidate load balancing", entity=peano4.api.taskgraph.Task.GridEntity.GLOBAL)
+        consolidate_balance_task = peano4.api.taskgraph.Task(
+            name=f"{self._solver.name}_Consolidate load balancing",
+            entity=peano4.api.taskgraph.Task.GridEntity.GLOBAL,
+        )
         consolidate_balance_task.add_action_set(
             toolbox.loadbalancing.api.actionsets.ToggleLoadBalancing(
                 enable_load_balancing=False, plug_into_prepare_traversal=True

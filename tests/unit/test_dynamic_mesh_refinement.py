@@ -54,7 +54,7 @@ def _last_task(solver, tmp_path):
 
 
 def _criterion_body(action_set):
-    return action_set.get_body_of_operation(ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME)
+    return action_set.get_body_of_operation(action_set.CRITERION_OPERATION)
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)

@@ -134,6 +134,7 @@ newEvent.setRefinementControl( peano4::grid::GridControlEvent::RefinementControl
 newEvent.setOffset( {0.0,0.0} );
 newEvent.setWidth( {0.5,0.5} );
 newEvent.setH( {0.05,0.05} );
+newEvent.setTriggeringCellSize( {0.05,0.05} );
 controlEvents.push_back(newEvent);
 return controlEvents;
 }

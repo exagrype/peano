@@ -115,6 +115,7 @@ class CCZ4SolverBase(exahype2.api.Solver):
         "CCZ4GLMc": 1.2,
         "CCZ4GLMd": 2.0,
         "CCZ4mu": 0.2,
+        "SecondOrder": None,
     }
     """!
 
@@ -255,7 +256,9 @@ class CCZ4SolverBase(exahype2.api.Solver):
             'static_assert(Dimensions == 3, "CCZ4 (ExaGRyPE) is three-dimensional only");'
         )
         for key, value in self._parameters.items():
-            if isinstance(value, CCZ4SolverBase.LapseType):
+            if isinstance(value, bool):
+                cpp_type, cpp_value = "bool", "true" if value else "false"
+            elif isinstance(value, CCZ4SolverBase.LapseType):
                 cpp_type, cpp_value = value.cpp_type(), value.cpp_name()
             elif isinstance(self.DefaultParameters[key], int):
                 cpp_type, cpp_value = "int", value

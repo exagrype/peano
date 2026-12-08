@@ -29,6 +29,7 @@ class CreateRegularGrid(ActionSet):
   newEntry.setOffset(tarch::la::Vector<Dimensions,double>( -std::numeric_limits<double>::max()/2.0/3.0 ));
   newEntry.setWidth(tarch::la::Vector<Dimensions,double>(  std::numeric_limits<double>::max()/2.0 ));
   newEntry.setH(tarch::la::Vector<Dimensions,double>( {H_MAX} ));
+  newEntry.setTriggeringCellSize(tarch::la::Vector<Dimensions,double>( {H_MAX} ));
   result.push_back(newEntry);
   return result;
 """

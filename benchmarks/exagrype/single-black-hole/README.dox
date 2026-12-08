@@ -262,18 +262,6 @@ log of every run. As the README explains, the stationary solution is a stress te
 that is not stable ends with a non-zero exit code or aborts early.
 
 
-## Slurm scripts
-
-The directory slurm-scripts holds examples for a cluster with Slurm (the module names follow
-Hamilton at Durham; adapt the partitions, the modules and the path to your Peano checkout through `PEANO`):
-
-| Script | Purpose |
-| ------ | ------- |
-| schemes.slm | The scheme study on one node. |
-| performance-array.slm | The performance study as an array job, one task per thread count (sbatch uses the task ID as thread count). |
-| production.slm | The production setup with AMR on several nodes with MPI. Build before you submit. |
-
-
 - @subpage benchmarks_exagrype_single_black_hole_cluster_competition
 - @subpage benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment
 - @subpage benchmarks_exahype2_ccz4_single_black_hole_implementation

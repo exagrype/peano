@@ -110,10 +110,12 @@ std::vector< peano4::grid::GridControlEvent > examples::regulargridupscaling::My
     newEvent.setOffset( {0.0,0.0} );
     newEvent.setWidth( {1.0,1.0} );
     newEvent.setH( {_h,_h} );
+    newEvent.setTriggeringCellSize( {_h,_h} );
   #elif Dimensions==3
     newEvent.setOffset( {0.0,0.0,0.0} );
     newEvent.setWidth( {1.0,1.0,1.0} );
     newEvent.setH( {_h,_h,_h} );
+    newEvent.setTriggeringCellSize( {_h,_h,_h} );
   #endif
   controlEvents.push_back(newEvent);
 

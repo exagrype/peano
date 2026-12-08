@@ -59,32 +59,41 @@ class InsertPatchInterior(AbstractFVActionSet):
 
     def get_body_of_operation(self, operation_name):
         result = ""
-        if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
+        if (
+            operation_name
+            == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
+        ):
             unknowns = self._solver.unknowns
             interior_size = self.patch_size - 2 * self.overlap
             if self.task_number is not None:
                 result = wait_for_patch_interior_update(self._solver, self.task_number)
             result += f"""
-  dfor(interiorVolume,{interior_size}) {{
-    tarch::la::Vector<Dimensions,int> patchVolume = interiorVolume + tarch::la::Vector<Dimensions,int>({self.overlap});
-    int interiorVolumeSerialised = peano4::utils::dLinearised(interiorVolume,{interior_size});
-    int patchVolumeSerialised    = peano4::utils::dLinearised(patchVolume,{self.patch_size});
-    for (int j=0; j<{unknowns}; j++) {{
-      fineGridCell{self._solver._patch.name}.value[patchVolumeSerialised*{unknowns}+j] = fineGridCell{self._solver._patch_interior.name}.value[interiorVolumeSerialised*{unknowns}+j];
-    }}
-  }}
+  toolbox::blockstructured::copyUnknowns(
+    {interior_size},
+    fineGridCell{self._solver._patch_interior.name}.value,
+    0,
+    fineGridCell{self._solver._patch.name}.value,
+    {self.overlap},
+    {unknowns}
+  );
 """
         return result
 
     def get_guard_of_operation(self, operation_name):
-        if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
+        if (
+            operation_name
+            == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
+        ):
             return self.guard
         return "true"
 
     def get_includes(self):
-        result = super().get_includes() + """
-#include "peano4/utils/Loop.h"
+        result = (
+            super().get_includes()
+            + """
+#include "toolbox/blockstructured/Copy.h"
 """
+        )
         if self.task_number is not None:
             result += WAIT_INCLUDES
         return result

@@ -325,10 +325,11 @@ def test_fixed_time_step_size_skips_eigenvalue(tmp_path):
         for action_set in task.action_sets
     )
     [time_step_size] = tasks["Probe_Compute time step size"].action_sets
-    assert (
-        "const double admissibleTimeStepSize = 0.01;"
-        in time_step_size.get_body_of_unprepareTraversal()
-    )
+    body = time_step_size.get_body_of_unprepareTraversal()
+    assert "advanceGlobalTimeStep(" in body
+    assert "0.01" in body
+    assert "computeGlobalAdmissibleTimeStepSize" not in body
+    assert "getAndResetMaxEigenvalue" not in body
 
 
 def test_right_hand_side_uses_stage_time_stamp_and_estimate_slot(tmp_path):

@@ -361,7 +361,7 @@ and to copy them over onto a local computer. There is a dedicated script
 plot-trees-vs-runtime.py in the scripts subdirectory of the benchmark that can read 
 zips and create output data.
 The script is based upon the 
-@ref page_toolbox_loadbalancing_api_api_postprocessing "load balancing postprocessing scripts"
+@ref page_toolbox_loadbalancing_api_postprocessing "load balancing postprocessing scripts"
 and yields plots similar to the one below.
 
 

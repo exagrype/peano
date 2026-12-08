@@ -29,10 +29,25 @@ namespace toolbox {
  *
  * This routine works if and only if you prescribe a maximum tree size. If you
  * do not specify a maximum tree size, it takes the optimal subtree size per
- * core as guideline. Whenever a tree is bigger than this threshold, it forks
- * off a new tree. However, the forked off tree is at most as big as the
+ * core as guideline (the target tree cost, see below). Whenever a tree is
+ * bigger than this threshold, it forks
+ * off new trees. However, the forked off trees are at most as big as the
  * threshold, as we don't want to create recursive splitting patterns. See
  * RecursiveBipartition if you are interested in the latter.
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *   Target cost per tree: 250
+ *
+ *   this strategy (one sweep, n=3)         RecursiveBipartition (three sweeps)
+ *   tree 0 [ 1000 ]  ->  tree 0 [ 250 ]    tree 0 [ 1000 ] -> [ 500 ] -> [ 250 ]
+ *                        tree 1 [ 250 ]    tree 1 [  500 ] -> [ 250 ]
+ *                        tree 2 [ 250 ]    tree 2 [  250 ]
+ *                        tree 3 [ 250 ]    tree 3 [  250 ]
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * All new trees are children of the oversized tree, i.e. the tree
+ * topology is flat: one parent, n children. Recursive bisection yields a
+ * binary tree of depth log2(n).
  *
  * This strategy is often used "late" throughout the grid construction. We can
  * phrase it the other way round: As it is an incremental strategy, we have to
@@ -61,6 +76,43 @@ namespace toolbox {
  *
  * The second item implies that I've seen this strategy struggle for strongly
  * adaptive, fine meshes and meshes with a very inhomogeneous load pattern.
+ *
+ * @image html SplitOversizedTree.png
+ *
+ * The picture is generated from SplitOversizedTree.dot via
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ * dot -Tpng -Gdpi=110 SplitOversizedTree.dot -o SplitOversizedTree.png
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ *
+ * ## Target tree cost
+ *
+ * @f[ \text{target} = \frac{\text{global cost}}{\text{ranks}\ \cdot\ \min(\text{threads},\ \text{max trees per rank},\ \text{local trees})} @f]
+ *
+ * A tree is oversized if its cost (see CostMetrics, by default the number of
+ * unrefined cells) exceeds this target.
+ * The number of splits n of an oversized tree is
+ * cost/target - 1, but at least 1, at most the number of free tree slots on the
+ * rank (max trees per rank minus the local trees), and reduced until each part holds at
+ * least Configuration::getMinTreeSize() cells. Each of the n new trees gets
+ * cells/(n+1) cells, i.e. the original tree keeps the same share.
+ *
+ *
+ * ## States
+ *
+ * Same state machine as RecursiveBipartition, with the additional condition that a
+ * local tree has to violate the target (doesLocalTreeViolateThreshold()) to enter a balancing
+ * state:
+ *
+ * | State | Which trees split | Where the new trees go |
+ * |---|---|---|
+ * | State::InterRankDistribution (a rank has no tree) | heaviest local tree, once | lightest rank |
+ * | State::InterRankBalancing (inter-rank balance bad, my round-robin turn) | heaviest local tree, n times | lightest rank |
+ * | State::IntraRankBalancing (intra-rank balance bad) | every oversized local tree, n times each | this rank |
+ * | State::WaitForRoundRobinToken | none | - |
+ *
+ * Trees on the blacklist and splits that do not fit into memory are skipped.
  */
 class toolbox::loadbalancing::strategies::SplitOversizedTree: public toolbox::loadbalancing::AbstractLoadBalancing {
   public:

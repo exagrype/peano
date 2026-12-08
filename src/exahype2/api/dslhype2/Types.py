@@ -102,9 +102,10 @@ class TStruct(Type):
         return printer.print_struct_type(self, indent_level)
 
 class TFunction(Type):
-    def __init__(self, id: str, argument_types: OrderedDict[Name, Type] = OrderedDict()):
+    def __init__(self, id: str, argument_types: OrderedDict[Name, Type] = OrderedDict(), return_type: Type | None = None):
         self.name = Name(id)
         self.argument_types = argument_types
+        self.return_type = return_type
 
     def add_argument(self, name: Name, type: Type):
         self.argument_types.update({name: type})

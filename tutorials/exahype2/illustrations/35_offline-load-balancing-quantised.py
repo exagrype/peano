@@ -49,7 +49,7 @@ def owner_of_cells(quantised):
     @param quantised: Bool
       Quantised instead of equidistant chunk sizes
     """
-    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2)
+    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0])
     if quantised:
         decomposition = Decomposition.quantised_splitting(
             peano_tree=tree, number_of_subtrees=NumberOfSubtrees, dimension=2

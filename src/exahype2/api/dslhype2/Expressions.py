@@ -405,10 +405,10 @@ class IndexVector(Expression):
         result = list(indices[0:self.dimensions])
         if self.offsets is not None:
             result = [index + offset for index, offset in zip(result, self.offsets)]
-        return Vector(result, TInteger())
+        return Vector(result, TIndex())
 
     def get_type(self) -> Type:
-        return TVector(TInteger(), self.dimensions)
+        return TVector(TIndex(), self.dimensions)
 
     def print(self, printer, indent_level: int = 0):
         raise Exception("An Index object should not be printed directly")

@@ -179,7 +179,7 @@ void exahype2::RefinementControlService::keepOnlyCompleteSiblingEraseEvents() {
       const tarch::la::Vector<Dimensions, double> offset = child.parentCentre - 0.5 * width;
       _localNewEvents.push_back(std::pair<peano4::grid::GridControlEvent, int>(
         peano4::grid::GridControlEvent(
-          peano4::grid::GridControlEvent::RefinementControl::Erase, offset, width, child.event.getH()
+          peano4::grid::GridControlEvent::RefinementControl::Erase, offset, width, child.event.getH(), child.parentH
         ),
         child.lifetime
       ));

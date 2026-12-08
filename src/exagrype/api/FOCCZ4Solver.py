@@ -111,7 +111,9 @@ class FOCCZ4Solver(CCZ4SolverBase):
           rejected, as they most likely are typos.
 
         """
-        super().__init__(name, self.Unknowns, parameters)
+        new_parameters = parameters if parameters is not None else {}
+        new_parameters.update({"SecondOrder": False})
+        super().__init__(name, self.Unknowns, new_parameters)
 
     def _ncp_implementation(self) -> str:
         """! The secondary entries follow the 25 primary ones"""

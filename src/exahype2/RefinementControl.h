@@ -123,9 +123,13 @@ class exahype2::RefinementControl {
     friend class RefinementControlService;
 
     /**
-     * @param tolerance How much should the code add around each
-     *   grid control. By default we use one percent additional
-     *   tolerance.
+     * @param tolerance Relative tolerance for the target mesh size of
+     *   refinement events and for the box around erase events. By
+     *   default we use one percent. Refinement events carry the
+     *   unscaled box of the cell and its size (triggeringCellSize):
+     *   peano4::grid::merge() and
+     *   peano4::grid::postprocessMergedRefinementBoxes() handle the
+     *   floating point robustness and the final size of the boxes.
      */
     RefinementControl(double tolerance = 0.01);
     virtual ~RefinementControl();

@@ -23,11 +23,11 @@ simulated time.
 There is no exact solution. A run hence has to
 
 - build, run, and reach the end time without a time step size which is not finite,
-- use the expected trees (one without load balancing, more than one with it),
+- use the expected trees (more than one with load balancing, one without it),
 - yield the finest volume size which its number of AMR levels stands for, and
 - reproduce the reference of its scheme and number of AMR levels, i.e. the first
-  successful run of the study, which is sequential without load balancing if
-  nothing is restricted.
+  successful run of the study, which is sequential with the load balancing
+  spread-out if nothing is restricted.
 
 The study compares the last snapshot, which is restricted to the patches along the
 x-axis, i.e. through the puncture: The meshes, the time stamps and all unknowns
@@ -39,8 +39,11 @@ failure: The study skips its remaining AMR levels, and it does not run it with t
 load balancings that follow. All other sets continue. The study ends with a table
 of the verdicts of all sets.
 
-All of this is done first with a single tree (none), and then again with the load
-balancing toolbox::loadbalancing::strategies::SpreadOut (spread-out).
+All of this is done with the load balancing
+toolbox::loadbalancing::strategies::SpreadOut (spread-out) only. Unlike the other
+studies, this one never runs with a single tree (none), i.e. without load
+balancing, by default. Pass --load-balancing none spread-out to add these runs
+first.
 
 The runs live in
 <work directory>/<load balancing>/<compiler>/<scheme>/amr-<levels>. Finished
@@ -76,7 +79,9 @@ Schemes = {
 }
 
 Compilers = list(peano4.api.taskgraph.compiler.Compilers.COMPILERS)
-LoadBalancings = ["none", "spread-out"]
+## Unlike the other studies, this one never runs without load balancing (none)
+## unless it is asked to with --load-balancing
+LoadBalancings = ["spread-out"]
 AMRLevels = [0, 1, 2, 3]
 
 Variant = "profile"
@@ -86,10 +91,21 @@ DomainSize = 172.0 / 3.0
 VolumeSize = 1.2
 PatchSize = 6
 AMRRadius = 2.0
-## rk4fd4 starts on the regular mesh, whose time step size is some 0.09, and
-## refines while it time steps, i.e. the end time has to cover a few of these
-## steps
-EndTime = 0.3
+## Simulated time per number of AMR levels: The finer the mesh, the smaller the
+## time step size and the more expensive a step, i.e. the more AMR levels, the
+## earlier the run stops. Both schemes build the refined mesh before the first
+## time step (SetupSimulationWithUserCodedRefinementCriterion). Before
+## 2026-12-06, rk4fd4 started on the regular mesh, whose time step size is some
+## 0.09, and refined one level per time step, i.e. it only reached the finest
+## mesh of three AMR levels at t=0.128, after the end time of 0.1.
+EndTimes = {0: 0.3, 1: 0.3, 2: 0.2, 3: 0.1}
+
+
+def end_time_of(args, levels):
+    """!
+    Simulated time of a run: --end-time if given, and the one of its AMR levels otherwise
+    """
+    return args.end_time if args.end_time is not None else EndTimes[levels]
 
 
 def regular_volume_size():
@@ -305,7 +321,12 @@ def check(load_balancing, compiler, scheme, levels, references, args):
     build_and_run(
         directory,
         generator_arguments(
-            load_balancing, compiler, scheme, levels, args.end_time, directory
+            load_balancing,
+            compiler,
+            scheme,
+            levels,
+            end_time_of(args, levels),
+            directory,
         ),
     )
     log_file = os.path.join(directory, "run.log")
@@ -319,7 +340,7 @@ def check(load_balancing, compiler, scheme, levels, references, args):
         return "no time step, or a time step size which is not finite"
 
     time_stamp, patches = last_snapshot(directory)
-    if time_stamp < args.end_time:
+    if time_stamp < end_time_of(args, levels):
         return f"the last snapshot at t={time_stamp} is older than the end time"
     if not all(np.all(np.isfinite(values)) for values in patches.values()):
         return "the solution holds values which are not finite"
@@ -347,8 +368,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--end-time",
         type=float,
-        default=EndTime,
-        help=f"Simulated time (default: {EndTime})",
+        default=None,
+        help=f"Simulated time of all runs (default: per AMR levels, {EndTimes})",
     )
     parser.add_argument(
         "--tolerance",

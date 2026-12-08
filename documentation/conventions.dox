@@ -25,6 +25,14 @@ libraries.  This glue code is generated through the Python API.
 - **benchmarks** Collection of benchmark scripts.
 - **tutorials** Holds all the tutorials.
 
+Job scripts for batch systems (SLURM, PBS, LSF, ...), module lists, queue
+names, account IDs and similar machine- or site-specific meta data do not
+belong into this repository. They are tied to one cluster and one user, age
+within months and clutter the benchmarks. Keep them in a repository
+built on top of Peano and let that repository point to the benchmark or
+example it runs. The benchmarks here document which executable has to be
+run with which parameters, but not how a particular cluster submits it.
+
 
 Configuring Peano in Eclipse
 ============================
@@ -145,6 +153,16 @@ More info can be found in the FAQs below.
  - The header files have the extension .h and the implementation have the extension .cpp
  - Templates are also split into declaration (in header) and implementation. 
    The implementation file is included by the header, as templates have to be all in header, and their extension is .cpph.
+ - Avoid templates if the code can also be cleanly split into traditional functions.
+   Templates blow up compilation times and force everything into headers. Peano
+   builds its libraries separately per dimension, i.e. Dimensions is a compile-time
+   constant in every library: A routine which depends on the dimension is a plain
+   function with one signature, and the difference between 2d and 3d is hidden in
+   the .cpp file (``#if Dimensions==2 ... #elif Dimensions==3 ... #else #error``),
+   or it does not show up at all if loop macros such as dfor hide it. Do not
+   introduce a template parameter or a pair of ...2d/...3d functions for this.
+   Use templates where the type really varies and a function cannot express it
+   (e.g. functors, arithmetic types).
  - Long, self-explaining names (no acronyms)
  - One subdirectory per namespace
  - Peano's data management allocates arrays from the memory pool, compute kernels

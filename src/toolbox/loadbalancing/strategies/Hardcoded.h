@@ -27,7 +27,7 @@ namespace toolbox {
  * (deterministic) setup. It also comes in handy whenever you can transform
  * your dynamic load balancing challenge into an offline problem. The load
  * balancing's Python API contains all the tools to derive good balancing
- * strategies for offline problems (see @ref page_toolbox_loadbalancing_api).
+ * strategies for offline problems (see @ref page_toolbox_loadbalancing_offline).
  *
  *
  * ## Enumerated splits
@@ -42,11 +42,20 @@ namespace toolbox {
  * The strategy does not say when a split happens. It hands out the splits
  * in the order given, and it hands out the @f$ k @f$ th split as soon as
  *
+ * 0. the mesh is stationary, i.e. no vertex is being refined or erased
+ *    anywhere,
  * 1. the splitting tree exists on this rank,
  * 2. the splitting tree holds more than numberOfCells[k] unrefined cells,
  *    i.e. it keeps at least one cell after the split, and
  * 3. Peano accepts the split, i.e. the splitting tree is not busy with
  *    another split or join.
+ *
+ * The first condition is there as Peano hands out only those cells that
+ * exist when the split takes effect, one mesh sweep after the instruction.
+ * Cells that are missing are not handed out later: a split that fires while
+ * the mesh is still growing yields a nearly empty tree. Offline plans (see
+ * the Python API) are computed for the final mesh, i.e. they assume that
+ * all splits fire once it exists.
  *
  * If one of these conditions does not hold, the @f$ k @f$ th split and all
  * subsequent splits wait for the next mesh sweep. Several splits can go out
@@ -61,15 +70,20 @@ namespace toolbox {
  * dot -Tpng -Gdpi=110 Hardcoded.dot -o Hardcoded.png
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *
+ * Each issued split counts in the statistics of the load balancing, i.e.
+ * hasSplitRecently() holds after it and hasMeshBeenStationary() only once the
+ * new trees have received their cells. A mesh construction which waits for
+ * these predicates (the setup) therefore keeps on sweeping until the splits
+ * have taken effect.
+ *
  * Peano inverts its traversal in every other mesh sweep, i.e. a split which
  * goes out in an inverted sweep picks its cells from the other end of the
  * space-filling curve. We do not care about this inversion. The new tree
  * still gets the requested number of cells.
  *
- * As the splits wait until the splitting tree is large enough, they usually
- * fire once the mesh construction has reached the mesh level on which the
- * cells are to be found. For adaptive meshes, a split might hence fire before
- * the mesh construction has terminated.
+ * Splits therefore fire in the first mesh sweep in which the mesh does not
+ * change anymore. If an adaptive mesh keeps refining throughout the
+ * simulation, no split fires until it is stationary.
  *
  *
  * ## Split modes
@@ -189,6 +203,16 @@ class toolbox::loadbalancing::strategies::Hardcoded:
   public toolbox::loadbalancing::AbstractLoadBalancing {
 public:
   /**
+   * Default for the maximum mesh width of a split
+   *
+   * A split with this value is due once the mesh is stationary, i.e. once the
+   * mesh setup has finished. This is the behaviour described in the class
+   * documentation. Any other value is a maximum mesh width, see the
+   * constructor.
+   */
+  static constexpr double OnceMeshSetupFinishes = -1.0;
+
+  /**
    * Construct hard-coded load balancing strategy
    *
    * The splits are passed as four initialiser lists. Entry @f$ k @f$ of
@@ -201,6 +225,17 @@ public:
    * then tree 2 will split three times. It will deploy 11, 12 and 13 cells
    * to the ranks 22, 23 and 24, respectively. See the class documentation
    * for when the splits happen.
+   *
+   *
+   * ## Maximum mesh widths
+   *
+   * The optional last list holds one maximum mesh width per split. A split
+   * with a width h is due if and only if the smallest mesh width of the
+   * spacetree is smaller than or equal to h. It then does not wait for the
+   * mesh to become stationary. The remaining conditions of the class
+   * documentation (tree exists, enough cells, split accepted) still apply. The
+   * value OnceMeshSetupFinishes (default, also for an empty list) keeps the
+   * behaviour of waiting for a stationary mesh.
    *
    *
    * ## Implementation
@@ -229,7 +264,8 @@ public:
     std::initializer_list<int>                            splittingTrees,
     std::initializer_list<int>                            numberOfCells,
     std::initializer_list<int>                            destinationRanks,
-    std::initializer_list<peano4::SplitInstruction::Mode> modes
+    std::initializer_list<peano4::SplitInstruction::Mode> modes,
+    std::initializer_list<double>                         maxMeshWidths = {}
   );
 
   /**
@@ -243,7 +279,8 @@ public:
     std::initializer_list<int>     numberOfCells,
     std::initializer_list<int>     destinationRanks,
     peano4::SplitInstruction::Mode mode = peano4::SplitInstruction::Mode::
-      BottomUp
+      BottomUp,
+    std::initializer_list<double> maxMeshWidths = {}
   );
 
   /**
@@ -277,6 +314,47 @@ public:
 
   virtual void finishSimulation() override;
 
+  /**
+   * Ignore requests to switch the strategy off while splits are pending
+   *
+   * The strategy switches itself off (finishStep()) as soon as all splits
+   * have been issued, and never before. ExaHyPE's setup therefore needs no
+   * special treatment of it: it keeps the load balancing on until the mesh
+   * adaptation of the setup has terminated and switches it off for the time
+   * stepping then, when no splits are left. Any other attempt to switch it off
+   * earlier (a hand-written main, the time stepping of a code that skipped the
+   * setup) is ignored, as the splits would never be handed out otherwise.
+   */
+  virtual void enable(bool value) override;
+
+  /**
+   * Stagnated as soon as no split has happened recently
+   *
+   * A split which waits for a finer mesh or for more cells is no activity:
+   * the strategy then does nothing, i.e. the mesh construction which waits
+   * for it terminates once the mesh is stationary. Splits that are still
+   * pending wait for a later phase of the setup (the adaptivity criterion
+   * refines after the initial condition) which repeats until the strategy has
+   * carried them out and the mesh is stationary again. If splits are left when
+   * the setup has finished, finishMeshConstruction() reports the error.
+   *
+   * The strategy stays enabled until the last split has been handed out.
+   */
+  virtual bool hasStagnated() const override;
+
+  /**
+   * Splits left over after the setup are an error
+   *
+   * When the setup has terminated, the mesh is what the simulation works on.
+   * A split which has not been handed out then asks for more cells than the
+   * mesh holds (or for a tree which does not exist), i.e. the offline plan
+   * was computed for another mesh than the one the code constructs, e.g. for
+   * a mesh which was refined further or for another domain, volume size or
+   * patch size. The routine writes an error which names the first split and
+   * terminates the code.
+   */
+  virtual void finishMeshConstruction() override;
+
 private:
   static tarch::logging::Log _log;
 
@@ -285,12 +363,29 @@ private:
     int                            numberOfCells;
     int                            destinationRank;
     peano4::SplitInstruction::Mode mode;
+    double                         maxMeshWidth;
     Split(
       int                            splittingTree_,
       int                            numberOfCells_,
       int                            destinationRank_,
-      peano4::SplitInstruction::Mode mode_
+      peano4::SplitInstruction::Mode mode_,
+      double                         maxMeshWidth_
     );
+
+    /**
+     * Has the mesh reached the state in which this split is allowed
+     *
+     * Stationary mesh for OnceMeshSetupFinishes, otherwise the smallest mesh
+     * width has to be at most maxMeshWidth.
+     *
+     * Tree 0 looks at the mesh width of the whole mesh. Any other tree, i.e.
+     * the head of a chain of ADR 0003 which hands cells on to further trees,
+     * looks at the mesh width of its own cells: other parts of the mesh are
+     * finer long before the head has unfolded the cell it has received, and the
+     * split would fire while the head holds a few coarse cells only. A tree
+     * which does not exist on this rank is not ready.
+     */
+    bool isMeshReady() const;
 
     std::string toString() const;
 

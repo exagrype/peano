@@ -1,83 +1,136 @@
 #include "GridControlEvent.h"
 
+
+
 #include <sstream>
 #include <algorithm>
 
-peano4::grid::GridControlEvent::GridControlEvent(RefinementControl  __refinementControl, tarch::la::Vector<Dimensions,double>  __offset, tarch::la::Vector<Dimensions,double>  __width, tarch::la::Vector<Dimensions,double>  __h){
-  setRefinementControl( __refinementControl);
-  setOffset( __offset);
-  setWidth( __width);
-  setH( __h);
+
+
+peano4::grid::GridControlEvent::GridControlEvent(RefinementControl  __refinementControl, tarch::la::Vector<Dimensions,double>  __offset, tarch::la::Vector<Dimensions,double>  __width, tarch::la::Vector<Dimensions,double>  __h, tarch::la::Vector<Dimensions,double>  __triggeringCellSize){
+setRefinementControl( __refinementControl);
+setOffset( __offset);
+setWidth( __width);
+setH( __h);
+setTriggeringCellSize( __triggeringCellSize);
 }
+
+
 
 std::string peano4::grid::GridControlEvent::toString() const {
   std::ostringstream out;
   out << "(";
-  out << "refinementControl=" << (_refinementControl==RefinementControl::Refine? "Refine" : "")  << (_refinementControl==RefinementControl::Erase? "Erase" : "") ;
+  out << "refinementControl=" << toString(_refinementControl);
   out << ","; 
   out << "offset=" << _offset;
   out << ","; 
   out << "width=" << _width;
   out << ","; 
   out << "h=" << _h;
+  out << ","; 
+  out << "triggeringCellSize=" << _triggeringCellSize;
   out << ")";
   return out.str();
 }
+
+
+
+
 
 peano4::grid::GridControlEvent::RefinementControl   peano4::grid::GridControlEvent::getRefinementControl() const {
   return _refinementControl;
 }
 
+
 void   peano4::grid::GridControlEvent::setRefinementControl(RefinementControl value) {
   _refinementControl = value;
 }
+
+
+ std::string   peano4::grid::GridControlEvent::toString(RefinementControl value) {
+  std::ostringstream out;
+  out  << (value ==RefinementControl::Refine? "Refine" : "")  << (value ==RefinementControl::Erase? "Erase" : "") ;
+  return out.str();
+}
+
 
 tarch::la::Vector<Dimensions,double>   peano4::grid::GridControlEvent::getOffset() const {
   return   _offset;
 }
 
+
 void   peano4::grid::GridControlEvent::setOffset(const tarch::la::Vector<Dimensions,double>& value) {
   _offset = value;
 }
+
 
 double   peano4::grid::GridControlEvent::getOffset(int index) const {
   return   _offset(index);
 }
 
+
 void   peano4::grid::GridControlEvent::setOffset(int index, double value) {
   _offset(index) = value;
 }
+
 
 tarch::la::Vector<Dimensions,double>   peano4::grid::GridControlEvent::getWidth() const {
   return   _width;
 }
 
+
 void   peano4::grid::GridControlEvent::setWidth(const tarch::la::Vector<Dimensions,double>& value) {
   _width = value;
 }
+
 
 double   peano4::grid::GridControlEvent::getWidth(int index) const {
   return   _width(index);
 }
 
+
 void   peano4::grid::GridControlEvent::setWidth(int index, double value) {
   _width(index) = value;
 }
+
 
 tarch::la::Vector<Dimensions,double>   peano4::grid::GridControlEvent::getH() const {
   return   _h;
 }
 
+
 void   peano4::grid::GridControlEvent::setH(const tarch::la::Vector<Dimensions,double>& value) {
   _h = value;
 }
+
 
 double   peano4::grid::GridControlEvent::getH(int index) const {
   return   _h(index);
 }
 
+
 void   peano4::grid::GridControlEvent::setH(int index, double value) {
   _h(index) = value;
+}
+
+
+tarch::la::Vector<Dimensions,double>   peano4::grid::GridControlEvent::getTriggeringCellSize() const {
+  return   _triggeringCellSize;
+}
+
+
+void   peano4::grid::GridControlEvent::setTriggeringCellSize(const tarch::la::Vector<Dimensions,double>& value) {
+  _triggeringCellSize = value;
+}
+
+
+double   peano4::grid::GridControlEvent::getTriggeringCellSize(int index) const {
+  return   _triggeringCellSize(index);
+}
+
+
+void   peano4::grid::GridControlEvent::setTriggeringCellSize(int index, double value) {
+  _triggeringCellSize(index) = value;
 }
 
 
@@ -97,20 +150,24 @@ MPI_Datatype peano4::grid::GridControlEvent::getForkDatatype() {
   return Datatype;
 }
 
+
 [[clang::map_mpi_datatype]]
 MPI_Datatype peano4::grid::GridControlEvent::getGlobalCommunciationDatatype() {
   return Datatype;
 }
+
 
 [[clang::map_mpi_datatype]]
 MPI_Datatype peano4::grid::GridControlEvent::getJoinDatatype() {
   return Datatype;
 }
 
+
 [[clang::map_mpi_datatype]]
 MPI_Datatype peano4::grid::GridControlEvent::getBoundaryExchangeDatatype() {
   return Datatype;
 }
+
 
 [[clang::map_mpi_datatype]]
 MPI_Datatype peano4::grid::GridControlEvent::getMultiscaleDataExchangeDatatype() {
@@ -167,11 +224,14 @@ int peano4::grid::GridControlEvent::getSenderRank() const {
   return _senderDestinationRank;
 }
 
+
+
 void peano4::grid::GridControlEvent::initDatatype() {
   #if !defined(__MPI_ATTRIBUTES_LANGUAGE_EXTENSION__)
   peano4::grid::GridControlEvent  instances[2];
 
   int NumberOfAttributes = 0;
+  NumberOfAttributes++;
   NumberOfAttributes++;
   NumberOfAttributes++;
   NumberOfAttributes++;
@@ -184,6 +244,9 @@ void peano4::grid::GridControlEvent::initDatatype() {
   int counter            = 0;
   subtypes[counter] = MPI_INT;
   blocklen[counter] = 1;
+  counter++;
+  subtypes[counter] = MPI_DOUBLE;
+  blocklen[counter] = Dimensions;
   counter++;
   subtypes[counter] = MPI_DOUBLE;
   blocklen[counter] = Dimensions;
@@ -208,6 +271,8 @@ void peano4::grid::GridControlEvent::initDatatype() {
   MPI_Get_address( &(instances[0]._width.data()[0]), &disp[counter] );
   counter++;
   MPI_Get_address( &(instances[0]._h.data()[0]), &disp[counter] );
+  counter++;
+  MPI_Get_address( &(instances[0]._triggeringCellSize.data()[0]), &disp[counter] );
   counter++;
 
   MPI_Aint offset = disp[0] - baseFirstInstance;
@@ -252,15 +317,18 @@ void peano4::grid::GridControlEvent::shutdownDatatype() {
   #endif
 }
 
+
 void peano4::grid::GridControlEvent::send(const peano4::grid::GridControlEvent& buffer, int destination, int tag, MPI_Comm communicator ) {
   MPI_Send( &buffer, 1, Datatype, destination, tag, communicator);
 }
+
 
 void peano4::grid::GridControlEvent::receive(peano4::grid::GridControlEvent& buffer, int source, int tag, MPI_Comm communicator ) {
   MPI_Status status;
   MPI_Recv( &buffer, 1, Datatype, source, tag, communicator, &status);
   buffer._senderDestinationRank = status.MPI_SOURCE;
 }
+
 
 void peano4::grid::GridControlEvent::send(
   const peano4::grid::GridControlEvent& buffer,
@@ -280,6 +348,7 @@ void peano4::grid::GridControlEvent::send(
     MPI_Test( &sendRequestHandle, &flag, MPI_STATUS_IGNORE );
   }
 }
+
 
 void peano4::grid::GridControlEvent::receive(
   peano4::grid::GridControlEvent& buffer,
@@ -305,36 +374,12 @@ void peano4::grid::GridControlEvent::receive(
 
 #ifdef Parallel
 void peano4::grid::GridControlEvent::sendAndPollDanglingMessages(const peano4::grid::GridControlEvent& message, int destination, int tag, MPI_Comm communicator ) {
-  peano4::grid::GridControlEvent::send(
-    message, destination, tag,
-    [&]() {
-      tarch::mpi::Rank::getInstance().setDeadlockWarningTimeStamp();
-      tarch::mpi::Rank::getInstance().setDeadlockTimeOutTimeStamp();
-    },
-    [&]() {
-      tarch::mpi::Rank::getInstance().writeTimeOutWarning( "peano4::grid::GridControlEvent", "sendAndPollDanglingMessages()",destination, tag );
-      tarch::mpi::Rank::getInstance().triggerDeadlockTimeOut( "peano4::grid::GridControlEvent", "sendAndPollDanglingMessages()", destination, tag );
-      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages();
-    },
-    communicator
-  );
+  tarch::mpi::sendAndPollDanglingMessages( message, destination, tag, communicator, "peano4::grid::GridControlEvent" );
 }
 
 
 void peano4::grid::GridControlEvent::receiveAndPollDanglingMessages(peano4::grid::GridControlEvent& message, int source, int tag, MPI_Comm communicator ) {
-  peano4::grid::GridControlEvent::receive(
-    message, source, tag,
-    [&]() {
-      tarch::mpi::Rank::getInstance().setDeadlockWarningTimeStamp();
-      tarch::mpi::Rank::getInstance().setDeadlockTimeOutTimeStamp();
-    },
-    [&]() {
-      tarch::mpi::Rank::getInstance().writeTimeOutWarning( "peano4::grid::GridControlEvent", "receiveAndPollDanglingMessages()", source, tag );
-      tarch::mpi::Rank::getInstance().triggerDeadlockTimeOut( "peano4::grid::GridControlEvent", "receiveAndPollDanglingMessages()", source, tag );
-      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages();
-    },
-    communicator
-  );
+  tarch::mpi::receiveAndPollDanglingMessages( message, source, tag, communicator, "peano4::grid::GridControlEvent" );
 }
 #endif
     

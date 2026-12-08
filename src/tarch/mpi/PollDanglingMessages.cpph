@@ -1,0 +1,76 @@
+#include "tarch/mpi/Rank.h"
+#include "tarch/services/ServiceRepository.h"
+
+
+template <class Message>
+void tarch::mpi::sendAndPollDanglingMessages(
+  const Message&     message,
+  int                destination,
+  int                tag,
+  MPI_Comm           communicator,
+  const std::string& className
+) {
+  Message::send(
+    message,
+    destination,
+    tag,
+    [&]() {
+      tarch::mpi::Rank::getInstance().setDeadlockWarningTimeStamp();
+      tarch::mpi::Rank::getInstance().setDeadlockTimeOutTimeStamp();
+    },
+    [&]() {
+      tarch::mpi::Rank::getInstance().writeTimeOutWarning(
+        className,
+        "sendAndPollDanglingMessages()",
+        destination,
+        tag
+      );
+      tarch::mpi::Rank::getInstance().triggerDeadlockTimeOut(
+        className,
+        "sendAndPollDanglingMessages()",
+        destination,
+        tag
+      );
+      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages(
+      );
+    },
+    communicator
+  );
+}
+
+
+template <class Message>
+void tarch::mpi::receiveAndPollDanglingMessages(
+  Message&           message,
+  int                source,
+  int                tag,
+  MPI_Comm           communicator,
+  const std::string& className
+) {
+  Message::receive(
+    message,
+    source,
+    tag,
+    [&]() {
+      tarch::mpi::Rank::getInstance().setDeadlockWarningTimeStamp();
+      tarch::mpi::Rank::getInstance().setDeadlockTimeOutTimeStamp();
+    },
+    [&]() {
+      tarch::mpi::Rank::getInstance().writeTimeOutWarning(
+        className,
+        "receiveAndPollDanglingMessages()",
+        source,
+        tag
+      );
+      tarch::mpi::Rank::getInstance().triggerDeadlockTimeOut(
+        className,
+        "receiveAndPollDanglingMessages()",
+        source,
+        tag
+      );
+      tarch::services::ServiceRepository::getInstance().receiveDanglingMessages(
+      );
+    },
+    communicator
+  );
+}

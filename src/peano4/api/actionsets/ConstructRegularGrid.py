@@ -72,6 +72,7 @@ const std::vector< peano4::grid::GridControlEvent > result = {{
     peano4::grid::GridControlEvent::RefinementControl::Refine,
     tarch::la::Vector<Dimensions,double>( -0.5 * std::numeric_limits<double>::max() ),
     tarch::la::Vector<Dimensions,double>( std::numeric_limits<double>::max() ),
+    tarch::la::Vector<Dimensions,double>( {self.cell_size} ),
     tarch::la::Vector<Dimensions,double>( {self.cell_size} )
   )
 }};

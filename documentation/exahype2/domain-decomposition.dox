@@ -88,10 +88,10 @@ This is the reason why you have to call the superclass implementation, too.
 \par See also
 - @ref tutorials_exahype2_30_domain-decomposition "Domain decomposition tutorial"
 - @ref tutorials_exahype2_35_offline-load-balancing "Offline load balancing tutorial"
-- @ref page_toolbox_loadbalancing_api "Load balancing API"
+- @ref page_toolbox_loadbalancing_offline "Load balancing API"
 - @ref toolbox_loadbalancing "Load Balancing (Domain Decomposition)"
 - @ref page_exahype_runtime_analysis "Runtime analysis"
-- Offline extraction of hardcoded parameters (see @ref page_toolbox_loadbalancing_api) reconstructs split
+- Offline extraction of hardcoded parameters (see @ref page_toolbox_loadbalancing_offline) reconstructs split
   operations per mesh level, i.e. it emits an instruction for each level where a subtree is introduced across a
   parent–child edge (plus potential level-0 presence). The reported numberOfCells therefore counts “introduced”
   cells per level rather than only the earliest appearance.

@@ -25,13 +25,33 @@ namespace toolbox {
 
 
 /**
- * Recursive load balancing micking the behaviour of the guided partitioning in OpenMP
+ * Recursive load balancing mimicking the behaviour of the guided partitioning in OpenMP
  *
  * This is one of the simplest load balancing strategies one can think about.
- * We try to mimick the behaviour of OpenMP's guided scheduling: We determine
+ * Per mesh sweep, each rank takes its heaviest tree and, if this tree is
+ * large enough, cuts it in two halves: one half stays, the other half goes
+ * into a new tree. The new tree (on the same rank or on the lightest rank,
+ * depending on the state) may in turn be split in a later sweep. The decomposition
+ * therefore grows like a binary tree: 1, 2, 4, 8, ... trees.
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *   sweep 1          sweep 2          sweep 3          sweep 4
+ *   tree 0 [ 800 ]   tree 0 [ 400 ]   tree 0 [ 400 ]   tree 0 [ 200 ]
+ *                    tree 1 [ 400 ]   tree 1 [ 200 ]   tree 1 [ 200 ]
+ *                                     tree 2 [ 200 ]   tree 2 [ 200 ]
+ *                                                      tree 3 [ 200 ]
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * (Cell counts per tree on one rank; every sweep splits the heaviest tree
+ * of the rank in two halves and at most one tree per rank is split per sweep.
+ * The splitting stops once the maximum number of trees per rank or the
+ * minimal tree size is reached.)
+ *
+ * We try to mimic the behaviour of OpenMP's guided scheduling: We determine
  * the maximum number vs the minimum number of unrefined inner cells within a
  * check set. If the ratio between the two is worse than the balancing
- * threshold, we split the maximum tree into two parts.
+ * threshold (Configuration::getWorstCaseBalancingRatio()), we split the
+ * maximum tree into two parts.
  *
  * This strategy is often used "late" throughout the grid construction. We can
  * phrase it the other way round: As it is an incremental strategy, we have to
@@ -44,6 +64,46 @@ namespace toolbox {
  *
  * The splitting stops, once we have met the maximum number of trees on a node
  * (or cannot split anymore).
+ *
+ * @image html RecursiveBipartition.png
+ *
+ * The picture is generated from RecursiveBipartition.dot via
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ * dot -Tpng -Gdpi=110 RecursiveBipartition.dot -o RecursiveBipartition.png
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ *
+ * ## States
+ *
+ * The strategy is a state machine. At the end of each sweep it first acts
+ * according to its current state, and then it picks the state for the next
+ * sweep (updateState()). The first matching rule wins:
+ *
+ * | Condition | Next state | Action in that sweep |
+ * |---|---|---|
+ * | some rank hosts no tree | State::InterRankDistribution | split heaviest local tree, half of its cells to the lightest rank |
+ * | inter-rank balance is bad, and it is this rank's turn (round-robin token) | State::InterRankBalancing | same, if the tree is not blacklisted |
+ * | intra-rank balance is bad (one tree, or max/min cost ratio too big) | State::IntraRankBalancing | split heaviest local tree, half of its cells to a new tree on this rank |
+ * | otherwise | State::WaitForRoundRobinToken | nothing; token moves on to the next rank |
+ *
+ * A split only takes place if the tree is not on the blacklist (see Blacklist), holds more
+ * than Configuration::getMinTreeSize() cells and the new tree fits into the
+ * memory that is left. The new tree receives
+ * max(cells/2, min tree size) cells.
+ *
+ * The round-robin token ensures that not all ranks fork off to the same
+ * "victim" rank in the same sweep.
+ *
+ *
+ * ## Strengths and weaknesses
+ *
+ * + Reacts to load changes: it keeps splitting heavy trees throughout the run.
+ * + Works with any CostMetrics.
+ * - Never joins trees, i.e. it cannot undo a split if the mesh coarsens.
+ * - Recursive splitting yields deep tree topologies. These can conflict with
+ *   some domain split-up constraints (the logical tree depth is bounded by the
+ *   depth of the spacetree). SplitOversizedTree avoids this.
  */
 class toolbox::loadbalancing::strategies::RecursiveBipartition: public toolbox::loadbalancing::AbstractLoadBalancing {
   public:

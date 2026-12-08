@@ -59,7 +59,7 @@ DomainSize = 0.2
 
 def offline_decomposition(modes):
     """! Arguments of the hardcoded load balancing with the given split modes"""
-    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2)
+    tree = RegularGridGenerator.RegularGridGenerator(max_level=3, dimensions=2, domain_offset=[0.0, 0.0], domain_size=[1.0, 1.0])
     SplitTrees.split_tree(
         tree,
         decomposition=Decomposition.equidistant_splitting(

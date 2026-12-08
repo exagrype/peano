@@ -48,14 +48,18 @@ This module fits into the standard load balancing workflow:
 tree_2d = RegularGridGenerator(
     name="Test2D_Uniform", 
     max_level=4, 
-    dimensions=2
+    dimensions=2,
+    domain_offset=[0.0, 0.0],
+    domain_size=[1.0, 1.0],
 )
 
 # Generate a 3D regular grid for performance testing
 tree_3d = RegularGridGenerator(
     name="Benchmark3D", 
     max_level=3, 
-    dimensions=3
+    dimensions=3,
+    domain_offset=[0.0, 0.0, 0.0],
+    domain_size=[1.0, 1.0, 1.0],
 )
 ```
 
@@ -95,7 +99,9 @@ python3 OfflineDecomposition.py -d 3 -l 3 -p -s 4
 See the load balancing API documentation for complete workflow integration details.
 """
 
-def RegularGridGenerator(name=None, max_level=None, dimensions=None):
+def RegularGridGenerator(
+    name=None, max_level=None, dimensions=None, domain_offset=None, domain_size=None
+):
     """
     Generate an artificial regular grid with uniform refinement for testing purposes.
     
@@ -123,6 +129,14 @@ def RegularGridGenerator(name=None, max_level=None, dimensions=None):
             If not provided, a deterministic default name is generated from dimensions and level.
         max_level (int): Maximum refinement level (must be > 0)
         dimensions (int): Spatial dimensions (2 for 2D, 3 for 3D)
+        domain_offset (list of float): Coordinates of the lower left corner of the
+            computational domain, one entry per dimension. The grid is the
+            same one the simulation constructs, i.e. its cells have the absolute
+            width domain_size / 3^(max_level).
+        domain_size (list of float): Extent of the computational domain along each
+            axis. The load balancing strategies derive absolute mesh widths from it
+            (e.g. the maximum mesh width of Hardcoded), i.e. a unit
+            domain is wrong for a simulation on another one.
         
     Returns:
         Tree: Tree object with complete regular grid structure
@@ -133,7 +147,9 @@ def RegularGridGenerator(name=None, max_level=None, dimensions=None):
         test_tree = RegularGridGenerator(
             name="Uniform_Test_2D",
             max_level=4,
-            dimensions=2
+            dimensions=2,
+            domain_offset=[0.0, 0.0],
+            domain_size=[1.0, 1.0],
         )
         
         print(f"Generated tree: {test_tree._name}")
@@ -146,7 +162,6 @@ def RegularGridGenerator(name=None, max_level=None, dimensions=None):
         ```
         
     Note:
-        - Domain offset and size are set to placeholder values (origin and unit size)
         - For large max_level values, memory usage grows as 3^(dimensions * max_level)
         - Generated trees are deterministic - same parameters always produce identical results
     """
@@ -162,6 +177,16 @@ def RegularGridGenerator(name=None, max_level=None, dimensions=None):
     if dimensions not in [2, 3]:
         raise ValueError(f"dimensions must be 2 or 3, got {dimensions}")
     
+    for label, value in (("domain_offset", domain_offset), ("domain_size", domain_size)):
+        if value is None:
+            raise ValueError(f"{label} must be provided")
+        if len(value) != dimensions:
+            raise ValueError(
+                f"{label} needs {dimensions} entries for {dimensions}D, got {list(value)}"
+            )
+    if any(extent <= 0.0 for extent in domain_size):
+        raise ValueError(f"domain_size must be positive, got {list(domain_size)}")
+
     if name is None:
         name = f"regular-grid-{dimensions}d-l{max_level}"
 
@@ -194,17 +219,8 @@ def RegularGridGenerator(name=None, max_level=None, dimensions=None):
 
     print(f"Total cells generated: {total_cells:,}")
 
-    # Create the Tree class and assign properly
-    # Domain offset and size are placeholder values for artificial grids
-    if dimensions == 3:
-        offset = [0, 0, 0]
-        size = [1, 1, 1]
-    elif dimensions == 2:
-        offset = [0, 0]
-        size = [1, 1]
-
     # Create and populate the tree
-    peano_tree = Tree(name, dimensions, offset, size)
+    peano_tree = Tree(name, dimensions, list(domain_offset), list(domain_size))
     peano_tree.read_in_tree_from_artificial(
         input_artificial_arrays=artificial_arrays, 
         max_level=max_level, 

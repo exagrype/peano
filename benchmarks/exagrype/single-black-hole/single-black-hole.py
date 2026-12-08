@@ -32,8 +32,10 @@ maximum volume size (--volume-size) is a hard bound, i.e. the mesh is never
 coarser than the regular mesh of this size. The refinement only ever
 subdivides cells around the black hole further, by --amr-levels levels of
 factor three each within --amr-radius of the puncture. It is available for
-both schemes. The fd4 scheme starts on the regular mesh and refines it while
-it time steps; it cannot combine AMR with the Kreiss-Oliger dissipation yet.
+both schemes, and both build the refined mesh before the first time step
+(SetupSimulationWithUserCodedRefinementCriterion of exahype2.api.fv and
+exahype2.api.rkfd4). The fd4 scheme cannot combine AMR with the Kreiss-Oliger
+dissipation yet.
 
 It requires a Peano build with
 
@@ -68,14 +70,14 @@ import peano4.api.taskgraph.compiler.Compilers
 import exahype2.api
 import exagrype.api
 import toolbox.loadbalancing.api.input.RegularGridGenerator as RegularGridGenerator
+import toolbox.loadbalancing.api.input.GridPatchFileReader as GridPatchFileReader
 import toolbox.loadbalancing.api.strategies.SplitTrees as SplitTrees
 import toolbox.loadbalancing.api.strategies.Decomposition as Decomposition
 import toolbox.loadbalancing.api.output.Hardcoded as Hardcoded
 
 
 EnforceModes = {
-    mode.name.lower(): mode
-    for mode in exagrype.api.FOCCZ4Solver.EnforceCCZ4Constraint
+    mode.name.lower(): mode for mode in exagrype.api.FOCCZ4Solver.EnforceCCZ4Constraint
 }
 
 ## What a build variant fixes: the compile mode and the default setup size
@@ -113,9 +115,7 @@ SplitModes = {
     "inferred": None,
 }
 
-Verbosities = {
-    mode.name.lower(): mode for mode in peano4.api.LoggerVerbosity
-}
+Verbosities = {mode.name.lower(): mode for mode in peano4.api.LoggerVerbosity}
 
 
 def parse_arguments():
@@ -197,6 +197,12 @@ def parse_arguments():
         help="Volumes/grid cells per axis per mesh cell. Has to be even, so no volume centre hits the puncture.",
     )
     mesh.add_argument("--mass", type=float, default=1.0, help="Mass of the black hole.")
+    mesh.add_argument(
+        "--initial-data",
+        choices=["single-black-hole", "flat"],
+        default="single-black-hole",
+        help="single-black-hole: TwoPunctures. flat: flat spacetime. The mesh does not depend on the data (the refinement criterion looks at the position), i.e. flat is a cheap stand-in for studies of the load balancing. TwoPunctures needs several GB of memory for its setup.",
+    )
 
     time = parser.add_argument_group("time and checkpoints")
     time.add_argument(
@@ -224,6 +230,11 @@ def parse_arguments():
         help="Time stamp of the first checkpoint and of the first snapshot.",
     )
     time.add_argument(
+        "--plot-mesh",
+        action="store_true",
+        help="Write one snapshot of the spacetree only (exahype2.api.PlotGrid, no solution data) at --first-checkpoint into the subdirectory meshes of the output directory.",
+    )
+    time.add_argument(
         "--plot-along-x-axis",
         action="store_true",
         help="Restrict the visualisation snapshots to the patches along the x-axis, i.e. through the puncture.",
@@ -243,10 +254,43 @@ def parse_arguments():
         help="hardcoded: decomposition of the regular mesh, computed offline. none: a single tree. spread-out and spread-out-once-grid-stagnates: SpreadOut and SpreadOutOnceGridStagnates decide at runtime.",
     )
     balancing.add_argument(
+        "--mesh-file",
+        default=None,
+        help="Index file of a mesh snapshot (the mesh-*.peano-patch-file which --plot-mesh writes into the subdirectory meshes). The hardcoded load balancing decomposes this mesh instead of the regular one. The mesh has to be the one which the run constructs, i.e. use the same --domain-size, --volume-size, --patch-size and --amr-levels.",
+    )
+    balancing.add_argument(
+        "--mesh-snapshot",
+        type=int,
+        default=GridPatchFileReader.LAST_SNAPSHOT,
+        help="Snapshot of --mesh-file to use if the file holds several. Counted from 0, negative numbers count from the end (the default picks the last one).",
+    )
+    balancing.add_argument(
         "--decomposition",
         choices=["equidistant", "quantised"],
         default="equidistant",
-        help="Chunk sizes of the hardcoded load balancing. equidistant: every tree gets the same number of cells. quantised: chunk sizes are multiples of 3^(k*d) cells, i.e. trees hold (almost) complete subtrees and few virtual cells, but they might be imbalanced.",
+        help="Chunk sizes of the hardcoded load balancing. equidistant: every tree gets the same number of cells. quantised: chunk sizes are multiples of 3^(k*d) cells as coarse as --quantised-tolerance allows, i.e. trees hold (almost) complete subtrees and few virtual cells. The trees fork as early as possible: quantised implies --bottom-up-propagation.",
+    )
+    balancing.add_argument(
+        "--quantised-tolerance",
+        type=float,
+        default=0.1,
+        help="Largest relative deviation of a quantised chunk from the optimum (--decomposition quantised).",
+    )
+    balancing.add_argument(
+        "--bottom-up-propagation",
+        action="store_true",
+        help="Second pass of the quantised decomposition: the trees fork as soon as the mesh has reached the level of their root cells instead of waiting for the finest level (hardcoded load balancing, bottom-up splits only).",
+    )
+    balancing.add_argument(
+        "--multiscale-tree-topology",
+        action="store_true",
+        help="Third pass of the quantised decomposition: multiscale tree topologies fork one coarse cell and split again, i.e. the trees form a hierarchy. Implies --bottom-up-propagation.",
+    )
+    balancing.add_argument(
+        "--traversal",
+        choices=["bfs_finest_first", "bfs", "dfs", "sfc"],
+        default=None,
+        help="Order in which the offline plan hands out the leaves. The default is sfc (chunks along the space-filling curve, in the order in which Peano forks the trees) with --bottom-up-propagation or --multiscale-tree-topology, and bfs_finest_first otherwise.",
     )
     balancing.add_argument(
         "--split-mode",
@@ -274,9 +318,7 @@ def parse_arguments():
         default="production",
         help="Build variant: compile mode and default size of the setup.",
     )
-    build.add_argument(
-        "--verbosity", choices=list(Verbosities), default="text"
-    )
+    build.add_argument("--verbosity", choices=list(Verbosities), default="text")
     build.add_argument(
         "--output-directory",
         default=".",
@@ -312,10 +354,27 @@ def parse_arguments():
         parser.error("--ko-quantities requires --ko-sigma > 0")
     if arguments.amr_levels < 0:
         parser.error("--amr-levels must not be negative")
-    if arguments.amr_levels > 0 and arguments.scheme == "fd4" and arguments.ko_sigma > 0.0:
+    if (
+        arguments.amr_levels > 0
+        and arguments.scheme == "fd4"
+        and arguments.ko_sigma > 0.0
+    ):
         parser.error("--amr-levels with --scheme fd4 does not support --ko-sigma yet")
     if arguments.load_balancing == "hardcoded" and arguments.trees < 2:
         parser.error("--trees has to be at least 2 for the hardcoded load balancing")
+    if arguments.mesh_file is not None and arguments.load_balancing != "hardcoded":
+        parser.error("--mesh-file requires --load-balancing hardcoded")
+    arguments.bottom_up_propagation = (
+        arguments.bottom_up_propagation
+        or arguments.multiscale_tree_topology
+        or arguments.decomposition == "quantised"
+    )
+    if arguments.bottom_up_propagation and arguments.split_mode != "bottom-up":
+        parser.error(
+            "--bottom-up-propagation, --multiscale-tree-topology and --decomposition quantised need --split-mode bottom-up"
+        )
+    if arguments.quantised_tolerance < 0.0:
+        parser.error("--quantised-tolerance must not be negative")
     if arguments.checkpoint_interval < 0.0 or arguments.plot_interval < 0.0:
         parser.error("--checkpoint-interval and --plot-interval must not be negative")
     return arguments
@@ -362,18 +421,13 @@ def create_numerical_scheme(solver, arguments):
                 )
             )
 
-    if arguments.scheme == "fv":
-        solver.grid_construction = package.SetupSimulationWithUserCodedRefinementCriterion(
-            solver,
-            volume_size=arguments.volume_size,
-            min_volume_size=min_volume_size(arguments),
-        )
-    else:
-        # fd4 has no refinement in the setup: It starts on the regular mesh
-        # and the time stepping refines it
-        solver.grid_construction = package.SetupSimulationOverRegularGrid(
-            solver, volume_size=arguments.volume_size
-        )
+    # Both schemes build the mesh which the refinement criterion asks for
+    # before the first time step
+    solver.grid_construction = package.SetupSimulationWithUserCodedRefinementCriterion(
+        solver,
+        volume_size=arguments.volume_size,
+        min_volume_size=min_volume_size(arguments),
+    )
     if arguments.checkpoint_interval > 0.0:
         solver.add_plotter(
             package.WriteCheckpoint(
@@ -381,6 +435,17 @@ def create_numerical_scheme(solver, arguments):
                 first_plot_time_stamp=arguments.first_checkpoint,
                 time_in_between_plots=arguments.checkpoint_interval,
                 output_path=arguments.output_directory,
+            )
+        )
+    if arguments.plot_mesh:
+        # The mesh is static, i.e. one snapshot suffices: the next one is
+        # scheduled beyond any end time.
+        solver.add_plotter(
+            exahype2.api.PlotGrid(
+                solver,
+                first_plot_time_stamp=arguments.first_checkpoint,
+                time_in_between_plots=1.0e9,
+                output_path=os.path.join(arguments.output_directory, "meshes"),
             )
         )
     if arguments.plot_interval > 0.0:
@@ -434,6 +499,21 @@ def regular_mesh_levels(arguments):
     return levels
 
 
+def read_mesh_file(arguments):
+    """! Tree of the snapshot --mesh-file, checked against the domain of the run
+
+    The files hold six digits only. The domain of the run is passed on, as the
+    load balancing derives the mesh widths of its splits from it.
+    """
+    return GridPatchFileReader.GridPatchIndexFileReader(
+        index_file=arguments.mesh_file,
+        snapshot=arguments.mesh_snapshot,
+        dimensions=3,
+        domain_offset=[-arguments.domain_size / 2.0] * 3,
+        domain_size=[arguments.domain_size] * 3,
+    )
+
+
 def create_load_balancing(arguments):
     """! Name and constructor arguments of the load balancing strategy
 
@@ -443,6 +523,10 @@ def create_load_balancing(arguments):
     along the space-filling curve, and all trees live on rank 0. AMR levels
     do not enter, as the splits fire once the mesh has reached the regular
     mesh and are bottom-up.
+
+    With --mesh-file, the splits are computed on the mesh of this snapshot
+    instead, i.e. the AMR levels do enter. The mesh has to be the one which
+    the run constructs: its domain has to match the one of the run.
     """
     if arguments.load_balancing in RuntimeLoadBalancings:
         return (
@@ -450,19 +534,36 @@ def create_load_balancing(arguments):
             "new ::exahype2::LoadBalancingConfiguration()",
         )
 
-    tree = RegularGridGenerator.RegularGridGenerator(
-        max_level=regular_mesh_levels(arguments), dimensions=3
-    )
+    if arguments.mesh_file is not None:
+        tree = read_mesh_file(arguments)
+    else:
+        tree = RegularGridGenerator.RegularGridGenerator(
+            max_level=regular_mesh_levels(arguments),
+            dimensions=3,
+            domain_offset=[-arguments.domain_size / 2.0] * 3,
+            domain_size=[arguments.domain_size] * 3,
+        )
     if arguments.decomposition == "quantised":
         decomposition = Decomposition.quantised_splitting(
-            peano_tree=tree, number_of_subtrees=arguments.trees, dimension=3
+            peano_tree=tree,
+            number_of_subtrees=arguments.trees,
+            dimension=3,
+            maximum_imbalance=arguments.quantised_tolerance,
         )
     else:
         decomposition = Decomposition.equidistant_splitting(
             peano_tree=tree, number_of_subtrees=arguments.trees
         )
+    traversal = arguments.traversal or (
+        "sfc" if arguments.bottom_up_propagation else "bfs_finest_first"
+    )
     SplitTrees.split_tree(
-        tree, decomposition=decomposition, periodic_BC=[False, False, False]
+        tree,
+        decomposition=decomposition,
+        traversal=traversal,
+        periodic_BC=[False, False, False],
+        bottom_up_propagation=arguments.bottom_up_propagation,
+        multiscale_tree_topology=arguments.multiscale_tree_topology,
     )
     destination_ranks = Hardcoded.assign_trees_to_ranks_round_Robin(
         number_of_subtrees=tree.number_of_subtrees, max_ranks=1
@@ -489,9 +590,12 @@ def main():
         # puncture (src/exagrype/ccz4/adrs/0012-a-switch-selects-alpha-kappa1-instead-of-kappa1.md)
         parameters={"CCZ4b": 1, "CCZ4s": 1, "CCZ4k1Rescaled": 1},
     )
-    solver.add_pde_term(
-        exagrype.api.initialvalues.single_black_hole(mass=arguments.mass)
-    )
+    if arguments.initial_data == "flat":
+        solver.add_pde_term(exagrype.api.initialvalues.flat())
+    else:
+        solver.add_pde_term(
+            exagrype.api.initialvalues.single_black_hole(mass=arguments.mass)
+        )
     solver.enforce_ccz4_constraint(EnforceModes[arguments.enforce_constraints])
     solver.add_pde_term(
         exahype2.api.SommerfeldBoundaryConditions(

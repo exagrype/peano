@@ -1,6 +1,7 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
 import peano4.api
+import toolbox.loadbalancing.api.actionsets
 
 from ..AdaptivityCriterion import get_adaptivity_criterion
 from ..blockstructured.create_dynamic_mesh_refinement_action_set import (
@@ -42,6 +43,25 @@ class SetupSimulationWithUserCodedRefinementCriterion(SetupSimulationOverRegular
     - exahype2.api.fv.actionsets.InitialiseNewCells sets the initial
       condition within each cell which the refinement creates.
 
+    ## Load balancing
+
+    The task also hosts the action set which informs the load balancing, and
+    it repeats until the load balancing has stagnated and the mesh has been
+    stationary (@ref toolbox::loadbalancing::AbstractLoadBalancing::hasMeshBeenStationary()),
+    as in SetupSimulationOverRegularGrid: after a split, the new trees need
+    further sweeps to receive their cells. With an adaptivity criterion, the
+    load balancing stays on until this task has terminated: the setup over the
+    regular mesh does not switch it off, but a task behind this one does
+    (create_switch_off_load_balancing_task()), i.e. the load balancing
+    works on the refined mesh, too. Strategies with a finite list of
+    instructions (toolbox::loadbalancing::strategies::Hardcoded) have switched
+    themselves off by then. A plan which an offline decomposition has computed for the
+    adaptive mesh (see @ref page_toolbox_loadbalancing_offline) asks for more cells
+    than the regular mesh holds: the strategy hands out the splits once the
+    criterion has refined the mesh and it is stationary. The initial condition
+    of the cells which the refinement creates is set before the split, as the
+    action set InitialiseNewCells acts in the same sweeps.
+
     Without an adaptivity criterion, the setup is the same as
     SetupSimulationOverRegularGrid.
 
@@ -80,6 +100,8 @@ class SetupSimulationWithUserCodedRefinementCriterion(SetupSimulationOverRegular
     RepeatCondition = (
         "not peano4::grid::isGridStationary( peano4::parallel::SpacetreeSet::getInstance().getGridStatistics() )"
         " or not ::exahype2::RefinementControlService::getInstance().createGridControlEventsForNextTraversal().empty()"
+        " or "
+        + toolbox.loadbalancing.api.actionsets.LoadBalancing.IS_LOAD_BALANCING_BUSY
     )
 
     def construct_output(self, exahype2_project, peano_project, setup_simulation):
@@ -92,9 +114,17 @@ class SetupSimulationWithUserCodedRefinementCriterion(SetupSimulationOverRegular
         peano4.api.Logger().log(
             "Create setup task graph for Finite Volume scheme with user-coded refinement criterion"
         )
-        self._construct_task_graph(exahype2_project, peano_project, setup_simulation)
+        has_criterion = get_adaptivity_criterion(self._solver) is not None
+        # With a criterion, the load balancing stays on until the mesh adaptation
+        # has terminated: it has to carry out the splits for the refined mesh.
+        self._construct_task_graph(
+            exahype2_project,
+            peano_project,
+            setup_simulation,
+            switch_off_load_balancing=not has_criterion,
+        )
 
-        if get_adaptivity_criterion(self._solver) is not None:
+        if has_criterion:
             anchors = setup_simulation.find_tasks(
                 SetupSimulationOverRegularGrid.FinishedInitialRegularMeshSetup
             )
@@ -103,7 +133,20 @@ class SetupSimulationWithUserCodedRefinementCriterion(SetupSimulationOverRegular
                 f"{SetupSimulationOverRegularGrid.FinishedInitialRegularMeshSetup}, "
                 f"got {len(anchors)}"
             )
-            setup_simulation.insert_after(anchors, self._create_adapt_mesh_task())
+            adapt_mesh_task = self._create_adapt_mesh_task()
+            setup_simulation.insert_after(anchors, adapt_mesh_task)
+            # The load balancing is switched off behind the whole setup, i.e.
+            # behind every task which nobody depends on.
+            switch_off_task = self.create_switch_off_load_balancing_task()
+            for last_task in [
+                task
+                for task in setup_simulation.tasks
+                if not any(
+                    task in other.dependencies for other in setup_simulation.tasks
+                )
+            ]:
+                switch_off_task.add_dependency(last_task)
+            setup_simulation.add_task(switch_off_task)
 
         self._report_task_graph(setup_simulation)
 
@@ -134,6 +177,13 @@ class SetupSimulationWithUserCodedRefinementCriterion(SetupSimulationOverRegular
             InitialiseNewCells(
                 self._solver, guard=self._solver.grid_selector.createCellGuard()
             )
+        )
+        # Inform the load balancing after every sweep. The task repeats until
+        # the load balancing has nothing left to do, which only finishStep()
+        # tells, i.e. the action set has to be part of this very task (see
+        # SetupSimulationOverRegularGrid). The load balancing is still on.
+        adapt_mesh_task.add_action_set(
+            toolbox.loadbalancing.api.actionsets.LoadBalancing()
         )
         adapt_mesh_task.use_cell(
             self._solver._patch, peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE

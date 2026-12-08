@@ -29,6 +29,15 @@ class LoadBalancing(ActionSet):
 
     """
 
+    IS_LOAD_BALANCING_BUSY = "::toolbox::loadbalancing::LoadBalancingService::getInstance().isLoadBalancingBusy()"
+    """!
+    C++ expression which holds while the installed load balancing has work to do
+
+    Setup tasks which repeat until the load balancing has settled put it into
+    their repeat condition. See
+    toolbox::loadbalancing::LoadBalancingService::isLoadBalancingBusy().
+    """
+
     def __init__(self, enable_load_balancing: bool = False):
         """!
 

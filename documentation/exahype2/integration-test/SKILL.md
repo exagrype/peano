@@ -28,6 +28,22 @@ before you report. pytest does not collect the script. You still need a built Pe
 the prerequisites below. The sections on the individual studies explain how to restrict or
 debug one of them; call its Python script directly for this.
 
+## Delete the patch files of every study that has passed
+
+Once a study has completed successfully, delete all Peano patch files (`*.peano-patch-file*`,
+including the `.bak` and merged meta files) which it has written into its work directory.
+They are only needed to compute the study's verdicts, but they take up most of the disk space.
+`run-integration-tests.sh` does this after each study which exits with status zero, and
+notes the number and size of the deleted files in its output. Keep the patch files of a study
+which fails, so the failure can be analysed. If you run a study's Python script directly
+(restricted runs, safety guard), delete its patch files yourself once it has passed, with
+`find <work directory of the study> -type f -name '*.peano-patch-file*' -delete`.
+
+Delete per study, never per run or set while the study is still running: the studies read
+the patch files of earlier runs (the references of the point source check and of the single
+black hole, and the test of the entropy wave whether a run is finished). For the same reason,
+a study which has passed and was cleaned up is not reused: rerun it in a new work directory.
+
 The script uses **short end times**, such that no run, apart from the ones of the single black
 hole (see its section), takes more than 20 time steps: 0.009
 (point source), 0.00158 (entropy wave, 18/6/2 steps on 243/81/27 grid cells per axis) and
@@ -199,33 +215,52 @@ reference run are documented in the page on top of `gauge-wave.py`.
 ## Single black hole
 
 `benchmarks/exagrype/single-black-hole/integration-study.py` generates, builds and runs the
-single black hole with `fv` and `rk4fd4` (no other schemes), all task graph compilers and both
-load balancings, on the regular mesh (AMR 0) and with 1, 2 and 3 AMR levels on top of it,
-i.e. 160 runs. It starts from the build variant `profile` (statistics build, maximum volume size
+single black hole with `fv` and `rk4fd4` (no other schemes), all task graph compilers and the
+load balancing `spread-out` only (unlike the other studies, it never runs without load balancing
+by default; `--load-balancing none spread-out` adds the one-tree runs), on the regular mesh
+(AMR 0) and with 1, 2 and 3 AMR levels on top of it, i.e. 80 runs. It starts from the build variant `profile` (statistics build, maximum volume size
 1.2), but with a third of its domain (57.33, i.e. the same volume size 1.06 on the regular mesh)
 and a refinement radius of 2, so the runs fit into a workstation. The mesh holds 729 cells with
-AMR 0; counting the cells which the refinement criterion marks predicts 755, 1249 and 5695
-cells with one to three levels (216 volumes each). It needs `--with-gsl` and the `_stats` libraries,
+AMR 0. Counting only the cells which the refinement criterion marks would predict 755, 1249 and
+5695 cells with one to three levels (216 volumes each), but Peano refines far more: `fv`
+yielded 3979 and 12689 cells with one and two levels (gi001, 2026-12-05, commit 9d593b963), as
+every cell which asks for refinement grows into a 5x5x5 block of refined cells. See
+`peano4::grid::postprocessMergedRefinementBoxes()` in `src/peano4/grid/grid.h` for the reasons. It needs `--with-gsl` and the `_stats` libraries,
 on top of the prerequisites below.
 
 There is no exact solution. A run fails if it does not build or run, if a time step size is not
 finite, if it uses the wrong number of trees, if its last snapshot is older than the end time,
 if the finest volume size is not the one of its AMR levels, or if its last snapshot differs
 from the reference by more than `--tolerance` (default 1e-8). The reference of a scheme and AMR
-level is the first successful run, i.e. `sequential` with one tree if nothing is restricted. The
+level is the first successful run, i.e. `sequential` with `spread-out` if nothing is restricted. The
 snapshots hold the patches along the x-axis only. The study does not check whether AMR improves
 the solution, and the convergence safety guard does not apply to it. A set is one compiler with
 one scheme.
 
-As of 2026-11-29, the study has been configured only: all 160 setups generate, but the
-simulations have never been run. The end time (0.3), the tolerance, the memory footprint and the
-runtimes are untested.
+The end time depends on the AMR levels, as the finer the mesh, the smaller the time step size and
+the more expensive a step: 0.3 for AMR 0 and 1, 0.2 for AMR 2, and 0.1 for AMR 3
+(`EndTimes` in `integration-study.py`; `--end-time` sets one end time for all runs, and
+`run-integration-tests.sh` does not pass one). The previous end time of 0.3 for all levels was too
+long for AMR 3 with `spread-out` (gi001, 2026-12-06, `fusion`, 224 trees: `fv` reached t=0.177
+and `rk4fd4` t=0.180 after 30 minutes, i.e. some 50 minutes for a run, whereas the runner's
+watchdog stops a run after 15 minutes by default). Use a new work directory after changing end
+times, as finished runs are reused.
+
+As of 2026-11-29, the study has been configured only. It has run partly since (see the notes
+above); the tolerance and the memory footprint are untested.
 
 If it fails:
 
-- "finest volume size ... instead of ..." with `rk4fd4`: it starts on the regular mesh and
-  refines while it time steps, i.e. the end time might be too short.
-- Only the runs with `spread-out` differ from the reference: the domain decomposition, or the
+- "finest volume size ... instead of ..." with `rk4fd4`: until 2026-12-06, `rk4fd4` started on the
+  regular mesh and refined one level per time step, with a time step size which shrinks by a
+  factor of three per level. It reached the finest mesh of AMR 3 only at t=0.128 (gi001: mesh size
+  6.37 up to t=0.088, then 2.12, 0.708 from t=0.118, and 0.236 from t=0.128), i.e. after the end
+  time of 0.1. Now `rk4fd4` uses `exahype2.api.rkfd4.SetupSimulationWithUserCodedRefinementCriterion`,
+  like `fv` (`exahype2.api.fv`), i.e. it builds the refined mesh before its first time step. The
+  new setup generates, but has not been built or run yet: if the message comes back, check
+  the setup first.
+- Only the runs with `spread-out` differ from the reference (only possible if the one-tree runs
+  were added with `--load-balancing none spread-out`): the domain decomposition, or the
   time step in which the mesh is refined, differs. Compare the logs.
 - All compilers but `sequential` differ: check the `sequential` run, as it is the reference.
 

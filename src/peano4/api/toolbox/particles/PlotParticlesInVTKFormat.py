@@ -216,18 +216,13 @@ class PlotParticlesInVTKFormat(ActionSet):
   static int counter = -1;
   counter++;
 
-  std::ostringstream snapshotFileName;
-  snapshotFileName << "{{FILENAME}}-" << counter;
-
-  if (tarch::mpi::Rank::getInstance().getNumberOfRanks()>1 ) {
-    snapshotFileName << "-rank-" << tarch::mpi::Rank::getInstance().getRank();
-  }
+  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
 
   {% if TIMESTAMP==\""""
         + NoMetaFile
         + """\" %}
   _writer = new tarch::plotter::pointdata::vtk::VTKWriter(
-    false, snapshotFileName.str(), "{{FILENAME}}",
+    false, snapshotFileName, "{{FILENAME}}",
     tarch::plotter::PVDTimeSeriesWriter::IndexFileMode::NoIndexFile,
     0.0
   );
@@ -235,13 +230,13 @@ class PlotParticlesInVTKFormat(ActionSet):
         + CountTimeSteps
         + """\" %}
   _writer = new tarch::plotter::pointdata::vtk::VTKWriter(
-    false, snapshotFileName.str(), "{{FILENAME}}",
+    false, snapshotFileName, "{{FILENAME}}",
     tarch::plotter::PVDTimeSeriesWriter::IndexFileMode::AppendNewData,
     counter / peano4::parallel::SpacetreeSet::getInstance().getLocalSpacetrees().size()
   );
   {% else %}
   _writer = new tarch::plotter::pointdata::vtk::VTKWriter(
-    false, snapshotFileName.str(), "{{FILENAME}}",
+    false, snapshotFileName, "{{FILENAME}}",
     tarch::plotter::PVDTimeSeriesWriter::IndexFileMode::AppendNewData,
     {{TIMESTAMP}}
   );
@@ -312,6 +307,7 @@ class PlotParticlesInVTKFormat(ActionSet):
         return (
             """
 #include "tarch/plotter/pointdata/vtk/VTKWriter.h"
+#include "tarch/plotter/SnapshotFileName.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 #include "tarch/mpi/Lock.h"

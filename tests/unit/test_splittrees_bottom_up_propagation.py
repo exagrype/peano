@@ -22,7 +22,7 @@ def test_bottom_up_propagation_promotes_parent_if_all_children_same_subtree(
     Stage II the parent has to be assigned to that subtree as well.
     """
     # Arrange: tree with 2 levels: L0 = 3^d, L1 = 9^d (children)
-    tree = RegularGridGenerator(name=f"pytest-tree-{dimensions}d", max_level=2, dimensions=dimensions)
+    tree = RegularGridGenerator(name=f"pytest-tree-{dimensions}d", max_level=2, dimensions=dimensions, domain_offset=[0.0] * dimensions, domain_size=[1.0] * dimensions)
 
     parent_level = 0
     child_level = 1

@@ -21,6 +21,17 @@
 # The generated code is compiled with the Intel compiler. It is taken from
 # INTEL_COMPILER_DIRECTORY if this directory exists, and from the PATH otherwise.
 #
+# Once a study has completed successfully, the script deletes all Peano patch
+# files (*.peano-patch-file*) which the study has written into its work
+# directory: They are only needed to compute the study's verdicts, i.e. by then
+# they are temporary files, but they take up most of the disk space. It keeps
+# them for a study which fails, so the failure can be analysed. The cleanup
+# happens per study and not per run or set, as the studies read the patch
+# files of earlier runs (the references of the point source and single black
+# hole, and the reuse test of the entropy wave). As a consequence, a study
+# which has passed is rerun from scratch in the same work directory, i.e. use a
+# new directory to rerun it anyway.
+#
 # The script exits with a non-zero status if any study fails.
 
 ## End times. The runs on the finest mesh take at most 20 time steps. All meshes
@@ -30,8 +41,8 @@ ENTROPY_WAVE_END_TIME=0.00158
 GAUGE_WAVE_END_TIME=0.0185
 ## The single black hole takes more than 20 time steps on its refined meshes: Its
 ## coarsest time step size is some 0.09, and the Runge-Kutta runs refine the mesh
-## while they time step.
-SINGLE_BLACK_HOLE_END_TIME=0.3
+## while they time step. Its end times depend on the AMR levels (0.3 for zero and
+## one level, 0.2 for two, 0.1 for three) and are set in integration-study.py.
 
 if [ $# -ne 1 ]; then
   echo "usage: $0 <work directory outside of the repository>" >&2
@@ -87,7 +98,21 @@ study() {
     >"$WORK/$name.log" 2>&1
   local status=$?
   echo "$(date +%T) $name exit $status"
-  [ $status -eq 0 ] || FAILED=1
+  if [ $status -eq 0 ]; then
+    remove_patch_files "$WORK/$name"
+  else
+    FAILED=1
+  fi
+}
+
+## Delete the Peano patch files of a study which has passed (see the header)
+remove_patch_files() {
+  local directory=$1
+  local count size
+  count=$(find "$directory" -type f -name '*.peano-patch-file*' | wc -l)
+  size=$(find "$directory" -type f -name '*.peano-patch-file*' -print0 | du -ch --files0-from=- 2>/dev/null | tail -n 1 | cut -f1)
+  find "$directory" -type f -name '*.peano-patch-file*' -delete
+  echo "$(date +%T) deleted $count patch file(s) (${size:-0}) in $directory"
 }
 
 # The studies run one after another, as each of them uses all cores
@@ -98,7 +123,6 @@ study entropy-wave exahype2/euler/smooth-convergence-test/convergence-study.py \
   --end-time $ENTROPY_WAVE_END_TIME
 study gauge-wave exagrype/gauge-wave/convergence-study.py \
   --end-time $GAUGE_WAVE_END_TIME --output-directory "$WORK/gauge-wave/out"
-study single-black-hole exagrype/single-black-hole/integration-study.py \
-  --end-time $SINGLE_BLACK_HOLE_END_TIME
+study single-black-hole exagrype/single-black-hole/integration-study.py
 
 exit $FAILED

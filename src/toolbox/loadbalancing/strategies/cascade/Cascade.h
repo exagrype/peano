@@ -22,7 +22,39 @@ namespace toolbox {
  * Cascade of load balancing schemes
  *
  * We run through a series of load balancing schemes. If one is stagnating or
- * switching off, we switch to the next one.
+ * switching off, we switch to the next one. Typical use: a first strategy
+ * spreads the mesh out over all ranks and cores quickly (SpreadOut,
+ * SpreadOutOnceGridStagnates), and a second one then keeps the decomposition
+ * balanced (RecursiveBipartition, SplitOversizedTree).
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *   time ------------------------------------------------------------>
+ *   SpreadOut                       RecursiveBipartition
+ *   [ splits in one rush ][stagnates]  [ rebalances for the rest of the run ... ]
+ *                                 ^
+ *                                 hand-over: the first strategy never runs again
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * @image html Cascade.png
+ *
+ * The picture is generated from Cascade.dot via
+ *
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ * dot -Tpng -Gdpi=110 Cascade.dot -o Cascade.png
+ * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ *
+ * Both hosted strategies share one configuration and one cost metric. Only
+ * the active strategy sees finishStep(); the other one is idle. The
+ * switch happens in the same sweep in which the first strategy stagnates, i.e.
+ * the second one takes over from the next sweep on. The cascade
+ * forwards the query operations (hasMeshBeenStationary(), hasSplitRecently(),
+ * getGlobalNumberOfTrees(), finishSimulation()) to the active strategy. It
+ * stagnates only if the second strategy stagnates (or if it is switched off).
+ * The hand-over is one-way: the cascade never returns to the first strategy.
+ *
+ * Ready-made combinations live next to this class:
+ * SpreadOut_RecursiveBipartition, SpreadOut_SplitOversizedTree and
+ * SpreadOutOnceGridStagnates_SplitOversizedTree.
  *
  * I tried to play around with variadic templates, but that did not work for
  * multiple reasons, so I went down the manual way.

@@ -15,6 +15,7 @@ ToolboxBlockstructured_SOURCES = \
   Projection.cpp \
   Restriction.cpp \
   UnitTests.cpp \
+  tests/CopyTest.cpp \
   tests/InterpolationTest.cpp \
   tests/IandRInMatricesTest.cpp \
   tests/IandRSecondOrderTest.cpp \

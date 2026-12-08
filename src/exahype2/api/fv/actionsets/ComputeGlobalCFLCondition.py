@@ -69,95 +69,30 @@ class ComputeGlobalCFLCondition(AbstractFVActionSet):
     def get_body_of_unprepareTraversal(self):
         """!
 
-        Called once per rank, after the sweep - the one safe place both to
+        Called once per rank, after the sweep: the one safe place both to
         read the solver's reduced maximum eigenvalue (nothing can still be
-        writing it) and to issue an MPI reduction:
-        tarch::mpi::Rank::allReduce()'s own documentation requires "only one
-        thread per rank" to ever call it, which a once-per-rank static method
-        already guarantees.
-
-        This combines two different kinds of "global", reduced two different
-        ways:
-
-        - The mesh size comes out of peano4::grid::GridStatistics, which
-          peano4::parallel::SpacetreeSet reduces over all ranks at the end
-          of every traversal (@ref page_grid_statistics). Every rank hence
-          reads the same, global value. GridStatistics holds the cell size;
-          the CFL condition needs the volume size, i.e. the cell size
-          divided by the patch size.
-        - The solver's maximum eigenvalue is only a local, per-rank
-          accumulation - that one *is* reduced directly via
-          tarch::mpi::Rank::allReduce(..., MPI_MAX, ...).
-
-        Once newTimeStepSize is known, it folds it into the solver's own
-        time step bookkeeping (see this class' docstring for why a single
-        updateCell() call, not one per cell, is correct for this solver).
-        newTimeStepSize is not truncated by MaxTerminalTime: the last time
-        step may overshoot the end time, and the simulation stops afterwards,
-        i.e. MaxTerminalTime is a lower bound on the final time. The time
-        stamp is advanced by the time step size the update used
-        (getMaxTimeStepSize() before updateCell()), not by newTimeStepSize,
-        which only the next update uses. The very first time step therefore
-        runs with time step size 0 and leaves the time stamp at 0: it only
-        yields the first admissible time step size.
-
-        - updateCell(newTimeStepSize, newTimeStamp) folds the new values
-          into exahype2::Solver's ...UpdatedThisTimeStep accumulators.
-        - finishTimeStep() then MPI-all-reduces that accumulator across
-          ranks - a no-op given newTimeStepSize/newTimeStamp are already
-          identical on every rank, but calling it anyway keeps the full
-          ::exahype2::Solver lifecycle honest for any future override that
-          relies on it actually running.
-        - startTimeStep(...) immediately promotes that same accumulator into
-          the stable _minTimeStamp/_maxTimeStamp/_minTimeStepSize/
-          _maxTimeStepSize fields getMinTimeStamp()/.../getMaxTimeStepSize()
-          expose, so there is no one-phase lag: the very first TimeStep
-          phase must already leave a genuinely positive getMaxTimeStepSize()
-          behind for the generated main loop's
-          tarch::la::greater(maxTimeStepSize,0.0) guard to see, or the
-          simulation could never advance past its first iteration.
+        writing it) and to issue an MPI reduction. The CFL condition, the
+        reduction over the ranks and the time step bookkeeping are C++
+        routines, which the Runge-Kutta Finite Differences share (@ref
+        exahype2.api.rkfd4.actionsets.ComputeTimeStepSize, exahype2.api ADR
+        0002): exahype2::computeGlobalAdmissibleTimeStepSize() and
+        exahype2::advanceGlobalTimeStep() in exahype2/TimeStepping.h document
+        why they work the way they do.
 
         """
+        instance = "repositories::" + self._solver.get_name_of_global_instance()
         return f"""
-  const peano4::grid::GridStatistics globalStatistics = peano4::parallel::SpacetreeSet::getInstance().getGridStatistics();
-  const double                       globalMinVolumeH = tarch::la::max( globalStatistics.getMinH() ) / {self.patch_size};
-
-  double localMaxEigenvalue  = repositories::{self._solver.get_name_of_global_instance()}.getAndResetMaxEigenvalue();
-  double globalMaxEigenvalue = localMaxEigenvalue;
-  #ifdef Parallel
-  tarch::mpi::Rank::getInstance().allReduce(
-    &localMaxEigenvalue, &globalMaxEigenvalue, 1, MPI_DOUBLE, MPI_MAX,
-    [&]() -> void {{ tarch::services::ServiceRepository::getInstance().receiveDanglingMessages(); }}
+  ::exahype2::advanceGlobalTimeStep(
+    {instance},
+    ::exahype2::computeGlobalAdmissibleTimeStepSize( {instance}.getAndResetMaxEigenvalue(), {self.cfl_constant!r}, {self.patch_size} )
   );
-  #endif
-
-  // The time stamp advances by the time step size the update used,
-  // newTimeStepSize is the one the next update will use
-  const double usedTimeStepSize = repositories::{self._solver.get_name_of_global_instance()}.getMaxTimeStepSize();
-  const double newTimeStamp     = repositories::{self._solver.get_name_of_global_instance()}.getMaxTimeStamp() + usedTimeStepSize;
-  // The last time step is not truncated, i.e. it may overshoot MaxTerminalTime
-  const double newTimeStepSize  = {self.cfl_constant} * globalMinVolumeH / globalMaxEigenvalue / Dimensions;
-
-  repositories::{self._solver.get_name_of_global_instance()}.updateCell( newTimeStepSize, newTimeStamp );
-  repositories::{self._solver.get_name_of_global_instance()}.finishTimeStep();
-  repositories::{self._solver.get_name_of_global_instance()}.startTimeStep(
-    repositories::{self._solver.get_name_of_global_instance()}.getMinTimeStamp(),
-    repositories::{self._solver.get_name_of_global_instance()}.getMaxTimeStamp(),
-    repositories::{self._solver.get_name_of_global_instance()}.getMinTimeStepSize(),
-    repositories::{self._solver.get_name_of_global_instance()}.getMaxTimeStepSize()
-  );
-  logInfo( "unprepareTraversal()", "t=" << repositories::{self._solver.get_name_of_global_instance()}.getMaxTimeStamp() << ", new dt=" << newTimeStepSize );
 """
 
     def get_includes(self):
         return (
             AbstractFVActionSet.get_includes(self)
             + """
-#include "tarch/mpi/Rank.h"
-#include "tarch/services/ServiceRepository.h"
-#include "tarch/la/VectorOperations.h"
-#include "peano4/parallel/SpacetreeSet.h"
-#include "peano4/grid/grid.h"
+#include "exahype2/TimeStepping.h"
 """
         )
 

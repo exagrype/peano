@@ -161,6 +161,22 @@ namespace peano4 {
      * time consuming.
      *
      *
+     * ## Tolerance of refine events
+     *
+     * Refine events are merged with a tolerance of 0 by default: Two refine
+     * events are fused only if their union is a box (up to round-off; the
+     * adjacency test works with the copies of enlargeForMerger()). A positive
+     * tolerance lets the merger fuse two boxes whose bounding box covers more
+     * than the two boxes, i.e. cells which have not asked for refinement. As
+     * the merger is greedy along a fixed order of the axes, which cells these
+     * are depends on the orientation of the region, and the refinement pattern
+     * of a rotated setup would not be the rotated pattern (see
+     * tests::GridControlEventTest::testRotationalSymmetryOfRefinementPattern()).
+     * The price is a slightly higher number of refine events: The FV single
+     * black hole with three AMR levels yields 27 instead of 21 refine events,
+     * but refines fewer cells.
+     *
+     *
      * ## Properties
      *
      * The algorithm has to be idempotent, i.e. if we invoke it multiple times
@@ -168,14 +184,232 @@ namespace peano4 {
      *
      * @param events Set of events which we try to merge
      *
-     * @param Tolerance Relative tolerance passed into the actual merger, i.e.
-     *   the tolerance at which two events are merged, even though they might
-     *   not exactly be adjacent. A default of 10% (relative tolerance) is
-     *   sufficient for most cases, but there might be situation where a larger
-     *   tolerance is reasonable to ensure that some events which are slightly
-     *   disjoint are actually merged, too.
+     * @param Tolerance Relative tolerance passed into the actual merger of the
+     *   erase events, i.e. the tolerance at which two events are merged, even
+     *   though they might not exactly be adjacent. A default of 10% (relative
+     *   tolerance) is sufficient for most cases, but there might be situation
+     *   where a larger tolerance is reasonable to ensure that some events
+     *   which are slightly disjoint are actually merged, too.
+     *
+     * @param RefineTolerance Relative tolerance for the merger of the refine
+     *   events. Keep the default of 0 unless you accept refinement patterns
+     *   which depend on the orientation of the mesh (see above).
      */
-    std::vector<GridControlEvent> merge(std::vector<GridControlEvent> events, const double Tolerance = 0.1);
+    std::vector<GridControlEvent> merge(
+      std::vector<GridControlEvent> events, const double Tolerance = 0.1, const double RefineTolerance = 0.0
+    );
+
+    /**
+     * Shrink or expand the merged refinement boxes before the tree evaluates them
+     *
+     * This is the very last step of the event handling: It takes the
+     * outcome of merge() and is applied immediately before the spacetree
+     * evaluates the events (Spacetree::traverse() hands the result straight
+     * to Spacetree::evaluateGridControlEvents()). Nothing may merge, fuse,
+     * exchange or otherwise postprocess the events after this routine. Erase
+     * events pass through unaltered.
+     *
+     * @dot
+     * digraph RefinementBoxPipeline {
+     *   rankdir=TB; node [shape=box, fontsize=10]; edge [fontsize=9];
+     *   add [label="cell asks for refinement\n(e.g. exahype2::RefinementControl::addCommand())"];
+     *   event [label="event = unscaled box of the cell\n+ triggering cell size"];
+     *   merge [label="peano4::grid::merge()\nfinds neighbours with copies enlarged by 10%,\nfuses the unscaled boxes,\nkeeps the maximum triggering cell size"];
+     *   boundary [shape=diamond, label="merged box touches\ndomain boundary?"];
+     *   single [shape=diamond, label="isolated request, i.e.\nsingle cell which touches\nno other box?"];
+     *   shrink [label="shrink slightly"];
+     *   expand [label="expand by 10%"];
+     *   eval [label="Spacetree::evaluateGridControlEvents()"];
+     *   add -> event -> merge;
+     *   merge -> boundary [label="  postprocessMergedRefinementBoxes()\n  (very last step)"];
+     *   boundary -> expand [label="yes"];
+     *   boundary -> single [label="no"];
+     *   single -> expand [label="yes"];
+     *   single -> shrink [label="no"];
+     *   shrink -> eval; expand -> eval;
+     * }
+     * @enddot
+     *
+     *
+     * ## Unscaled boxes, and the enlargement within the merger
+     *
+     * Codes which issue refinement events, such as
+     * exahype2::RefinementControl::addCommand(), hand in the box of the cell
+     * which asks for refinement as it is, i.e. without any scaling, and they
+     * store the size of this cell in the event's triggeringCellSize. This is
+     * the one additional attribute of a GridControlEvent. It is part of the
+     * event's MPI datatypes, as the events travel between ranks.
+     *
+     * Two boxes of adjacent cells share a face, but only up to floating point
+     * accuracy. merge() therefore works with copies of the boxes which are
+     * enlarged by 10% of the triggering cell size (internal::enlargeForMerger()
+     * with internal::MergerEnlargement), so round-off never decides whether
+     * two boxes are merged. The enlargement is temporary. The merged box
+     * however is built from the original boxes (internal::createBoundingBoxEvent()),
+     * i.e. it is the exact union of the unscaled boxes, and it carries the
+     * maximum triggering cell size of all boxes which it fuses.
+     *
+     * Consider three requests A, B and C, where A and B are adjacent. merge()
+     * yields X and C, where X is the union of A and B. This routine then
+     * shrinks X, as it spans more than one cell, while C is an isolated
+     * request, i.e. a single cell which touches no other box, and hence
+     * expanded:
+     *
+     * @dot
+     * digraph RefinementBoxExample {
+     *   rankdir=LR; node [shape=box, fontsize=10]; edge [fontsize=9];
+     *   A; B; C;
+     *   X [label="X = A u B\n(unscaled union)"];
+     *   C2 [label="C"];
+     *   Xs [label="X shrunk slightly:\nstrictly inside A u B"];
+     *   Ce [label="C expanded by 10%:\noverlaps its neighbours"];
+     *   A -> X; B -> X; C -> C2 [label="merge()"];
+     *   X -> Xs [label="more than one cell"];
+     *   C2 -> Ce [label="isolated request"];
+     * }
+     * @enddot
+     *
+     *
+     * ## Why large boxes are shrunk
+     *
+     * Spacetree::evaluateGridControlEvents() refines any cell that overlaps a
+     * refinement box (peano4::grid::overlaps(), which works with closed
+     * intervals, i.e. touching is enough), and it refines such a cell by
+     * marking all of its @f$ 2^d @f$ vertices. As a cell is refined as soon as
+     * one of its vertices is refined (isSpacetreeNodeRefined()), this vertex
+     * rule alone refines a @f$ 3^d @f$ patch of cells per cell which has asked
+     * for refinement. That is inherent to Peano's vertex-based refinement.
+     *
+     * A box which is not smaller than the cells which have asked for
+     * refinement however touches or overlaps all @f$ 3^d-1 @f$ neighbours of
+     * each of these cells, too. These neighbours then mark their vertices as
+     * well, and the vertex rule turns them into a @f$ 5^d @f$ patch: Each
+     * cell which asks for refinement grows by two cells in each direction
+     * instead of one. With multiple AMR levels on top of each other, the mesh
+     * explodes. For the Finite Volume version of the single black hole
+     * benchmark (benchmarks/exagrype/single-black-hole) as configured by its
+     * integration-study.py with two AMR levels, Peano reported 12,689 fine
+     * grid cells, which a model of the two rules reproduces exactly. With the
+     * vertex rule only, the model yields 4,473 cells, and the cells which ask
+     * for refinement alone span 1,249 cells.
+     *
+     * The sketch shows the footprint of a single cell X which asks for
+     * refinement in 2d, with a box which touches or overlaps the neighbours,
+     * and with a box which lies strictly inside X:
+     *
+     * @dot
+     * digraph RefinementFootprint {
+     *   node [shape=plaintext, fontsize=10];
+     *   before [label=<<TABLE BORDER="0" CELLSPACING="2">
+     *     <TR><TD>box not inside X: 5x5 cells refined</TD></TR>
+     *     <TR><TD><TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
+     *       <TR><TD WIDTH="24" HEIGHT="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD></TR>
+     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="lightblue"></TD></TR>
+     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="red">X</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="lightblue"></TD></TR>
+     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="lightblue"></TD></TR>
+     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD></TR>
+     *     </TABLE></TD></TR></TABLE>>];
+     *   after [label=<<TABLE BORDER="0" CELLSPACING="2">
+     *     <TR><TD>box strictly inside X: 3x3 cells refined</TD></TR>
+     *     <TR><TD><TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
+     *       <TR><TD WIDTH="24" HEIGHT="24"></TD><TD WIDTH="24"></TD><TD WIDTH="24"></TD><TD WIDTH="24"></TD><TD WIDTH="24"></TD></TR>
+     *       <TR><TD HEIGHT="24"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD></TD></TR>
+     *       <TR><TD HEIGHT="24"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="red">X</TD><TD BGCOLOR="lightblue"></TD><TD></TD></TR>
+     *       <TR><TD HEIGHT="24"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD></TD></TR>
+     *       <TR><TD HEIGHT="24"></TD><TD></TD><TD></TD><TD></TD><TD></TD></TR>
+     *     </TABLE></TD></TR></TABLE>>];
+     *   legend [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
+     *     <TR><TD BGCOLOR="red">X</TD><TD ALIGN="LEFT">cell which asks for refinement</TD></TR>
+     *     <TR><TD BGCOLOR="orange">b</TD><TD ALIGN="LEFT">neighbour which the box touches or overlaps</TD></TR>
+     *     <TR><TD BGCOLOR="lightblue"></TD><TD ALIGN="LEFT">refined as one of its vertices is refined</TD></TR>
+     *   </TABLE>>];
+     *   {rank=same; before; after; legend;}
+     * }
+     * @enddot
+     *
+     * Every box which is not an isolated request hence shrinks, even if it
+     * is only one cell thick along some axes, or if it is a single cell
+     * which touches another box: Each face moves inwards
+     * by RelativeShrink times the triggering cell size. The box then lies
+     * strictly inside the union of the cells which have asked for refinement,
+     * and it no longer touches their neighbours. As the triggering cell size
+     * of a merged box is the maximum over all boxes it fuses, the faces move
+     * inwards by at least RelativeShrink of the respective cell, so the shrink
+     * is never swallowed by the floating point tolerance of the overlap test,
+     * and with the default of 1% it stays far below the size of the finest
+     * contributing cell, i.e. no cell which has asked for refinement drops
+     * out of the box.
+     *
+     *
+     * ## Why isolated requests and boundary boxes are expanded
+     *
+     * The 10% enlargement of the merger is applied for good only to isolated
+     * requests: final boxes which consist of one single cell and which do
+     * not touch any other refinement box, not even along an edge or in a
+     * corner (tested with the enlarged copies of the merger). A box counts as
+     * a single cell if it is narrower than 1.5 times its triggering cell size
+     * along every axis, as boxes are unions of whole cells. We do not shrink
+     * these, but expand them: Each face moves outwards by RelativeExpansion/2
+     * times the triggering cell size, i.e. the box grows by 10% with the
+     * default. The box then overlaps all neighbours of the cell, i.e.
+     * isolated requests keep the aggressive @f$ 5^d @f$ footprint from above.
+     *
+     * It is important that the decision does not depend on whether a box is a
+     * single cell only. merge() fuses greedily along a fixed order of the
+     * axes, i.e. it decomposes a region into boxes which depend on the
+     * region's orientation: a plus shape of five cells becomes one column and
+     * two single cells. If the single cells were expanded, the refinement
+     * pattern would change under a rotation by 90 degrees
+     * (tests::GridControlEventTest::testRotationalSymmetryOfRefinementPattern()).
+     * Whether a request is isolated, in contrast, is a property of the
+     * requests and not of their decomposition into boxes.
+     *
+     * The same holds for every box which overlaps with or touches the domain
+     * boundary, whatever its size. We want the mesh always to refine
+     * aggressively along the domain boundary, as that is where the boundary
+     * conditions act. A shrunk box could furthermore pull away from the
+     * boundary.
+     *
+     *
+     * ## Why this has to be the very last step
+     *
+     * If we shrank the boxes before merge() or if anybody merged the result
+     * again, the shrunk boxes of adjacent cells would no longer touch, and
+     * the expanded ones would overlap and be fused into boxes which cover
+     * cells that have not asked for refinement. Furthermore, the routine is
+     * not idempotent: Every further invocation would shrink or expand the
+     * boxes further. Therefore, the routine is to be applied exactly once to
+     * the outcome of merge(), and the outcome is then to be used only by the
+     * spacetree's own evaluation. It must never be fed back into the
+     * observers or into the events that are exchanged between trees or ranks.
+     *
+     *
+     * ## Requirements on the codes that issue events
+     *
+     * Every refinement event has to carry a positive triggeringCellSize,
+     * either through the constructor or through setTriggeringCellSize() if
+     * the event is assembled via setters. The default constructor leaves it
+     * uninitialised. Assertion builds check this. Events which are not
+     * triggered by one particular cell (e.g. a refinement of the whole domain
+     * to a regular grid) use the mesh size they ask for.
+     *
+     * @param events Outcome of merge(). The routine takes a copy.
+     * @param domainOffset Offset of the global computational domain, i.e. not of
+     *   the tree's local subdomain.
+     * @param domainWidth Width of the global computational domain.
+     * @param RelativeShrink Distance by which each face of a multi-cell box moves
+     *   inwards, relative to the triggering cell size.
+     * @param RelativeExpansion Amount by which a single-cell or boundary box grows
+     *   along each axis, relative to the triggering cell size.
+     * @return Postprocessed refinement events plus the unaltered erase events.
+     */
+    std::vector<GridControlEvent> postprocessMergedRefinementBoxes(
+      std::vector<GridControlEvent>                events,
+      const tarch::la::Vector<Dimensions, double>& domainOffset,
+      const tarch::la::Vector<Dimensions, double>& domainWidth,
+      const double                                 RelativeShrink    = 0.01,
+      const double                                 RelativeExpansion = 0.1
+    );
 
     /**
      * Factory mechanism
@@ -393,7 +627,30 @@ namespace peano4 {
        * @see createBoundingBoxEvent()
        * @see twoEventsAreAdjacent()
        */
-      void mergeAdjacentRefinementEvents(std::list<peano4::grid::GridControlEvent>& inputEvents, int Tolerance);
+      void mergeAdjacentRefinementEvents(std::list<peano4::grid::GridControlEvent>& inputEvents, double Tolerance);
+
+      /**
+       * Enlargement of the boxes within the merger, relative to their
+       * triggering cell size. See enlargeForMerger().
+       */
+      constexpr double MergerEnlargement = 0.1;
+
+      /**
+       * Copy of an event whose box is enlarged by MergerEnlargement times its
+       * triggering cell size along each axis, i.e. each face moves outwards by
+       * half of this
+       *
+       * The events which the codes issue describe the unscaled boxes of the
+       * cells that have asked for refinement. Two boxes of adjacent cells hence
+       * share a face, but only up to floating point accuracy. The merger works
+       * with slightly enlarged copies of the boxes (twoEventsAreAdjacent()), so
+       * round-off never decides whether two boxes are merged. The merged
+       * event however is constructed from the original, unscaled boxes
+       * (createBoundingBoxEvent()). The enlargement thus never makes it into
+       * the merged events, and postprocessMergedRefinementBoxes() can rely
+       * on unscaled boxes.
+       */
+      peano4::grid::GridControlEvent enlargeForMerger(const peano4::grid::GridControlEvent& event);
 
       /**
        * Helper function which helps us throughout the merge.
@@ -431,6 +688,12 @@ namespace peano4 {
        * point source, the erase requests surrounded the cells at the source,
        * which had not asked to be coarsened. They were merged into one event
        * over the whole domain, and Peano coarsened the source.
+       *
+       * ## Enlarged boxes
+       *
+       * The test works with copies of the two events which are enlarged by
+       * enlargeForMerger(), so boxes which touch only up to round-off are
+       * recognised as adjacent.
        */
       bool twoEventsAreAdjacent(
         const peano4::grid::GridControlEvent& lhs, const peano4::grid::GridControlEvent& rhs, double Tolerance
@@ -467,6 +730,14 @@ namespace peano4 {
        */
       void sort(std::list<peano4::grid::GridControlEvent>& events);
 
+      /**
+       * Bounding box of two events
+       *
+       * The bounding box is built from the original, unscaled boxes, and it
+       * inherits the maximum of the two triggering cell sizes, as
+       * postprocessMergedRefinementBoxes() needs the coarsest cell which has
+       * contributed to a merged box.
+       */
       peano4::grid::GridControlEvent createBoundingBoxEvent(
         const peano4::grid::GridControlEvent& lhs, const peano4::grid::GridControlEvent& rhs
       );

@@ -10,6 +10,10 @@ import exahype2.api
 import toolbox.loadbalancing.api.actionsets
 import pytest
 
+BUSY_CONDITION = (
+    toolbox.loadbalancing.api.actionsets.LoadBalancing.IS_LOAD_BALANCING_BUSY
+)
+
 
 def _setup_graph(scheme, tmp_path):
     solver = exahype2.api.Solver("Probe", 4)
@@ -48,7 +52,9 @@ def test_task_waiting_for_the_load_balancing_informs_it(tmp_path, scheme):
     waiting = [
         task
         for task in graph.tasks
-        if task.has_to_repeat and "hasStagnated()" in task.has_to_repeat
+        if task.has_to_repeat
+        and toolbox.loadbalancing.api.actionsets.LoadBalancing.IS_LOAD_BALANCING_BUSY
+        in task.has_to_repeat
     ]
     assert waiting
     for task in waiting:
@@ -64,17 +70,19 @@ def test_refinement_terminates_only_after_a_sweep_which_may_refine(scheme, tmp_p
 
     The refinement pauses while the load balancing has split recently, and a
     paused refinement leaves the grid stationary. The repetition hence has to
-    wait for hasMeshBeenStationary(), which holds one sweep after the pause.
+    wait for the load balancing to be settled (isLoadBalancingBusy() includes
+    hasMeshBeenStationary(), which holds one sweep after the pause).
 
     """
     graph = _setup_graph(scheme, tmp_path)
     [refine] = [
         task
         for task in graph.tasks
-        if task.has_to_repeat and "hasStagnated()" in task.has_to_repeat
+        if task.has_to_repeat
+        and toolbox.loadbalancing.api.actionsets.LoadBalancing.IS_LOAD_BALANCING_BUSY
+        in task.has_to_repeat
     ]
-    assert "not ::toolbox" in refine.has_to_repeat
-    assert "hasMeshBeenStationary()" in refine.has_to_repeat
+    assert refine.has_to_repeat.endswith(BUSY_CONDITION)
     assert "hasSplitRecently()" not in refine.has_to_repeat
     guard = refine.action_sets[0].guard
     assert "hasSplitRecently()" in guard

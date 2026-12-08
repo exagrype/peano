@@ -202,12 +202,12 @@ class Solver(abc.ABC):
                 min_volume_size=self.min_volume_size,
                 max_volume_size=self.max_volume_size,
             )
+            # The criterion may run in background tasks: it adds its commands thread-safely
             refinement_task = peano4.api.taskgraph.Task(
                 name=f"{solver.name}_{self.DYNAMIC_MESH_REFINEMENT_TASK_NAME}",
                 entity=Entity.CELL
                 if dynamic_mesh_refinement is not None
                 else Entity.GLOBAL,
-                may_spawn_background_tasks=False,
             )
             if dynamic_mesh_refinement is not None:
                 refinement_task.use_cell(solver._patch, Access.READ_AND_WRITE)

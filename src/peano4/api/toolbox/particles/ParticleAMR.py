@@ -146,6 +146,7 @@ class ParticleAMR(ActionSet):
     newEntry.setOffset( marker.getOffset() + marker.h() * (1.0-ScaleMarker) / 2.0 );
     newEntry.setWidth( marker.h() * ScaleMarker );
     newEntry.setH( marker.h()/3.0 * 1.1 );
+    newEntry.setTriggeringCellSize( marker.h() );
     _localGridControlEvents.push_back(newEntry);
     logDebug( "touchCellLastTime(...)", "add " << newEntry.toString() );
   }
@@ -167,6 +168,7 @@ class ParticleAMR(ActionSet):
     newEntry.setOffset( marker.getOffset() + marker.h() * (1.0-ScaleMarker) / 2.0 );
     newEntry.setWidth( marker.h() * ScaleMarker );
     newEntry.setH( marker.h() * ScaleMarker );
+    newEntry.setTriggeringCellSize( marker.h() );
     _localGridControlEvents.push_back(newEntry);
     logDebug( "touchCellLastTime(...)", "add " << newEntry.toString() );
   }
