@@ -247,7 +247,8 @@ void TestBrillLindquistMerger() {
   options.interpolation = {
     .method = CartesianToSurfaceMethod::RadiusWeightedPolynomial,
     .polynomialDegree = 3,
-    .supportRadius = 0.15};
+    .supportRadius = 0.15,
+    .route = SurfaceInterpolationRoute::Direct};
   const AHBinaryMergerResult result = FindBinaryMergerHorizons(grid, options);
   assert(result.plan.commonSearchEnabled);
   assert(result.horizons.targets.size() == 3);

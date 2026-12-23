@@ -28,6 +28,7 @@ void TestDefaultsAndComposedTypes() {
   assert(options.lMax == 2);
   assert(options.interpolation.method
          == CartesianToSurfaceMethod::WeightedPolynomial);
+  assert(options.interpolation.route == SurfaceInterpolationRoute::Direct);
   assert(options.solver.tolerance == SpectralNewtonOptions{}.tolerance);
 }
 
@@ -108,6 +109,26 @@ void TestInterpolationValidation() {
   assert(IsRejected(options));
 }
 
+void TestShellRouteValidation() {
+  AHFinderOptions options;
+  options.interpolation.route = SurfaceInterpolationRoute::Shell;
+  ValidateAHFinderOptions(options);
+  options.interpolation.shell.radialPointCount = 3;
+  assert(IsRejected(options));
+  options.interpolation.shell.radialPointCount = 4;
+  options.interpolation.shell.relativeMargin = 1.0;
+  assert(IsRejected(options));
+  options.interpolation.shell.relativeMargin = 0.25;
+  options.interpolation.shell.maxRadialPointCount = 3;
+  assert(IsRejected(options));
+  options.interpolation.shell.maxRadialPointCount = 4096;
+  options.interpolation.shell.innerRadius = 2.0;
+  options.interpolation.shell.outerRadius = 1.0;
+  assert(IsRejected(options));
+  options.interpolation.route = static_cast<SurfaceInterpolationRoute>(100);
+  assert(IsRejected(options));
+}
+
 }  // namespace
 }  // namespace exahype2::ccz4::ahf::tests::options
 
@@ -117,5 +138,6 @@ int main() {
   TestReferencePointAndRadiusValidation();
   TestLMaxValidation();
   TestInterpolationValidation();
+  TestShellRouteValidation();
   std::cout << "All AHFinderOptions tests completed.\n";
 }

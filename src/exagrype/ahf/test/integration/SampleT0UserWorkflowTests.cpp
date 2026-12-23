@@ -2,6 +2,7 @@
 
 #include "../../apparent-horizon-finder.h"
 #include "../../file-input.h"
+#include "../../procedure-timing.h"
 
 #include <cassert>
 #include <chrono>
@@ -39,6 +40,7 @@ void TestSampleT0UserWorkflow() {
   std::cout << "[AHF] Preparing AH finder and output options..."
             << std::endl;
   const auto setupStart = Clock::now();
+  ProcedureTiming timing;
   AHSearchOptions searchOptions;
   searchOptions.attempts = {
     {{8.0, 3.0, 1.0}, 200.0}, // deliberately diverged initial guess
@@ -53,7 +55,8 @@ void TestSampleT0UserWorkflow() {
     .polynomialDegree = 3,
     .supportRadius = 0.1,
     .rankToleranceMultiplier = 64.0,
-    .allowOrderReduction = false
+    .allowOrderReduction = false,
+    .timing = &timing
   };
   searchOptions.solver = {
     .tolerance = 1.0e-8,
@@ -61,7 +64,8 @@ void TestSampleT0UserWorkflow() {
     .maxIterations = 12,
     .finiteDifferenceStep = 1.0e-6,
     .maxLineSearchSteps = 20,
-    .maxRadiusFactor = 6.0
+    .maxRadiusFactor = 6.0,
+    .timing = &timing
   };
   const std::filesystem::path outputDirectory =
     std::filesystem::current_path();
@@ -105,6 +109,20 @@ void TestSampleT0UserWorkflow() {
   std::cout << "[AHF] Iteration converged after " << horizon.solver.iterations
             << " Newton iterations; reconstruction and output took "
             << Seconds(solveStart, solveFinish) << " s." << std::endl;
+
+  std::cout << "[AHF] Newton solver total (all attempts): "
+            << timing.solverSeconds << " s, including interpolation." << std::endl;
+  for (std::size_t i = 0; i < timing.iterationSeconds.size(); ++i) {
+    std::cout << "[AHF] Newton step " << i + 1 << ": "
+              << timing.iterationSeconds[i] << " s." << std::endl;
+  }
+  std::cout << "[AHF] Spatial index construction: "
+            << timing.spatialIndexConstructionSeconds << " s across "
+            << timing.spatialIndexConstructions << " construction(s)."
+            << std::endl;
+  std::cout << "[AHF] Interpolation calls during solver iteration and reconstruction: "
+            << timing.interpolationSeconds << " s across "
+            << timing.interpolationCalls << " calls." << std::endl;
 
   constexpr double expectedRadius = 0.5;
   constexpr double radiusTolerance = 1.0e-2;

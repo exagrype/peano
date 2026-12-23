@@ -53,7 +53,7 @@ GridData MakeGrid() {
 CartesianToSurfaceOptions Interpolation() {
   return {.method = CartesianToSurfaceMethod::UnweightedPolynomial,
           .numberOfNeighbours = 64, .polynomialDegree = 1,
-          .allowOrderReduction = false};
+          .allowOrderReduction = false, .route = SurfaceInterpolationRoute::Direct};
 }
 
 void TestCandidateConversion() {

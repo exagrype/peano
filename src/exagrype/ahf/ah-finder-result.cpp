@@ -19,7 +19,8 @@ AHFinderResult BuildAHFinderResult(
   const SpectralBasis& basis,
   const CartesianPointInterpolator& interpolator,
   const ReferencePoint& referencePoint,
-  const SpectralNewtonResult& solverResult
+  const SpectralNewtonResult& solverResult,
+  const InterpolatedShell* shell
 ) {
   AHFinderResult result{
     .solver = solverResult,
@@ -30,6 +31,9 @@ AHFinderResult BuildAHFinderResult(
   if (solverResult.coefficients.size() != basis.nModes
       || basis.rho.size() != basis.nPoints
       || basis.sigma.size() != basis.nPoints) {
+    return result;
+  }
+  if (interpolator.options().route == SurfaceInterpolationRoute::Shell && !shell) {
     return result;
   }
 
@@ -52,9 +56,11 @@ AHFinderResult BuildAHFinderResult(
       };
     }
 
-    const InterpolatedSurface surface = BuildInterpolatedSurface(
-      basis, solverResult.coefficients, interpolator, referencePoint
-    );
+    const InterpolatedSurface surface =
+      interpolator.options().route == SurfaceInterpolationRoute::Shell
+      ? BuildInterpolatedSurface(basis, solverResult.coefficients, *shell, referencePoint,
+                                 interpolator.options().timing)
+      : BuildInterpolatedSurface(basis, solverResult.coefficients, interpolator, referencePoint);
     if (surface.numberOfPoints() != basis.nPoints) return result;
 
     std::vector<double> expansion;

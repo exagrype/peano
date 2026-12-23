@@ -330,6 +330,87 @@ void testInvalidTrialSurfaceGivesNaNResidual() {
   std::cout << "A trial surface with negative radius gives an all-NaN residual" << std::endl;
 }
 
+void testResidualPreparationRestartsJacobian() {
+  const SpectralBasis basis = BuildSpectralBasis(0);
+  const auto initial = SphereCoefficients(basis, 1.0);
+  int generation = 0;
+  int jacobiansPrepared = 0;
+  bool changedDuringLineSearch = false;
+  const SpectralResidual residual = [&](const std::vector<double>& a) {
+    // Changing the prepared data changes the root, so using the old residual
+    // or Jacobian after a change gives an incorrect Newton step.
+    return std::vector<double>{a[0] - initial[0] * (1.1 + 0.1 * generation)};
+  };
+  const SpectralResidualPreparation prepare = [&](auto batch) {
+    if (batch.size() == 3) {
+      ++jacobiansPrepared;
+      if (generation == 0) {
+        generation = 1;
+        return ResidualPreparationResult{ResidualPreparationStatus::Changed, {}};
+      }
+    } else {
+      assert(batch.size() == 2);
+      if (!changedDuringLineSearch) {
+        changedDuringLineSearch = true;
+        generation = 2;
+        return ResidualPreparationResult{ResidualPreparationStatus::Changed, {}};
+      }
+    }
+    return ResidualPreparationResult{};
+  };
+  const auto result = SolveSpectralNewton(basis, residual, initial,
+    {.recordIterationHistory = true}, prepare);
+  assert(result.converged && changedDuringLineSearch && jacobiansPrepared >= 2);
+  assert(result.stop == SpectralNewtonStop::Converged);
+  assert(std::abs(result.coefficients[0] - 1.3 * initial[0]) < 1.0e-8);
+  assert(std::abs(result.residualHistory.front() - 0.3 * initial[0]) < 1.0e-10);
+  assert(std::abs(result.iterationHistory.front().residualNormInfinity
+                  - result.residualHistory.front()) < 1.0e-12);
+}
+
+void testResidualPreparationBacktracksAndLimitsRestarts() {
+  const SpectralBasis basis = BuildSpectralBasis(0);
+  const auto initial = SphereCoefficients(basis, 1.0);
+  const SpectralResidual residual = [&](const std::vector<double>& a) {
+    return std::vector<double>{a[0] - 1.2 * initial[0]};
+  };
+  bool rejected = false;
+  const SpectralResidualPreparation rejectFirstTrial = [&](auto batch) {
+    if (batch.size() == 2 && !rejected) {
+      rejected = true;
+      return ResidualPreparationResult{ResidualPreparationStatus::Rejected, "test rejection"};
+    }
+    return ResidualPreparationResult{};
+  };
+  const auto backtracked = SolveSpectralNewton(basis, residual, initial, {}, rejectFirstTrial);
+  assert(rejected && backtracked.converged && backtracked.iterations >= 2);
+
+  const SpectralResidualPreparation alwaysChangeOnTrial = [](auto batch) {
+    return ResidualPreparationResult{
+      batch.size() == 2 ? ResidualPreparationStatus::Changed : ResidualPreparationStatus::Ready, {}};
+  };
+  SpectralNewtonOptions options;
+  options.maxPreparationRestarts = 2;
+  const auto limited = SolveSpectralNewton(basis, residual, initial, options, alwaysChangeOnTrial);
+  assert(!limited.converged);
+  assert(limited.message.find("changed too often") != std::string::npos);
+  assert(limited.stop == SpectralNewtonStop::DataChangedTooOften);
+
+  // Data that cannot be prepared for the Jacobian, or for any trial surface,
+  // stops the solve for the same reason as trial surfaces that are not finite.
+  for (const std::size_t rejectedBatch : {std::size_t{3}, std::size_t{2}}) {
+    const auto unprepared = SolveSpectralNewton(basis, residual, initial, {},
+      [rejectedBatch](auto batch) {
+        return batch.size() == rejectedBatch
+          ? ResidualPreparationResult{ResidualPreparationStatus::Rejected, "test rejection"}
+          : ResidualPreparationResult{};
+      });
+    assert(!unprepared.converged);
+    assert(unprepared.message.find("test rejection") != std::string::npos);
+    assert(unprepared.stop == SpectralNewtonStop::NoEvaluableTrialSurface);
+  }
+}
+
 }  // namespace exahype2::ccz4::ahf::tests::spectral_solver
 
 
@@ -350,6 +431,8 @@ int main() {
   testLUFailureIsNotConvergence();
   testLineSearchFailure();
   testInvalidTrialSurfaceGivesNaNResidual();
+  testResidualPreparationRestartsJacobian();
+  testResidualPreparationBacktracksAndLimitsRestarts();
 
 
   std::cout << "All spectral-solver tests completed." << std::endl;

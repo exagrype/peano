@@ -72,6 +72,7 @@ public:
     double radius
   ) const;
   std::size_t size() const;
+  bool matchesCoordinates(const GridData& gridData) const;
 
 private:
   struct Implementation;
@@ -207,6 +208,22 @@ CompactLinearFit FitCompactLinearPolynomial(
   const LinearReconstructionOptions& options = {}
 );
 
+struct ProcedureTiming;
+
+struct ShellGridOptions {
+  /** At least four samples are required by cubic radial interpolation. */
+  std::size_t radialPointCount = 9;
+  /** When a bound is omitted, use (1-margin)*min(h) or (1+margin)*max(h). */
+  double relativeMargin = 0.25;
+  std::optional<double> innerRadius;
+  std::optional<double> outerRadius;
+  /** Caps on automatic growth during one solve; zero rebuilds keeps a fixed shell. */
+  std::size_t maxRebuilds = 32;
+  std::size_t maxRadialPointCount = 4096;
+};
+
+enum class SurfaceInterpolationRoute { Direct, Shell };
+
 struct CartesianToSurfaceOptions {
   CartesianToSurfaceMethod method = CartesianToSurfaceMethod::WeightedPolynomial;
   std::size_t numberOfNeighbours = 8;
@@ -218,7 +235,14 @@ struct CartesianToSurfaceOptions {
   bool allowOrderReduction = false;
   /** Allowed distance outside the grid AABB as a fraction of its diagonal. */
   double domainRelativeTolerance = 0.05;
+  ProcedureTiming* timing = nullptr; ///< Optional caller-owned timing accumulator.
+  /** Shell is kept stable for each Jacobian and may grow between evaluations. */
+  SurfaceInterpolationRoute route = SurfaceInterpolationRoute::Direct;
+  ShellGridOptions shell{};
 };
+
+/** Validate route selection and, when selected, shell configuration. */
+void ValidateSurfaceInterpolationRoute(const CartesianToSurfaceOptions& options);
 
 /** Physical fields reconstructed at one arbitrary Cartesian target. */
 struct InterpolatedCartesianPoint {
@@ -252,6 +276,9 @@ public:
   /** Corner-to-corner extent of the sampled domain, for diagnostics. */
   GridCoordinate domainMinimum() const { return _domainMinimum; }
   GridCoordinate domainMaximum() const { return _domainMaximum; }
+  const CartesianToSurfaceOptions& options() const { return _options; }
+  /** Detect stale spatial indices after the caller changes grid coordinates. */
+  bool hasCurrentGridCoordinates() const;
 
   /** Reconstruct physical fields in exactly the order of @p targets. */
   void interpolatePoints(
@@ -308,21 +335,41 @@ void InterpolateToSurfaceNearestNeighbour(
 );
 
 /**
- * Interpolate the Cartesian grid data to a shell-like subdomain around the current AH guess.
+ * Build a uniform, angular-major shell with an existing Cartesian interpolator.
+ * Explicit angularSamples, if provided, determine ray order; otherwise rays
+ * follow ahGuess. All guess radii must lie inside the configured bounds.
+ * The output is replaced only on success. The caller owns cache invalidation.
  */
+void InterpolateFromCartesianToShell(
+  const CartesianPointInterpolator& interpolator,
+  const AHGuess& ahGuess,
+  const ReferencePoint& referencePoint,
+  InterpolatedShell& interpolatedShell,
+  std::span<const AngularSample> angularSamples = {},
+  const ShellGridOptions& options = {}
+);
+
+/** Compatibility overload: builds a temporary default Cartesian interpolator. */
 void InterpolateFromCartesianToShell(const GridData& gridData,
                                      const AHGuess& ahGuess,
                                      const ReferencePoint& referencePoint,
                                      InterpolatedShell& interpolatedShell,
-                                     std::span<const AngularSample> angularSamples = {});
+                                     std::span<const AngularSample> angularSamples = {},
+                                     const ShellGridOptions& options = {});
 
 /**
- * Interpolate the shell data to the apparent-horizon surface defined by the current AH guess.
+ * Cubic four-point Lagrange interpolation on each ray. Guess angles must match
+ * shell ray order and radii must lie within its bounds; no extrapolation.
+ * Cartesian metric derivatives are interpolated as fields, not reconstructed
+ * from radial derivatives. Shape normals and derivatives are not populated.
+ * The result has no single Cartesian interpolation diagnostics record.
+ * Output is replaced only on success.
  */
 void InterpolateFromShellToSurface(const InterpolatedShell& interpolatedShell,
                                    const AHGuess& ahGuess,
                                    const ReferencePoint& referencePoint,
-                                   InterpolatedSurface& interpolatedSurface);
+                                   InterpolatedSurface& interpolatedSurface,
+                                   ProcedureTiming* timing = nullptr);
 
 }  // namespace exahype2::ccz4::ahf
 

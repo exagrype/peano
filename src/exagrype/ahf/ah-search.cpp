@@ -36,15 +36,16 @@ AHSearchResult ExecuteAttempts(
   search.attempts.reserve(attempts.size());
   for (std::size_t index = 0; index < attempts.size(); ++index) {
     const AHSearchAttempt& attempt = attempts[index];
+    InterpolatedShell shell;
     const SpectralNewtonResult solver = attempt.initialCoefficients.empty()
       ? SolvePDEforAH(
           basis, interpolator, attempt.referencePoint, attempt.initialRadius,
-          solverOptions)
+          solverOptions, &shell)
       : SolvePDEforAH(
           basis, interpolator, attempt.referencePoint,
-          attempt.initialCoefficients, solverOptions);
+          attempt.initialCoefficients, solverOptions, &shell);
     AHFinderResult result = BuildAHFinderResult(
-      basis, interpolator, attempt.referencePoint, solver);
+      basis, interpolator, attempt.referencePoint, solver, &shell);
     const bool reconstructed =
       result.solver.converged && result.surfaceAvailable;
     std::string rejection;
@@ -201,6 +202,19 @@ AHMultiHorizonResult FindApparentHorizons(
   if (basis.lmax != options.lMax) {
     throw std::invalid_argument(
       "FindApparentHorizons: supplied basis does not match options.lMax");
+  }
+  const auto& supplied = interpolator.options();
+  const auto& requested = options.interpolation;
+  if (supplied.route != requested.route
+      || (requested.route == SurfaceInterpolationRoute::Shell
+          && (supplied.shell.radialPointCount != requested.shell.radialPointCount
+              || supplied.shell.relativeMargin != requested.shell.relativeMargin
+              || supplied.shell.innerRadius != requested.shell.innerRadius
+              || supplied.shell.outerRadius != requested.shell.outerRadius
+              || supplied.shell.maxRebuilds != requested.shell.maxRebuilds
+              || supplied.shell.maxRadialPointCount != requested.shell.maxRadialPointCount))) {
+    throw std::invalid_argument(
+      "FindApparentHorizons: supplied interpolator route or shell settings do not match options");
   }
 
   AHMultiHorizonResult result;

@@ -1640,12 +1640,196 @@ void testInterpolationValidationAndDiagnostics() {
             << std::endl;
 }
 
+GridData makeShellGrid() {
+  GridData grid;
+  for (double x : {-4.0, 4.0}) {
+    for (double y : {-4.0, 4.0}) {
+      for (double z : {-4.0, 4.0}) {
+        grid.coordinates.push_back({x, y, z});
+        const std::array<double, NumberOfCompactFields> values{
+          3.0 + 0.1*x + 0.02*y, 0.1 + 0.03*z, 0.02*x,
+          4.0 - 0.1*y, 0.01*z, 5.0 + 0.04*z,
+          0.1, 0.02, 0.03, 0.2, 0.04, 0.3,
+          0.5 + 0.02*x - 0.03*y, 1.0
+        };
+        grid.values.insert(grid.values.end(), values.begin(), values.end());
+      }
+    }
+  }
+  return grid;
+}
+
 void testInterpolateFromCartesianToShell() {
-  std::cout << "Placeholder test for InterpolateFromCartesianToShell" << std::endl;
+  const GridData grid = makeShellGrid();
+  const CartesianPointInterpolator interpolator(grid);
+  const ReferencePoint reference{0.3, -0.2, 0.1};
+  const AHGuess guess{.points = {{0.9, 0.1, 0.2}, {1.1, 1.2, -0.3}}};
+  const ShellGridOptions options{
+    .radialPointCount = 7, .innerRadius = 0.5, .outerRadius = 1.5
+  };
+  InterpolatedShell shell;
+  InterpolateFromCartesianToShell(interpolator, guess, reference, shell, {}, options);
+  assert(shell.isConsistent() && shell.hasRadialGrid());
+  assert(shell.angularSamples.size() == 2 && shell.radialPointCount == 7);
+  assert(shell.numberOfPoints() == 14 && approximatelyEqual(shell.radialSpacing, 1.0/6.0));
+  assert(shell.referencePoint && shell.referencePoint->x == reference.x);
+
+  // Linear physical fields and their gradients are exactly reconstructed both
+  // directly and through the shell, including one-sided boundary stencils.
+  for (double radius : {0.5, 0.62, 0.9, 1.27, 1.5}) {
+    AHGuess target = guess;
+    for (auto& point : target.points) point.r = radius;
+    InterpolatedSurface direct, throughShell;
+    InterpolateCartesianToSurface(interpolator, target, reference, direct);
+    InterpolateFromShellToSurface(shell, target, reference, throughShell);
+    assert(throughShell.matches(target));
+    for (std::size_t i = 0; i < target.points.size(); ++i) {
+      const auto& expected = direct.points[i].geometry;
+      const auto& actual = throughShell.points[i].geometry;
+      assert(actual.spatialMetricDerivativeAvailable);
+      assert(!throughShell.points[i].interpolationDiagnosticsAvailable);
+      assert(approximatelyEqual(actual.traceK, expected.traceK));
+      for (std::size_t a = 0; a < 3; ++a) {
+        for (std::size_t b = 0; b < 3; ++b) {
+          assert(approximatelyEqual(actual.spatialMetric[a][b], expected.spatialMetric[a][b]));
+          assert(approximatelyEqual(actual.extrinsicCurvature[a][b], expected.extrinsicCurvature[a][b]));
+          assert(approximatelyEqual(actual.T[a][b], expected.T[a][b]));
+          for (std::size_t k = 0; k < 3; ++k) {
+            assert(approximatelyEqual(actual.spatialMetricDerivative[k][a][b],
+                                      expected.spatialMetricDerivative[k][a][b]));
+          }
+        }
+      }
+      assert(actual.coordinateGradient == expected.coordinateGradient);
+      assert(actual.coordinateHessian == expected.coordinateHessian);
+    }
+  }
+
+  const std::vector<AngularSample> alternate{{0.7, 0.1}};
+  InterpolatedShell alternateShell;
+  InterpolateFromCartesianToShell(grid, guess, reference, alternateShell, alternate);
+  assert(alternateShell.angularSamples.size() == 1);
+  assert(alternateShell.radialPointCount == 9);
+  assert(approximatelyEqual(alternateShell.innerRadius, 0.9 * 0.75));
+  assert(approximatelyEqual(alternateShell.outerRadius, 1.1 * 1.25));
+  assert(alternateShell.points[0].rho == alternate[0].rho);
+
+  // A varying phi makes the reconstructed physical metric non-polynomial in
+  // radius. Refining the shell should converge to direct interpolation.
+  GridData nonlinear = grid;
+  for (std::size_t cell = 0; cell < nonlinear.numberOfPoints(); ++cell) {
+    nonlinear.values[cell * NumberOfCompactFields + 13] =
+      1.0 + 0.08 * nonlinear.coordinates[cell].x;
+  }
+  CartesianPointInterpolator nonlinearInterpolator(nonlinear);
+  AHGuess trial = guess;
+  for (auto& point : trial.points) point.r = 0.94;
+  InterpolatedSurface expected;
+  InterpolateCartesianToSurface(nonlinearInterpolator, trial, reference, expected);
+  double previousError = std::numeric_limits<double>::infinity();
+  for (std::size_t count : {5u, 9u, 17u}) {
+    InterpolatedShell refined;
+    InterpolateFromCartesianToShell(nonlinearInterpolator, guess, reference, refined, {},
+      {.radialPointCount = count, .innerRadius = 0.5, .outerRadius = 1.5});
+    InterpolatedSurface surface;
+    InterpolateFromShellToSurface(refined, trial, reference, surface);
+    const double error = std::abs(surface.points[0].geometry.spatialMetric[0][0]
+                                - expected.points[0].geometry.spatialMetric[0][0]);
+    assert(error < previousError);
+    previousError = error;
+  }
+  assert(previousError < 1.0e-8);
+  std::cout << "Shell sampling matches direct interpolation of linear geometry" << std::endl;
 }
 
 void testInterpolateFromShellToSurface() {
-  std::cout << "Placeholder test for InterpolateFromShellToSurface" << std::endl;
+  const GridData grid = makeShellGrid();
+  const ReferencePoint reference{0.0, 0.0, 0.0};
+  const AHGuess guess{.points = {{1.0, 0.2, 0.1}, {1.1, 1.1, -0.2}}};
+  InterpolatedShell shell;
+  InterpolateFromCartesianToShell(grid, guess, reference, shell, {},
+    {.radialPointCount = 8, .innerRadius = 0.5, .outerRadius = 1.5});
+  const auto cubic = [](double r) { return 1.0 + 0.2*r - 0.3*r*r + 0.05*r*r*r; };
+  for (std::size_t i = 0; i < shell.angularSamples.size(); ++i) {
+    for (std::size_t j = 0; j < shell.radialPointCount; ++j) {
+      auto& sample = shell.points[i * shell.radialPointCount + j];
+      const double f = cubic(sample.r) + static_cast<double>(i);
+      sample.geometry.traceK = f;
+      for (std::size_t a = 0; a < 3; ++a) for (std::size_t b = 0; b < 3; ++b) {
+        sample.geometry.spatialMetric[a][b] = (1 + a + b) * f;
+        sample.geometry.extrinsicCurvature[a][b] = (2 + a + b) * f;
+        for (std::size_t k = 0; k < 3; ++k)
+          sample.geometry.spatialMetricDerivative[k][a][b] = (3 + k + a + b) * f;
+      }
+    }
+  }
+  for (double radius : {0.5, 0.55, 0.85, 1.0, 1.39, 1.5}) {
+    AHGuess target = guess;
+    for (auto& point : target.points) point.r = radius;
+    InterpolatedSurface surface;
+    InterpolateFromShellToSurface(shell, target, reference, surface);
+    for (std::size_t i = 0; i < target.points.size(); ++i) {
+      const double f = cubic(radius) + static_cast<double>(i);
+      const auto& result = surface.points[i].geometry;
+      assert(approximatelyEqual(result.traceK, f));
+      for (std::size_t a = 0; a < 3; ++a) for (std::size_t b = 0; b < 3; ++b) {
+        assert(approximatelyEqual(result.spatialMetric[a][b], (1+a+b)*f));
+        assert(approximatelyEqual(result.extrinsicCurvature[a][b], (2+a+b)*f));
+        for (std::size_t k = 0; k < 3; ++k)
+          assert(approximatelyEqual(result.spatialMetricDerivative[k][a][b], (3+k+a+b)*f));
+      }
+    }
+  }
+  shell.points[0].geometry.spatialMetricDerivativeAvailable = false;
+  AHGuess edge = guess;
+  edge.points[0].r = 0.55;
+  InterpolatedSurface output;
+  InterpolateFromShellToSurface(shell, edge, reference, output);
+  assert(!output.points[0].geometry.spatialMetricDerivativeAvailable);
+  assert(output.points[1].geometry.spatialMetricDerivativeAvailable);
+
+  // Failed calls preserve previous output and never extrapolate or misidentify rays.
+  const auto expectFailure = [&](const InterpolatedShell& data, const AHGuess& target,
+                                 const ReferencePoint& origin) {
+    bool rejected = false;
+    try { InterpolateFromShellToSurface(data, target, origin, output); }
+    catch (const std::exception&) { rejected = true; }
+    assert(rejected);
+    assert(output.points.size() == 2 && output.points[0].r == 0.55);
+  };
+  AHGuess invalid = guess;
+  invalid.points[0].r = std::nextafter(shell.innerRadius, 0.0);
+  expectFailure(shell, invalid, reference);
+  invalid.points[0].r = std::nextafter(shell.outerRadius,
+                                        std::numeric_limits<double>::infinity());
+  expectFailure(shell, invalid, reference);
+  invalid = guess;
+  invalid.points[1].rho += 0.1;
+  expectFailure(shell, invalid, reference);
+  invalid = guess;
+  invalid.points.pop_back();
+  expectFailure(shell, invalid, reference);
+  expectFailure(shell, guess, {0.1, 0.0, 0.0});
+  InterpolatedShell broken = shell;
+  broken.points[1].r = broken.points[0].r;
+  expectFailure(broken, guess, reference);
+  broken = shell;
+  broken.points[0].geometry.traceK = std::numeric_limits<double>::quiet_NaN();
+  expectFailure(broken, edge, reference);
+
+  bool rejected = false;
+  try {
+    InterpolateFromCartesianToShell(grid, guess, reference, shell, {},
+      {.radialPointCount = 3});
+  } catch (const std::invalid_argument&) { rejected = true; }
+  assert(rejected && shell.radialPointCount == 8);
+  rejected = false;
+  try {
+    InterpolateFromCartesianToShell(grid, guess, reference, shell, {},
+      {.innerRadius = 1.01, .outerRadius = 1.5});
+  } catch (const std::invalid_argument&) { rejected = true; }
+  assert(rejected && shell.radialPointCount == 8);
+  std::cout << "Cubic shell interpolation reproduces cubic fields and rejects invalid inputs" << std::endl;
 }
 
 }  // namespace exahype2::ccz4::ahf::tests::interpolation

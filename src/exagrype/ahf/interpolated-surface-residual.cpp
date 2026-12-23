@@ -64,13 +64,11 @@ void ValidateSynthesizedField(
   }
 }
 
-}  // namespace
-
-InterpolatedSurface BuildInterpolatedSurface(
+template <class Interpolate>
+InterpolatedSurface BuildSurface(
   const SpectralBasis& basis,
   const std::vector<double>& coefficients,
-  const CartesianPointInterpolator& interpolator,
-  const ReferencePoint& referencePoint
+  Interpolate interpolate
 ) {
   if (coefficients.size() != basis.nModes) {
     throw std::invalid_argument(
@@ -94,9 +92,7 @@ InterpolatedSurface BuildInterpolatedSurface(
   }
 
   InterpolatedSurface surface;
-  InterpolateCartesianToSurface(
-    interpolator, guess, referencePoint, surface
-  );
+  interpolate(guess, surface);
   if (surface.numberOfPoints() != basis.nPoints) {
     throw StructuralContractError(
       "BuildInterpolatedSurface: interpolated surface point count does not match basis.nPoints"
@@ -115,12 +111,12 @@ InterpolatedSurface BuildInterpolatedSurface(
   return surface;
 }
 
-SpectralResidual detail::MakeInterpolatedSurfaceResidual(
+template <class Build>
+SpectralResidual MakeSurfaceResidual(
   const SpectralBasis& basis,
-  const CartesianPointInterpolator& interpolator,
-  const ReferencePoint& referencePoint
+  Build build
 ) {
-  return [&basis, &interpolator, referencePoint](
+  return [&basis, build](
     const std::vector<double>& coefficients
   ) -> std::vector<double> {
     // Contract/programming errors are checked before the trial-state boundary
@@ -134,9 +130,7 @@ SpectralResidual detail::MakeInterpolatedSurfaceResidual(
 
     std::vector<double> residuals;
     try {
-      const InterpolatedSurface surface = BuildInterpolatedSurface(
-        basis, coefficients, interpolator, referencePoint
-      );
+      const InterpolatedSurface surface = build(coefficients);
 
       std::vector<std::vector<double>> unusedMatrixCoefficients;
       AssembleGlobalMatrix(
@@ -159,6 +153,45 @@ SpectralResidual detail::MakeInterpolatedSurfaceResidual(
     }
     return residuals;
   };
+}
+
+}  // namespace
+
+InterpolatedSurface BuildInterpolatedSurface(
+  const SpectralBasis& basis, const std::vector<double>& coefficients,
+  const CartesianPointInterpolator& interpolator, const ReferencePoint& referencePoint
+) {
+  return BuildSurface(basis, coefficients, [&](const AHGuess& guess, InterpolatedSurface& surface) {
+    InterpolateCartesianToSurface(interpolator, guess, referencePoint, surface);
+  });
+}
+
+InterpolatedSurface BuildInterpolatedSurface(
+  const SpectralBasis& basis, const std::vector<double>& coefficients,
+  const InterpolatedShell& shell, const ReferencePoint& referencePoint,
+  ProcedureTiming* timing
+) {
+  return BuildSurface(basis, coefficients, [&](const AHGuess& guess, InterpolatedSurface& surface) {
+    InterpolateFromShellToSurface(shell, guess, referencePoint, surface, timing);
+  });
+}
+
+SpectralResidual detail::MakeInterpolatedSurfaceResidual(
+  const SpectralBasis& basis, const CartesianPointInterpolator& interpolator,
+  const ReferencePoint& referencePoint
+) {
+  return MakeSurfaceResidual(basis, [&basis, &interpolator, referencePoint](const auto& coefficients) {
+    return BuildInterpolatedSurface(basis, coefficients, interpolator, referencePoint);
+  });
+}
+
+SpectralResidual detail::MakeInterpolatedSurfaceResidual(
+  const SpectralBasis& basis, const InterpolatedShell& shell,
+  const ReferencePoint& referencePoint, ProcedureTiming* timing
+) {
+  return MakeSurfaceResidual(basis, [&basis, &shell, referencePoint, timing](const auto& coefficients) {
+    return BuildInterpolatedSurface(basis, coefficients, shell, referencePoint, timing);
+  });
 }
 
 }  // namespace exahype2::ccz4::ahf

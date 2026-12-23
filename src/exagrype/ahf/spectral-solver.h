@@ -2,6 +2,7 @@
 #define APPARENT_HORIZON_FINDER_SPECTRAL_SOLVER_H_
 
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -17,9 +18,24 @@ namespace exahype2::ccz4::ahf {
  */
 using SpectralResidual = std::function<std::vector<double>(const std::vector<double>&)>;
 
+/** Result of preparing the data used by a group of residual evaluations.
+ * Changed means residuals computed before the call must be recomputed;
+ * Rejected must leave the previous data usable. Preparation is called once
+ * for all Jacobian perturbations and separately for line-search trials.
+ */
+enum class ResidualPreparationStatus { Ready, Changed, Rejected };
+struct ResidualPreparationResult {
+  ResidualPreparationStatus status = ResidualPreparationStatus::Ready;
+  std::string message;
+};
+using SpectralResidualPreparation = std::function<ResidualPreparationResult(
+  std::span<const std::vector<double>>)>;
+
 /**
  * Parameters for the damped Newton solve.
  */
+struct ProcedureTiming;
+
 struct SpectralNewtonOptions {
   double tolerance = 1.0e-10;            ///< convergence threshold on ||R||_inf
   double massScale = 1.0;               ///< effective tolerance = tolerance / massScale
@@ -39,6 +55,9 @@ struct SpectralNewtonOptions {
    * and above 0.55 on aliased ones. Infinity disables the check.
    */
   double maxRelativeExpansionError = 0.3;
+  ProcedureTiming* timing = nullptr; ///< Optional caller-owned timing accumulator.
+  /** Maximum data-update restarts of a single Newton step. */
+  std::size_t maxPreparationRestarts = 64;
 };
 
 /**
@@ -69,17 +88,22 @@ enum class SpectralNewtonStop {
   /** SolvePDEforAH: a collocation point of the initial surface lies outside
    *  the sampled domain, so Newton did not start */
   InitialGuessOutsideData,
-  /** The residual of the initial surface is not finite */
+  /** The residual of the initial surface is not finite, or, on the shell
+   *  route, the shell around it could not be built */
   InitialGuessNotEvaluable,
   /** The linear solve of a Newton step failed */
   LinearSolveFailed,
-  /** No trial surface of the line search could be evaluated, e.g. because
-   *  the step took it, with the interpolation support, out of the data */
+  /** No surface of a Newton step could be evaluated, e.g. because the step
+   *  took it, with the interpolation support, out of the data, or because the
+   *  shell could not be extended to it */
   NoEvaluableTrialSurface,
   /** The trial surfaces could be evaluated, but none reduced the residual */
   NoDescent,
   /** h left the star-shaped range, see SpectralNewtonOptions::maxRadiusFactor */
   LeftValidRange,
+  /** Newton restarted a step more than maxPreparationRestarts times, because
+   *  the data it was computed from kept changing */
+  DataChangedTooOften,
   MaxIterations
 };
 
@@ -96,6 +120,9 @@ struct SpectralNewtonResult {
   /// Per-iteration record; empty unless
   /// SpectralNewtonOptions::recordIterationHistory.
   std::vector<SpectralNewtonIterate> iterationHistory;
+  std::size_t shellRebuilds = 0;
+  std::size_t shellRejectedUpdates = 0;
+  std::string lastShellUpdateFailure;
 };
 
 /**
@@ -115,7 +142,8 @@ struct SpectralNewtonResult {
 SpectralNewtonResult SolveSpectralNewton(const SpectralBasis& basis,
                                          const SpectralResidual& residual,
                                          const std::vector<double>& initialCoefficients,
-                                         const SpectralNewtonOptions& options = {});
+                                         const SpectralNewtonOptions& options = {},
+                                         const SpectralResidualPreparation& prepare = {});
 
 }  // namespace exahype2::ccz4::ahf
 

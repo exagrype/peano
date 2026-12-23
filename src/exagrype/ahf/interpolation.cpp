@@ -1,4 +1,5 @@
 #include "interpolation.h"
+#include "procedure-timing.h"
 
 #include <algorithm>
 #include <array>
@@ -376,6 +377,16 @@ CartesianSpatialIndex::CartesianSpatialIndex(const GridData& gridData):
 
 std::size_t CartesianSpatialIndex::size() const {
   return _implementation->coordinates.size();
+}
+
+bool CartesianSpatialIndex::matchesCoordinates(const GridData& gridData) const {
+  if (size() != gridData.coordinates.size()) return false;
+  for (std::size_t i = 0; i < size(); ++i) {
+    const auto& a = _implementation->coordinates[i];
+    const auto& b = gridData.coordinates[i];
+    if (a.x != b.x || a.y != b.y || a.z != b.z) return false;
+  }
+  return true;
 }
 
 std::vector<std::size_t> CartesianSpatialIndex::findNearest(
@@ -785,15 +796,41 @@ void InterpolateToSurfaceNearestNeighbour(
   );
 }
 
+void ValidateSurfaceInterpolationRoute(const CartesianToSurfaceOptions& options) {
+  if (options.route == SurfaceInterpolationRoute::Direct) return;
+  if (options.route != SurfaceInterpolationRoute::Shell) {
+    throw std::invalid_argument("surface interpolation route is not recognised");
+  }
+  const auto& shell = options.shell;
+  if (shell.radialPointCount < 4 || !std::isfinite(shell.relativeMargin)
+      || shell.maxRadialPointCount < shell.radialPointCount
+      || shell.relativeMargin < 0.0 || shell.relativeMargin >= 1.0
+      || (shell.innerRadius && (!std::isfinite(*shell.innerRadius) || *shell.innerRadius <= 0.0))
+      || (shell.outerRadius && (!std::isfinite(*shell.outerRadius) || *shell.outerRadius <= 0.0))
+      || (shell.innerRadius && shell.outerRadius && *shell.innerRadius >= *shell.outerRadius)) {
+    throw std::invalid_argument("invalid shell interpolation configuration");
+  }
+}
+
+bool CartesianPointInterpolator::hasCurrentGridCoordinates() const {
+  return _spatialIndex.matchesCoordinates(*_gridData);
+}
+
 CartesianPointInterpolator::CartesianPointInterpolator(
   const GridData& gridData,
   const CartesianToSurfaceOptions& options
 ):
   _gridData(&gridData),
   _options(options),
-  _spatialIndex(gridData),
+  _spatialIndex([&] {
+    detail::ScopedSeconds timer(options.timing
+      ? &options.timing->spatialIndexConstructionSeconds : nullptr);
+    if (options.timing) ++options.timing->spatialIndexConstructions;
+    return CartesianSpatialIndex(gridData);
+  }()),
   _domainMinimum(gridData.coordinates.front()),
   _domainMaximum(gridData.coordinates.front()) {
+  ValidateSurfaceInterpolationRoute(options);
   if (!gridData.isConsistent()) {
     throw std::invalid_argument(
       "CartesianPointInterpolator: GridData value count must equal cell count times fourteen");
@@ -858,6 +895,11 @@ void CartesianPointInterpolator::interpolatePoints(
   std::span<const GridCoordinate> targets,
   std::vector<InterpolatedCartesianPoint>& output
 ) const {
+  detail::ScopedSeconds timer(_options.timing ? &_options.timing->interpolationSeconds : nullptr);
+  if (_options.timing) {
+    ++_options.timing->interpolationCalls;
+    _options.timing->cartesianTargetPoints += targets.size();
+  }
   std::vector<InterpolatedCartesianPoint> reconstructed;
   reconstructed.reserve(targets.size());
 
@@ -1114,62 +1156,199 @@ void InterpolateCartesianToSurface(
     interpolator, ahGuess, referencePoint, interpolatedSurface);
 }
 
-void InterpolateFromCartesianToShell(const GridData& gridData,
-                                     const AHGuess& ahGuess,
-                                     const ReferencePoint& referencePoint,
-                                     InterpolatedShell& interpolatedShell,
-                                     std::span<const AngularSample> angularSamples) {
-  (void)gridData;
-  (void)ahGuess;
-  (void)referencePoint;
-  (void)angularSamples;
-  (void)interpolatedShell;
-  // Interpolate and calculate all necessary quantities from the 3D Cartesian grid to the 3D spherical
-  //          coordinates using the given angular coordinates sample ($\{\rho_I,\sigma_I\}$) within a radius range
-  //          (thickness) determined by AH guess input, i.e., we prepare a shell-like subdomain around
-  //          the AH guess with spherical coordinates. The angular coordinate sample is given as input.
-  // The radial coordinate sample can be determined by this function. Notice we need to calculate derivatives 
-  //          here, so the subdomain may require halos if we do the process in parallel.
-  // – Input: Full grid dataset ($Q\{x_I,y_I,z_I\}$), AH Guess function ($ \{h^{(k)}(\rho _I, \sigma _I)\}$),
-  //          Reference point($s_0$), optional angular coordinate samples, Variable mapping (see below).
-  //          If angularSamples is empty, use the angular coordinates stored in ahGuess.
-  //– Output: the data structure InterpolatedShell that contains $T_{ij}$, $X^u_i$, $X^u_{ij}$, $ \gamma_{ij}$,
-  //          $\partial_i \gamma_{jk}$, $K$ for each sample point ($\{r_I,\rho_I,\sigma_I\}$) within the
-  //          shell-like subdomain, the structure also contains the shell outer and inner radii and the 
-  //          angular coordinate sample.
-  // The variable mapping input is required for generality; the user needs to specify how their quantities
-  //          are ordered in the grid solution. The output quantities are calculated from the interpolated
-  //          variables (the expressions of $T_{ij}$, $X^u_i$, and $X^u_{ij}$ are given below).
-  // The data structure InterpolatedShell would be created (initialization) when this function is called
-  //          for the first time during iteration. Then, during the following iteration (see below), the
-  //          structure only needs to be updated in two cases: 
-  //          1. the guess radius of the AH($h$) is approaching the radial boundary of the shell, 
-  //             we need to thicken the shell in the corresponding direction.
-  //          2. the resolution of the angular coordinates samples gets changed, we need to re-initialize
-  //             the structure correspondingly.
-  //          Except for these two cases, the structure remains unchanged.
-  // We need derivatives of $Q$ over Cartesian coordinates and the derivative of $h$ over surface coordinates
-  //          during the calculation.
+void InterpolateFromCartesianToShell(
+  const CartesianPointInterpolator& interpolator,
+  const AHGuess& ahGuess,
+  const ReferencePoint& referencePoint,
+  InterpolatedShell& interpolatedShell,
+  std::span<const AngularSample> angularSamples,
+  const ShellGridOptions& options
+) {
+  auto* timing = interpolator.options().timing;
+  detail::ScopedSeconds timer(timing ? &timing->shellBuildSeconds : nullptr);
+  if (timing) ++timing->shellBuildCalls;
+  if (ahGuess.points.empty()) {
+    throw std::invalid_argument("InterpolateFromCartesianToShell: guess must not be empty");
+  }
+  if (options.radialPointCount < 4) {
+    throw std::invalid_argument("InterpolateFromCartesianToShell: at least four radial points are required");
+  }
+  if (!std::isfinite(options.relativeMargin) || options.relativeMargin < 0.0
+      || options.relativeMargin >= 1.0) {
+    throw std::invalid_argument("InterpolateFromCartesianToShell: relative margin must be in [0, 1)");
+  }
+  double minimumRadius = std::numeric_limits<double>::infinity();
+  double maximumRadius = 0.0;
+  for (const auto& point : ahGuess.points) {
+    // Also validates the reference point, angles, and radius.
+    (void)SurfacePointToCartesian(point, referencePoint);
+    minimumRadius = std::min(minimumRadius, point.r);
+    maximumRadius = std::max(maximumRadius, point.r);
+  }
+  InterpolatedShell shell;
+  shell.innerRadius = options.innerRadius.value_or(minimumRadius * (1.0 - options.relativeMargin));
+  shell.outerRadius = options.outerRadius.value_or(maximumRadius * (1.0 + options.relativeMargin));
+  shell.radialPointCount = options.radialPointCount;
+  shell.referencePoint = referencePoint;
+  if (!std::isfinite(shell.innerRadius) || !std::isfinite(shell.outerRadius)
+      || shell.innerRadius <= 0.0 || shell.outerRadius <= shell.innerRadius
+      || shell.innerRadius > minimumRadius || shell.outerRadius < maximumRadius) {
+    throw std::invalid_argument("InterpolateFromCartesianToShell: invalid bounds or guess outside shell");
+  }
+  shell.radialSpacing = (shell.outerRadius - shell.innerRadius)
+                      / static_cast<double>(shell.radialPointCount - 1);
+  if (!std::isfinite(shell.radialSpacing) || shell.radialSpacing <= 0.0) {
+    throw std::invalid_argument("InterpolateFromCartesianToShell: invalid radial spacing");
+  }
+  if (angularSamples.empty()) {
+    shell.angularSamples.reserve(ahGuess.points.size());
+    for (const auto& point : ahGuess.points) {
+      shell.angularSamples.push_back({point.rho, point.sigma});
+    }
+  } else {
+    shell.angularSamples.assign(angularSamples.begin(), angularSamples.end());
+  }
+  if (shell.angularSamples.size() > std::numeric_limits<std::size_t>::max() / shell.radialPointCount) {
+    throw std::length_error("InterpolateFromCartesianToShell: shell size overflows");
+  }
+  const std::size_t totalPoints = shell.angularSamples.size() * shell.radialPointCount;
+  shell.points.reserve(totalPoints);
+  std::vector<GridCoordinate> targets;
+  targets.reserve(totalPoints);
+  for (const auto& angle : shell.angularSamples) {
+    for (std::size_t j = 0; j < shell.radialPointCount; ++j) {
+      const double radius = j + 1 == shell.radialPointCount
+        ? shell.outerRadius : shell.innerRadius + j * shell.radialSpacing;
+      const AHGuessPoint point{radius, angle.rho, angle.sigma};
+      targets.push_back(SurfacePointToCartesian(point, referencePoint));
+      shell.points.push_back({.r = radius, .rho = angle.rho, .sigma = angle.sigma});
+    }
+  }
+  std::vector<InterpolatedCartesianPoint> reconstructed;
+  interpolator.interpolatePoints(targets, reconstructed);
+  for (std::size_t i = 0; i < totalPoints; ++i) {
+    shell.points[i].geometry = reconstructed[i].geometry;
+  }
+  if (!shell.isConsistent()) {
+    throw std::runtime_error("InterpolateFromCartesianToShell: invalid constructed shell");
+  }
+  interpolatedShell = std::move(shell);
+  if (timing) ++timing->shellBuildSuccesses;
 }
 
-void InterpolateFromShellToSurface(const InterpolatedShell& interpolatedShell,
-                                   const AHGuess& ahGuess,
-                                   const ReferencePoint& referencePoint,
-                                   InterpolatedSurface& interpolatedSurface) {
-  (void)interpolatedShell;
-  (void)ahGuess;
-  (void)referencePoint;
-  (void)interpolatedSurface;
-  // nterpolate and calculate all necessary quantities from the subdomain stored in InterpolatedShell
-  //          to the surface points $\left\{\left( {h^{(k)}(\rho _I, \sigma _I)},\rho_I,\sigma_I \right)\right\}$.
-  // Notice the angular sample needs to be identical, thus we actually only need to do the 1D radial
-  //          interpolation and could increase the interpolation order for accuracy.
-  // – Input: the data structure InterpolatedShell, AH Guess function($ \{h^{(k)}(\rho _I, \sigma _I)\}$),
-  //          Reference point($s_0$).
-  // – Output: the data structure InterpolatedSurface that contains $s_i$, $\partial_i s_j$, $T_{ij}$,
-  //          $X^u_i$, $X^u_{ij}$, $ \gamma_{ij}$, $\partial_i \gamma_{jk}$, $K$ for each sample point
-  //          ($\left\{\left( {h^{(k)}(\rho _I, \sigma _I)},\rho_I,\sigma_I \right)\right\}$) on the
-  //          surface, and the angular coordinate sample
+void InterpolateFromCartesianToShell(
+  const GridData& gridData,
+  const AHGuess& ahGuess,
+  const ReferencePoint& referencePoint,
+  InterpolatedShell& interpolatedShell,
+  std::span<const AngularSample> angularSamples,
+  const ShellGridOptions& options
+) {
+  const CartesianPointInterpolator interpolator(gridData);
+  InterpolateFromCartesianToShell(
+    interpolator, ahGuess, referencePoint, interpolatedShell, angularSamples, options);
+}
+
+void InterpolateFromShellToSurface(
+  const InterpolatedShell& shell,
+  const AHGuess& ahGuess,
+  const ReferencePoint& referencePoint,
+  InterpolatedSurface& interpolatedSurface,
+  ProcedureTiming* timing
+) {
+  detail::ScopedSeconds timer(timing ? &timing->shellInterpolationSeconds : nullptr);
+  if (timing) {
+    ++timing->shellInterpolationCalls;
+    timing->shellInterpolationPoints += ahGuess.points.size();
+  }
+  if (!shell.hasRadialGrid()) {
+    throw std::invalid_argument("InterpolateFromShellToSurface: invalid or missing radial grid");
+  }
+  if (referencePoint.x != shell.referencePoint->x
+      || referencePoint.y != shell.referencePoint->y
+      || referencePoint.z != shell.referencePoint->z) {
+    throw std::invalid_argument("InterpolateFromShellToSurface: reference point differs from shell");
+  }
+  if (ahGuess.points.size() != shell.angularSamples.size()) {
+    throw std::invalid_argument("InterpolateFromShellToSurface: angular sample count differs from shell");
+  }
+  const auto sameAngle = [](double a, double b) {
+    return std::isfinite(a) && std::abs(a - b)
+      <= 1.0e-12 + 1.0e-10 * std::max(std::abs(a), std::abs(b));
+  };
+  const auto requireFiniteGeometry = [](const InterpolatedGeometryData& geometry) {
+    if (!std::isfinite(geometry.traceK)) {
+      throw std::runtime_error("InterpolateFromShellToSurface: non-finite shell geometry");
+    }
+    for (std::size_t a = 0; a < 3; ++a) {
+      for (std::size_t b = 0; b < 3; ++b) {
+        if (!std::isfinite(geometry.spatialMetric[a][b])
+            || !std::isfinite(geometry.extrinsicCurvature[a][b])) {
+          throw std::runtime_error("InterpolateFromShellToSurface: non-finite shell geometry");
+        }
+        for (std::size_t k = 0; k < 3; ++k) {
+          if (!std::isfinite(geometry.spatialMetricDerivative[k][a][b])) {
+            throw std::runtime_error("InterpolateFromShellToSurface: non-finite shell geometry");
+          }
+        }
+      }
+    }
+  };
+  std::vector<InterpolatedSurfacePoint> points;
+  points.reserve(ahGuess.points.size());
+  for (std::size_t i = 0; i < ahGuess.points.size(); ++i) {
+    const auto& guess = ahGuess.points[i];
+    if (!sameAngle(guess.rho, shell.angularSamples[i].rho)
+        || !sameAngle(guess.sigma, shell.angularSamples[i].sigma)) {
+      throw std::invalid_argument("InterpolateFromShellToSurface: angular samples differ from shell order");
+    }
+    if (!std::isfinite(guess.r) || guess.r < shell.innerRadius || guess.r > shell.outerRadius) {
+      throw std::out_of_range("InterpolateFromShellToSurface: radius outside shell; extrapolation is not supported");
+    }
+    const GridCoordinate target = SurfacePointToCartesian(guess, referencePoint);
+    const double coordinate = (guess.r - shell.innerRadius) / shell.radialSpacing;
+    // Four consecutive nodes, centred where possible and one-sided at edges.
+    const double firstAsDouble = std::clamp(std::floor(coordinate) - 1.0, 0.0,
+                                           static_cast<double>(shell.radialPointCount - 4));
+    const std::size_t first = static_cast<std::size_t>(firstAsDouble);
+    const double t = coordinate - firstAsDouble;
+    std::array<double, 4> weights{};
+    for (std::size_t j = 0; j < 4; ++j) {
+      weights[j] = 1.0;
+      for (std::size_t k = 0; k < 4; ++k) {
+        if (j != k) weights[j] *= (t - static_cast<double>(k))
+                                  / (static_cast<double>(j) - static_cast<double>(k));
+      }
+    }
+    InterpolatedSurfacePoint point{
+      .r = guess.r, .rho = guess.rho, .sigma = guess.sigma,
+      .interpolationDiagnosticsAvailable = false
+    };
+    auto& result = point.geometry;
+    result.spatialMetricDerivativeAvailable = true;
+    for (std::size_t j = 0; j < 4; ++j) {
+      const auto& source = shell.points[i * shell.radialPointCount + first + j].geometry;
+      requireFiniteGeometry(source);
+      result.spatialMetricDerivativeAvailable &= source.spatialMetricDerivativeAvailable;
+      result.traceK += weights[j] * source.traceK;
+      for (std::size_t a = 0; a < 3; ++a) {
+        for (std::size_t b = 0; b < 3; ++b) {
+          result.spatialMetric[a][b] += weights[j] * source.spatialMetric[a][b];
+          result.extrinsicCurvature[a][b] += weights[j] * source.extrinsicCurvature[a][b];
+          for (std::size_t k = 0; k < 3; ++k) {
+            result.spatialMetricDerivative[k][a][b] += weights[j] * source.spatialMetricDerivative[k][a][b];
+          }
+        }
+      }
+    }
+    requireFiniteGeometry(result);
+    const auto analytic = ComputeAnalyticCoordinateGeometry(target, referencePoint);
+    result.T = analytic.T;
+    result.coordinateGradient = analytic.gradient;
+    result.coordinateHessian = analytic.hessian;
+    points.push_back(std::move(point));
+  }
+  interpolatedSurface.points = std::move(points);
 }
 
 }  // namespace exahype2::ccz4::ahf

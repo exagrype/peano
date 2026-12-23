@@ -30,6 +30,82 @@ vanishes smoothly at the boundary. It requires a finite positive
 for the requested `polynomialDegree`. The fixed-count method remains unchanged
 and is still the default weighted-polynomial behaviour.
 
+## Shell interpolation API
+
+The shell interpolation primitives can also be used independently of the horizon
+solver. `InterpolateFromCartesianToShell` builds a uniform radial grid for each
+angular sample using a reusable `CartesianPointInterpolator`;
+`InterpolateFromShellToSurface` evaluates its physical fields at a trial
+surface using four-point cubic Lagrange interpolation along each ray. For example:
+
+```cpp
+CartesianPointInterpolator cartesian(gridData, cartesianOptions);
+InterpolatedShell shell;
+ShellGridOptions shellOptions;
+shellOptions.radialPointCount = 9;  // at least 4
+shellOptions.innerRadius = 0.6;
+shellOptions.outerRadius = 1.4;
+InterpolateFromCartesianToShell(cartesian, initialGuess, referencePoint,
+                               shell, {}, shellOptions);
+InterpolatedSurface surface;
+InterpolateFromShellToSurface(shell, trialGuess, referencePoint, surface);
+```
+
+Omitted bounds are calculated from the minimum and maximum initial radii and
+`relativeMargin` (default 0.25). Explicit angular samples can be passed instead
+of using the initial guess's angular order. A trial must have the same angular
+samples in the same order, use the same reference point, and lie within the
+shell; extrapolation is rejected. A shell is a snapshot: its owner must rebuild
+it if its grid data, reference point, angular samples, or interpolation
+configuration change. Construction and interpolation replace their output only
+on success. Grid data must not be modified during a solve. If coordinates are
+changed between solves, construct a new `CartesianPointInterpolator` so its
+spatial index matches the grid; the shell solver detects and rejects a stale
+index. A changed value array is sampled afresh on the next solve.
+
+Metric derivatives are interpolated as Cartesian tensor components. They are
+not necessarily the exact derivatives of the independently interpolated
+metric. Coordinate geometry is computed at the surface, while surface normals
+and shape derivatives remain for the caller to populate. A shell result has no
+single Cartesian stencil diagnostic; its `interpolationDiagnosticsAvailable`
+flag is false. Cubic Lagrange interpolation is continuous at stencil changes,
+but does not guarantee a continuous radial derivative there.
+
+The apparent horizon finder uses direct interpolation by default. To select the
+shell route through the C++ search API, set `options.interpolation.route` to
+`SurfaceInterpolationRoute::Shell` and configure `options.interpolation.shell`
+as needed. For example, the postprocessor accepts:
+
+```bash
+./build/ahf-postprocess --input snapshot.vtu --radius 1.0 \
+  --interpolation-route shell --shell-radial-points 17 --shell-margin 0.4
+```
+
+Optional `--shell-inner-radius` and `--shell-outer-radius` set the initial
+bounds. Each search attempt constructs its own shell from the initial surface.
+Every shell sample must be supported by the Cartesian grid, including samples
+in the margin. A search can therefore fail during shell construction even when
+the initial surface itself is covered; adjust the bounds or margin, or select
+the direct route when appropriate.
+Before a finite-difference Jacobian, all perturbed surfaces are checked together
+and the shell is expanded if needed. It remains unchanged throughout that
+Jacobian. If a line-search trial needs an expansion, the current residual and
+Jacobian are recalculated on the expanded shell. Failed expansions leave the
+previous shell intact and line search tries a shorter step. Expansion preserves
+or improves the initial radial spacing; it can fail when Cartesian samples or
+stencils are unavailable, or configured limits are reached.
+`--shell-max-rebuilds` (default 32) and `--shell-max-radial-points` (default
+4096) limit work and memory; setting the former to zero keeps a fixed shell.
+`SpectralNewtonOptions::maxPreparationRestarts` also limits the number of
+data-update restarts within one Newton step (default 64).
+Results and summary files record successful rebuilds, rejected updates and the
+last update failure. Final
+collocation-point diagnostics use the same shell; the finer-grid expansion
+acceptance check uses direct interpolation as an independent validation.
+Low-level callers can pass an `InterpolatedShell*` to `SolvePDEforAH` and then
+pass the returned shell to `BuildAHFinderResult` to retain the same route for
+result reconstruction.
+
 ## Local Postprocessing Build
 
 Build from inside this folder:
@@ -121,6 +197,7 @@ The test executables are:
 ```text
 ahf-io-tests
 ahf-interpolation-tests
+ahf-shell-benchmark
 ahf-assemble-matrix-tests
 ahf-iteration-tests
 ahf-peano-input-tests
@@ -144,7 +221,7 @@ They can also be run directly:
 
 `exagrype.api.CollectRegion` runs the finder while an ExaGRyPE simulation runs, without writing snapshots. The collector is a plotter: in the plot phase, it copies the fourteen AHF fields of the cells around the black holes into memory, and `ReadGridFromPeano()` (`peano-input.*`) turns these patches into `GridData`. The coupling itself, i.e. the collection, the tracking of the punctures, MPI and the output, lives in `src/exagrype/horizons`, as it needs the Peano runtime; this folder stays independent of Peano. The ExaGRyPE library compiles the core of this folder, but neither `file-input.cpp` nor `ahf-postprocess.cpp`, so it does not require VTK.
 
-The search and the puncture tracking of `src/exagrype/horizons` (`HorizonSearch.*`, `Punctures.*`) need only this core, so `-DENABLE_CCZ4_AHF_TESTS=ON` builds their tests here as well, without Peano: `horizons-punctures-tests`, `horizons-horizon-search-tests` and `horizons-tracking-tests` (`ctest -L horizons`). The tracking tests run sequences of collections as `HorizonTracker` does, with the functions it decides with, on Brill-Lindquist data and on empty, distant, non-finite and holed regions; ctest runs each of them on its own (`horizons-tracking-head-on-tests`, ...). `HORIZONS_TEST_ITERATIONS=10` runs ten times as many random cases.
+The search and the puncture tracking of `src/exagrype/horizons` (`HorizonSearch.*`, `Punctures.*`) need only this core, so `-DENABLE_CCZ4_AHF_TESTS=ON` builds their tests here as well, without Peano: `horizons-punctures-tests`, `horizons-horizon-search-tests` and `horizons-tracking-tests` (`ctest -L horizons`). The tracking tests run sequences of collections as `HorizonTracker` does, with the functions it decides with, on Brill-Lindquist data and on empty, distant, non-finite and holed regions. ctest runs each search and tracking test on its own (`horizons-horizon-search-brill-lindquist-binary-tests`, `horizons-tracking-head-on-tests`, ...). `HORIZONS_TEST_ITERATIONS=10` runs ten times as many random cases.
 
 The single black hole benchmark shows the use (`benchmarks/exagrype/single-black-hole`, options `--ahf-*`):
 

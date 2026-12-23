@@ -250,6 +250,26 @@ void TestFacadeNonConvergence() {
   std::filesystem::remove(summary);
 }
 
+void TestShellFacade() {
+  const GridData grid = MakeConstantHorizonGrid();
+  const TemporaryDirectory temporary("ahf-shell-output-tests");
+  AHFinderOptions options = FinderOptions();
+  options.interpolation.route = SurfaceInterpolationRoute::Shell;
+  options.interpolation.shell = {.radialPointCount = 9,
+                                  .innerRadius = 0.8, .outerRadius = 1.6};
+  const auto summary = temporary.path() / "shell.txt";
+  const auto surface = temporary.path() / "shell.vtp";
+  const auto result = WriteAHToFile(grid, options,
+    {.summaryFilename = summary.string(), .surfaceFilename = surface.string()});
+  assert(result.solver.converged && result.surfaceAvailable);
+  assert(result.solver.shellRebuilds > 0);
+  assert(std::abs(result.arealRadius - 2.0) < 1.0e-6);
+  assert(std::filesystem::is_regular_file(summary));
+  assert(std::filesystem::is_regular_file(surface));
+  assert(ReadText(summary).find("solver.shellRebuilds = " +
+                                std::to_string(result.solver.shellRebuilds)) != std::string::npos);
+}
+
 void TestFacadeValidationAndIOFailures() {
   const GridData grid = MakeConstantHorizonGrid();
   bool threw = false;
@@ -296,5 +316,6 @@ int main() {
   exahype2::ccz4::ahf::tests::TestVTP();
   exahype2::ccz4::ahf::tests::TestFacade();
   exahype2::ccz4::ahf::tests::TestFacadeNonConvergence();
+  exahype2::ccz4::ahf::tests::TestShellFacade();
   exahype2::ccz4::ahf::tests::TestFacadeValidationAndIOFailures();
 }

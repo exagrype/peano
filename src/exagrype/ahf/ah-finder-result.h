@@ -56,12 +56,15 @@ struct AHFinderResult {
  * Reconstruct the final numerical surface and its diagnostics without running
  * Newton again. Reconstruction failure is represented by surfaceAvailable ==
  * false; the complete solver result and reference point are still preserved.
+ * For the shell route, pass the shell returned by SolvePDEforAH. The finer
+ * validation grid is reconstructed directly as an independent check.
  */
 AHFinderResult BuildAHFinderResult(
   const SpectralBasis& basis,
   const CartesianPointInterpolator& interpolator,
   const ReferencePoint& referencePoint,
-  const SpectralNewtonResult& solverResult
+  const SpectralNewtonResult& solverResult,
+  const InterpolatedShell* shell = nullptr
 );
 
 /**

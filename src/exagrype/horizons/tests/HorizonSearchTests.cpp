@@ -6,11 +6,18 @@
 #include "exagrype/horizons/HorizonSearch.h"
 #include "regions.h"
 
+#include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <numbers>
+#include <string>
+#include <utility>
+#include <vector>
 
 
 namespace exagrype::horizons::tests::search {
@@ -993,33 +1000,51 @@ namespace exagrype::horizons::tests::search {
 } // namespace exagrype::horizons::tests::search
 
 
-int main() {
+int main(int argc, char** argv) {
   using namespace exagrype::horizons::tests::search;
+  const std::vector<std::string> selected(argv + 1, argv + argc);
+  std::size_t                    ran = 0;
   std::cout << "Horizon search tests begin..." << std::endl;
-  testSchwarzschildHorizon();
-  testRegionWithoutData();
-  testRoomAroundTheHorizon();
-  testRanOutOfData();
-  testMarginFromReferencePoint();
-  testCommonSearchOptions();
-  testCommonHorizonRecording();
-  testReplacesPlannedCommonHorizon();
-  testSphereInsideTheHorizon();
-  testInnerCommonSurfaceWithLargerArea();
-  testOutermostCommonSurface();
-  testCommonSurfaceWhichLostArea();
-  testLargerSphereOutsideCommonSurface();
-  testRequestedHalfWidth();
-  testMergeCloseGroups();
-  testTrackAndGroup();
-  testUnresolvedLightPuncture();
-  testBrillLindquistBinary();
-  testNoIndividualNextToTheOtherPuncture();
-  testHorizonsOfUnequalMasses();
-  testCommonHorizonIds();
-  testCoveredByCommonHorizon();
-  testCommonHorizonOfMergedBlackHole();
-  testCommonHorizonOfUnresolvedLightBlackHole();
+  for (const auto& [name, test] : std::initializer_list<std::pair<const char*, void (*)()>>{
+         {"schwarzschild-horizon", testSchwarzschildHorizon},
+         {"region-without-data", testRegionWithoutData},
+         {"room-around-the-horizon", testRoomAroundTheHorizon},
+         {"ran-out-of-data", testRanOutOfData},
+         {"margin-from-reference-point", testMarginFromReferencePoint},
+         {"common-search-options", testCommonSearchOptions},
+         {"common-horizon-recording", testCommonHorizonRecording},
+         {"replaces-planned-common-horizon", testReplacesPlannedCommonHorizon},
+         {"sphere-inside-the-horizon", testSphereInsideTheHorizon},
+         {"inner-common-surface-with-larger-area", testInnerCommonSurfaceWithLargerArea},
+         {"outermost-common-surface", testOutermostCommonSurface},
+         {"common-surface-which-lost-area", testCommonSurfaceWhichLostArea},
+         {"larger-sphere-outside-common-surface", testLargerSphereOutsideCommonSurface},
+         {"requested-half-width", testRequestedHalfWidth},
+         {"merge-close-groups", testMergeCloseGroups},
+         {"track-and-group", testTrackAndGroup},
+         {"unresolved-light-puncture", testUnresolvedLightPuncture},
+         {"brill-lindquist-binary", testBrillLindquistBinary},
+         {"no-individual-next-to-the-other-puncture", testNoIndividualNextToTheOtherPuncture},
+         {"horizons-of-unequal-masses", testHorizonsOfUnequalMasses},
+         {"common-horizon-ids", testCommonHorizonIds},
+         {"covered-by-common-horizon", testCoveredByCommonHorizon},
+         {"common-horizon-of-merged-black-hole", testCommonHorizonOfMergedBlackHole},
+         {"common-horizon-of-unresolved-light-black-hole", testCommonHorizonOfUnresolvedLightBlackHole}}) {
+    if (not selected.empty() and std::find(selected.begin(), selected.end(), name) == selected.end()) {
+      continue;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    test();
+    ran++;
+    std::cout << "  (" << name << ": "
+              << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()
+              << " s)" << std::endl;
+  }
+  // A misspelt name would otherwise pass without testing anything
+  if (not selected.empty() and ran != selected.size()) {
+    std::cerr << "Unknown test name, see the list in main()" << std::endl;
+    return 1;
+  }
   std::cout << "All horizon search tests completed." << std::endl;
   return 0;
 }

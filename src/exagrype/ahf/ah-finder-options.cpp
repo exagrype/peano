@@ -78,6 +78,7 @@ void ValidateInterpolationOptions(const CartesianToSurfaceOptions& options) {
 }  // namespace
 
 void ValidateAHFinderOptions(const AHFinderOptions& options) {
+  ValidateSurfaceInterpolationRoute(options.interpolation);
   if (!std::isfinite(options.referencePoint.x)
       || !std::isfinite(options.referencePoint.y)
       || !std::isfinite(options.referencePoint.z)) {

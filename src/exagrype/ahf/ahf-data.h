@@ -657,6 +657,12 @@ struct InterpolatedShell {
   double innerRadius = 0.0;
   double outerRadius = 0.0;
   std::vector<InterpolatedShellPoint> points;
+  // points[angularIndex * radialPointCount + radialIndex]. Empty metadata
+  // describes a legacy point collection, not an interpolatable radial grid.
+  std::vector<AngularSample> angularSamples;
+  std::size_t radialPointCount = 0;
+  double radialSpacing = 0.0;
+  std::optional<ReferencePoint> referencePoint;
 
   std::size_t numberOfPoints() const {
     return points.size();
@@ -681,6 +687,37 @@ struct InterpolatedShell {
           || !std::isfinite(point.sigma) || point.r < innerRadius
           || point.r > outerRadius) {
         return false;
+      }
+    }
+    if (!angularSamples.empty() || radialPointCount != 0 || referencePoint
+        || radialSpacing != 0.0) {
+      if (!hasRadialGrid()) return false;
+    }
+    return true;
+  }
+
+  /** Validate the indexed uniform grid required for radial interpolation. */
+  bool hasRadialGrid() const {
+    if (!referencePoint || !std::isfinite(referencePoint->x)
+        || !std::isfinite(referencePoint->y) || !std::isfinite(referencePoint->z)
+        || !std::isfinite(innerRadius) || innerRadius <= 0.0
+        || !std::isfinite(outerRadius) || outerRadius <= innerRadius
+        || radialPointCount < 4 || angularSamples.empty()
+        || !std::isfinite(radialSpacing) || radialSpacing <= 0.0
+        || angularSamples.size() > std::numeric_limits<std::size_t>::max() / radialPointCount
+        || points.size() != angularSamples.size() * radialPointCount
+        || !coordinatesEqual(innerRadius + radialSpacing * (radialPointCount - 1), outerRadius)) {
+      return false;
+    }
+    for (std::size_t i = 0; i < angularSamples.size(); ++i) {
+      if (!std::isfinite(angularSamples[i].rho) || !std::isfinite(angularSamples[i].sigma)) return false;
+      for (std::size_t j = 0; j < radialPointCount; ++j) {
+        const auto& point = points[i * radialPointCount + j];
+        if (!std::isfinite(point.r) || !std::isfinite(point.rho) || !std::isfinite(point.sigma)
+            || (j > 0 && point.r <= points[i * radialPointCount + j - 1].r)
+            || !coordinatesEqual(point.r, innerRadius + j * radialSpacing)
+            || !coordinatesEqual(point.rho, angularSamples[i].rho)
+            || !coordinatesEqual(point.sigma, angularSamples[i].sigma)) return false;
       }
     }
     return true;
@@ -740,6 +777,9 @@ struct InterpolatedSurfacePoint {
   Tensor3 surfaceNormalDerivative{};   // partial_i s_j
   InterpolatedGeometryData geometry{};
   InterpolationDiagnostics interpolationDiagnostics{};
+  // A shell result combines four Cartesian reconstructions, so it has no
+  // single set of Cartesian interpolation diagnostics.
+  bool interpolationDiagnosticsAvailable = true;
 };
 
 /**

@@ -336,6 +336,9 @@ namespace {
   result.supportRadius    = options.supportInVolumes * smallestVolume(region);
   result.rankToleranceMultiplier = 64.0;
   result.allowOrderReduction     = false;
+  // The shell is faster, but near a merger the search can converge on it to a
+  // surface inside the outermost horizon.
+  result.route = ahf::SurfaceInterpolationRoute::Direct;
   return result;
 }
 
