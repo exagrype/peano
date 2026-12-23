@@ -1,3 +1,4 @@
+import inspect
 import re
 import types
 
@@ -9,9 +10,10 @@ import peano4.api.taskgraph
 
 import exahype2.api
 import exagrype.api
+import toolbox.blockstructured.api
 
 
-def _solver(quantities=None, sigma=8.0, rk_order=2):
+def _solver(quantities=None, sigma=8.0, rk_order=2, **options):
     solver = exagrype.api.FOCCZ4Solver("CCZ4")
     solver.numerical_scheme = exagrype.api.FD4WithKODissipation(
         solver,
@@ -19,6 +21,7 @@ def _solver(quantities=None, sigma=8.0, rk_order=2):
         rk_order=rk_order,
         kreiss_oliger_sigma=sigma,
         quantities=quantities,
+        **options,
     )
     return solver
 
@@ -58,6 +61,84 @@ def test_plain_fd4_keeps_halo_of_two():
     )
     assert scheme.overlap == 2
     assert not hasattr(scheme, "kreiss_oliger_sigma")
+
+
+def test_volume_size_bounds_reach_the_scheme():
+    """!
+    The scheme did not pass the volume size bounds to its base class, so a
+    refinement criterion of the solver refined the mesh again in every time
+    step until the run ran out of memory
+    """
+    solver = exagrype.api.FOCCZ4Solver("CCZ4")
+    scheme = exagrype.api.FD4WithKODissipation(
+        solver,
+        patch_size=5,
+        rk_order=2,
+        kreiss_oliger_sigma=8.0,
+        min_volume_size=0.1,
+        max_volume_size=0.3,
+    )
+    assert scheme.min_volume_size == 0.1
+    assert scheme.max_volume_size == 0.3
+
+
+def test_inverted_volume_size_bounds_are_rejected():
+    """!
+    With the bounds forwarded, the base class checks them as for plain FD4
+    """
+    solver = exagrype.api.FOCCZ4Solver("CCZ4")
+    with pytest.raises(AssertionError):
+        exagrype.api.FD4WithKODissipation(
+            solver,
+            patch_size=5,
+            rk_order=2,
+            kreiss_oliger_sigma=8.0,
+            min_volume_size=0.3,
+            max_volume_size=0.1,
+        )
+
+
+def test_scheme_takes_every_parameter_of_plain_fd4():
+    """!
+    The scheme passes its parameters on to its base class one by one, so a
+    parameter that the base class gains later has to be added here as well
+    """
+    plain = inspect.signature(
+        exahype2.api.rkfd4.CentralDifferencesWithRungeKutta.__init__
+    ).parameters
+    with_dissipation = inspect.signature(
+        exagrype.api.FD4WithKODissipation.__init__
+    ).parameters
+    assert [name for name in plain if name not in with_dissipation] == []
+    for name in plain:
+        assert with_dissipation[name].default == plain[name].default, name
+
+
+def test_interpolation_of_hanging_faces_reaches_the_time_step(tmp_path):
+    Interpolate = toolbox.blockstructured.api.InterpolateHangingFaces
+    solver = _solver(interpolation=Interpolate.Scheme.PiecewiseConstant)
+    tasks = _construct_time_step(solver, tmp_path)
+    interpolations = [
+        action_set
+        for task in tasks.values()
+        for action_set in task.action_sets
+        if isinstance(action_set, Interpolate)
+    ]
+    assert len(interpolations) == 2  # One per Runge-Kutta stage
+    for interpolation in interpolations:
+        assert interpolation.scheme == Interpolate.Scheme.PiecewiseConstant
+
+
+def test_restriction_of_hanging_faces_reaches_the_time_step(tmp_path):
+    """!
+    Injection supports a halo of one only, so the restriction rejects it for
+    the halo of three of this scheme, instead of averaging silently
+    """
+    solver = _solver(
+        restriction=toolbox.blockstructured.api.RestrictHangingFaces.Scheme.Inject
+    )
+    with pytest.raises(AssertionError, match="Injection supports an overlap of one"):
+        _construct_time_step(solver, tmp_path)
 
 
 def test_dissipation_applies_to_all_unknowns_by_default():
