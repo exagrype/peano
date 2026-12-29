@@ -376,6 +376,5 @@ benchmark asks for, so do not read any physics into these curves.
 
 
 - @subpage benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment
-- @subpage benchmarks_exahype2_ccz4_single_black_hole_implementation
 
 */
