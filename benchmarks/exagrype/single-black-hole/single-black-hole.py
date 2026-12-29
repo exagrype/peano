@@ -9,7 +9,7 @@ CCZ4 solver of the new Python API. Everything that matters for the benchmark
 is configurable on the command line:
 
 - the numerical scheme (--scheme, --rk-order, --ko-sigma, --lopsided),
-- the adaptive mesh refinement (--amr-levels, --amr-radius),
+- the adaptive mesh refinement (--amr-levels),
 - the task graph compiler (--compiler),
 - the build variant (--variant), which picks the compile mode and the size of
   the setup, and
@@ -25,13 +25,15 @@ The build variants are
   volumes of size 0.4, t=100). This one is far too big for a workstation.
 
 Each variant fixes the defaults of --domain-size, --volume-size and
---end-time. Pass them explicitly to override them.
+--end-time. Pass them explicitly to override them. The variant also fixes the
+radius of the adaptive mesh refinement (1 for debug and profile, 12 for
+production), which cannot be overridden.
 
 Adaptive mesh refinement respects the constraints of README.dox: the
 maximum volume size (--volume-size) is a hard bound, i.e. the mesh is never
 coarser than the regular mesh of this size. The refinement only ever
 subdivides cells around the black hole further, by --amr-levels levels of
-factor three each within --amr-radius of the puncture. It is available for
+factor three each within the radius of the variant around the puncture. It is available for
 both schemes, and both build the refined mesh before the first time step
 (SetupSimulationWithUserCodedRefinementCriterion of exahype2.api.fv and
 exahype2.api.rkfd4). The fd4 scheme cannot combine AMR with the Kreiss-Oliger
@@ -89,18 +91,21 @@ Variants = {
         domain_size=18.0,
         volume_size=1.2,
         end_time=0.5,
+        amr_radius=1.0,
     ),
     "profile": dict(
         mode=peano4.api.output.CompileMode.STATS,
         domain_size=172.0,
         volume_size=1.2,
         end_time=1.0,
+        amr_radius=1.0,
     ),
     "production": dict(
         mode=peano4.api.output.CompileMode.RELEASE,
         domain_size=486.0,
         volume_size=0.4,
         end_time=100.0,
+        amr_radius=12.0,
     ),
 }
 
@@ -201,12 +206,6 @@ def parse_arguments():
         type=int,
         default=0,
         help="Number of additional mesh refinement levels (factor 3 each) around the black hole. 0 yields the regular mesh.",
-    )
-    mesh.add_argument(
-        "--amr-radius",
-        type=float,
-        default=12.0,
-        help="Radius around the puncture within which the mesh is refined to the finest level.",
     )
     mesh.add_argument(
         "--patch-size",
@@ -361,7 +360,7 @@ def parse_arguments():
     arguments = parser.parse_args()
 
     for key, value in Variants[arguments.variant].items():
-        if key != "mode" and getattr(arguments, key) is None:
+        if key != "mode" and getattr(arguments, key, None) is None:
             setattr(arguments, key, value)
 
     if arguments.patch_size % 2 != 0:

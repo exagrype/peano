@@ -63,19 +63,19 @@ Compilers = list(peano4.api.taskgraph.compiler.Compilers.COMPILERS)
 # Name and arguments of single-black-hole.py for each configuration
 SchemeStudy = {
     "fv-regular": "--scheme fv",
-    "fv-amr-1": "--scheme fv --amr-levels 1 --amr-radius 1",
+    "fv-amr-1": "--scheme fv --amr-levels 1",
     "fd4-rk2": "--scheme fd4 --rk-order 2",
     "fd4-rk3": "--scheme fd4 --rk-order 3",
     "fd4-rk4": "--scheme fd4 --rk-order 4",
     "fd4-rk4-lopsided": "--scheme fd4 --rk-order 4 --lopsided",
     "fd4-rk4-lopsided-ko": "--scheme fd4 --rk-order 4 --lopsided --ko-sigma 8.0",
-    "fd4-rk4-amr-1": "--scheme fd4 --rk-order 4 --amr-levels 1 --amr-radius 1",
+    "fd4-rk4-amr-1": "--scheme fd4 --rk-order 4 --amr-levels 1",
 }
 
 PerformanceStudy = {
     f"{mesh}-{compiler}": f"--scheme fv {amr} --compiler {compiler}"
     for compiler in Compilers
-    for mesh, amr in [("regular", ""), ("amr-1", "--amr-levels 1 --amr-radius 1")]
+    for mesh, amr in [("regular", ""), ("amr-1", "--amr-levels 1")]
 }
 
 

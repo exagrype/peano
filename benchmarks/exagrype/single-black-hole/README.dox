@@ -252,10 +252,11 @@ The maximum mesh size of the README is a hard bound: the mesh must never be coar
 with `--volume-size`. Adaptive mesh refinement (AMR) therefore does not coarsen the far field. It refines the regular mesh further
 around the black hole, where the singularity sits and the solution varies strongest:
 
-    python3 single-black-hole.py --scheme fv --amr-levels 1 --amr-radius 4 --variant profile
+    python3 single-black-hole.py --scheme fv --amr-levels 1 --variant profile
 
 adds one level (factor three, i.e. volumes three times smaller per axis) to every cell within
-distance 4 of the puncture. The criterion depends on the position only and never asks for
+distance 1 of the puncture. The radius is fixed by the variant: 1 for debug and profile, 12 for production.
+The criterion depends on the position only and never asks for
 an erase; the mesh is static. As the time step size of the explicit schemes scales with the
 smallest volume, one level makes the time step three times smaller.
 
@@ -264,12 +265,11 @@ smallest volume, one level makes the time step three times smaller.
   patch that overlaps the radius.
   On the profile mesh (base cells of width 6),
   a radius of 1 therefore already refines a block of 5x5x5 base cells (3375 fine cells next to 604 coarse cells, i.e. a 30 wide
-  cube around the puncture), and a radius of 4 yields 7879 cells on the single rank (729 without AMR).
+  cube around the puncture).
   The cell counts are printed in the step report of every run
   (`min mesh size=..., #local cells=...`). Take them into account when you choose `--amr-levels`: one level
-  costs a factor of 14 (radius 1), 25 (radius 4, one thread) or 40 (default radius 12, eight threads) in runtime on the profile mesh,
+  costs a factor of 14 in runtime on the profile mesh,
   two levels did not fit into the 15 GB of our workstation (11 GB with a single thread, and hours of runtime).
-  The default radius of 12 refines a block that is far too big for the profile variant. Use `--amr-radius 1` or `4` there.
 </div>
 
 

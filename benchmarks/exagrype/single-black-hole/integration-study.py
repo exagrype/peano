@@ -13,8 +13,7 @@ and with 1, 2 and 3 additional AMR levels around the puncture.
 The starting point is the build variant profile of the benchmark, i.e. its
 compile mode and its maximum volume size. The domain, however, is a third of the
 one of the variant, which yields the very same volume size on the regular mesh
-with 27 times fewer cells, and the refinement radius is smaller than the default
-of the benchmark. Otherwise, the runs do not fit into the memory of a
+with 27 times fewer cells. Otherwise, the runs do not fit into the memory of a
 workstation. The boundary does not reach the puncture within the short
 simulated time.
 
@@ -90,7 +89,6 @@ DomainSize = 172.0 / 3.0
 ## Maximum volume size of the variant
 VolumeSize = 1.2
 PatchSize = 6
-AMRRadius = 2.0
 ## Simulated time per number of AMR levels: The finer the mesh, the smaller the
 ## time step size and the more expensive a step, i.e. the more AMR levels, the
 ## earlier the run stops. Both schemes build the refined mesh before the first
@@ -137,8 +135,6 @@ def generator_arguments(load_balancing, compiler, scheme, levels, end_time, dire
         str(PatchSize),
         "--amr-levels",
         str(levels),
-        "--amr-radius",
-        repr(AMRRadius),
         "--end-time",
         repr(end_time),
         "--plot-interval",

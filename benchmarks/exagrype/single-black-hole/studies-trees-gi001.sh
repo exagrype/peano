@@ -25,7 +25,6 @@
 #   END_TIME      Simulated time. It decides the number of time steps, which the
 #                 script reports in the CSV (sweeps). [see below]
 #   DOMAIN_SIZE   [172, the profile variant; the integration study uses 172/3]
-#   AMR_RADIUS    [2.0, as the integration study]
 #   RUN_TIMEOUT   Seconds after which a run is stopped [1800]
 #
 # Default END_TIME is 9.5 time steps of the size 0.159, which FV yields on the
@@ -67,7 +66,6 @@ if [ -z "$END_TIME" ]; then
   END_TIME=$(python3 -c "print(9.5 * 0.159 / 3**$AMR)")
 fi
 DOMAIN_SIZE=${DOMAIN_SIZE:-172.0}
-AMR_RADIUS=${AMR_RADIUS:-2.0}
 RUN_TIMEOUT=${RUN_TIMEOUT:-1800}
 
 module purge
@@ -108,7 +106,7 @@ for N in "${TREES[@]}"; do
     # shellcheck disable=SC2086
     python3 -u "$PEANO_SRC/benchmarks/exagrype/single-black-hole/single-black-hole.py" \
       $SCHEME_ARGS --variant profile --domain-size "$DOMAIN_SIZE" --volume-size 1.2 \
-      --patch-size 6 --amr-levels "$AMR" --amr-radius "$AMR_RADIUS" \
+      --patch-size 6 --amr-levels "$AMR" \
       --end-time "$END_TIME" --plot-interval 0 --checkpoint-interval 0 \
       --compiler producer-consumer-fusion \
       --load-balancing offline --decomposition equidistant --trees "$N" \
