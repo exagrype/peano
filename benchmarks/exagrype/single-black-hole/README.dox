@@ -30,6 +30,7 @@ this file, update the list: every heading needs an id and an entry here.
   - @ref benchmarks_exagrype_single_black_hole_build_variants "Build variants"
   - @ref benchmarks_exagrype_single_black_hole_amr "Adaptive mesh refinement"
   - @ref benchmarks_exagrype_single_black_hole_schemes "Study of numerical schemes"
+- @ref benchmarks_exagrype_single_black_hole_helper_scripts "Helper scripts"
 - @ref benchmarks_exagrype_single_black_hole_finite_volumes "A first Finite Volume setup"
 
 
@@ -293,6 +294,38 @@ Each configuration is built into its own subdirectory; the results land in
 `studies-schemes/results-schemes.csv` (exit code and wall time per run) next to the console
 log of every run. As the README explains, the stationary solution is a stress test: a scheme
 that is not stable ends with a non-zero exit code or aborts early.
+
+
+# Helper scripts {#benchmarks_exagrype_single_black_hole_helper_scripts}
+
+The directory holds the following scripts. All of them but the shell script
+and `studies-trees-gi001-row.py` print their options with `--help`, and the
+comment on top of each file gives more details.
+
+Generate and run the benchmark:
+
+| Script | Purpose |
+| ------ | ------- |
+| `single-black-hole.py` | The benchmark itself: generates and builds the code for one configuration (numerical scheme, AMR, load balancing, task graph compiler, build variant). The other scripts which run the code drive this one. |
+
+Studies and tests, which build and run many configurations:
+
+| Script | Purpose |
+| ------ | ------- |
+| `studies-single-black-hole.py` | Study `schemes` checks which numerical schemes get through the evolution, study `performance` times the task graph compilers for various thread counts. Results go into a csv file. |
+| `integration-study.py` | Integration test: runs fv and rk4fd4 with all task graph compilers on zero to three AMR levels and checks that the results agree with a reference run. |
+| `studies-quantised-decomposition.py` | Builds and runs each combination of the passes of the offline load balancing, on the regular mesh and with one AMR level, and reports the decomposition and the runtimes. |
+| `studies-load-balancing.py` | Reruns executables which have been built already (one per subdirectory of the given directory) and reports cell counts, imbalance and time step runtimes. It does not build anything. |
+| `studies-trees-gi001.sh` | Finds the best number of trees for the equidistant decomposition on the machine gi001. It stops each run after a few time steps and appends to `results.csv`. |
+| `studies-trees-gi001-row.py` | Helper of the shell script above: turns the log of one run into one csv row. |
+
+Analyse meshes and results:
+
+| Script | Purpose |
+| ------ | ------- |
+| `inspect-decomposition.py` | Applies the offline partitioning strategies to a mesh which `single-black-hole.py --plot-mesh` has stored, and prints (and plots) the decomposition. Nothing is generated or compiled. |
+| `probe-single-black-hole.py` | Samples one snapshot along a line and writes all unknowns into a csv file. With `--list`, it prints the time stamps of the snapshots. |
+| `plot-profiles-single-black-hole.py` | Plots the lapse and the conformal factor along the x-axis for all snapshots into one PNG. |
 
 
 # A first Finite Volume setup {#benchmarks_exagrype_single_black_hole_finite_volumes}
