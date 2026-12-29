@@ -1,6 +1,6 @@
 /**
 
-\page tarch_plotting Plotting
+\page tarch_plotting Plotting - developer guide
 
 All plotting in Peano is typically realised through the files in tarch/plotter. 
 The idea is that you have an @ref glossary_events_and_action_sets "action set" which dumps the data. To do so, it owns
