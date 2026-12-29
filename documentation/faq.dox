@@ -22,6 +22,18 @@ simply setting the flag `PEANO_CMAKE_BUILD_DIR` to one particular build folder t
 Unsetting the environment variable allows to switch back to autotools.
 If only one of the build systems has been configured, the code generator will choose the one present.
 
+- ***How does the code generator find Peano if I generate code into another directory?***
+
+You hand in Peano's root directory, e.g. through `set_Peano4_installation()`.
+A relative path is first searched for relative to the output directory, as this is
+where `make` reads the generated build files. If there is no configured Peano
+there, the path is searched for relative to the directory from which you call the
+Python script. In this case, the build files hold the absolute path. The
+environment variables `PEANO_SRC_ROOT_DIR` and `PEANO_CMAKE_BUILD_DIR` follow the
+same rules. Other relative paths which you add to the Makefile, e.g. through
+`add_cpp_file()` or `add_header_search_path()`, are always relative to the output
+directory.
+
 ## Autotools
 
 - ***configure fails with ...*** Before you start
