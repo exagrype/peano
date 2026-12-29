@@ -4,24 +4,27 @@ Plot profiles of the lapse and the conformal factor along the x-axis for all
 snapshots of a single black hole run
 
 The script reads the snapshots of single-black-hole.py with the point probe of
-probe-single-black-hole.py and writes one PNG. The pictures of README.dox stem
-from the commands given there, followed by
+probe-single-black-hole.py and writes one PNG:
 
     python3 plot-profiles-single-black-hole.py --directory fv-profiles
+
+It takes the sampling line from the snapshot files (tarch.plotter.api.inspect):
+The line covers the data's extent along the x-axis, and the sampling interval
+is the smallest mesh size found, i.e. the coarsest one which does not miss out
+on any data.
 
 """
 
 import argparse
 import importlib
 import os
-import sys
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-import tarch.plotter.api.output
+import tarch.plotter.api.inspect
 
 probe_single_black_hole = importlib.import_module("probe-single-black-hole")
 
@@ -33,33 +36,49 @@ def parse_arguments():
     )
     parser.add_argument("--directory", default=".", help="Output directory of single-black-hole.py.")
     parser.add_argument("--file", default="solution-CCZ4.peano-patch-file", help="Meta file of the snapshots.")
-    parser.add_argument("--radius", type=float, default=9.0, help="Plot the interval [-radius,radius].")
-    parser.add_argument("--volume-size", type=float, default=1.0 / 3.0, help="Actual volume size of the run.")
     parser.add_argument("--output", default="profiles-finite-volumes.png", help="Name of the picture.")
     return parser.parse_args()
+
+
+def sampling_line(partial_files):
+    """!
+
+    Line through one snapshot, in the format probe_line() expects
+
+    @param partial_files: [str]
+      Snapshot files which together form the snapshot.
+
+    ## Returns:
+
+    A namespace with start, end and samples. There is one sample per volume of
+    the finest mesh size h. The line is shifted by h/2 in y and z, as the
+    puncture sits on a volume face.
+
+    """
+    data = tarch.plotter.api.inspect.analyse_snapshot(partial_files)
+    if data["problems"] or not data["mesh-sizes"]:
+        raise RuntimeError(f"cannot analyse {partial_files}: {data['problems']}")
+
+    h = min(smallest for smallest, _, _ in data["mesh-sizes"].values())
+    left = data["lower-corner"][0]
+    right = data["upper-corner"][0]
+    return argparse.Namespace(
+        start=[left + h / 2.0, h / 2.0, h / 2.0],
+        end=[right - h / 2.0, h / 2.0, h / 2.0],
+        samples=round((right - left) / h),
+    )
 
 
 def main():
     arguments = parse_arguments()
     file_name = os.path.join(arguments.directory, arguments.file)
 
-    metadata = tarch.plotter.api.output.PointProbe(
-        file_name=file_name, point=[0.0, 0.0, 0.0], output_file=os.devnull, start=0, end=sys.maxsize
-    )
-    metadata.read_metadata()
-
-    # One sample per volume. The line is shifted by half a volume in y and z,
-    # as the puncture sits on a volume face.
-    half = arguments.volume_size / 2.0
-    line = argparse.Namespace(
-        start=[-arguments.radius + half, half, half],
-        end=[arguments.radius - half, half, half],
-        samples=round(2.0 * arguments.radius / arguments.volume_size),
-    )
-
     figure, axes = plt.subplots(1, 2, figsize=(10, 4))
-    for snapshot, description in enumerate(metadata.snapshots):
+    snapshots = tarch.plotter.api.inspect.read_snapshots(file_name)
+    for snapshot, (time_stamp, partial_files) in enumerate(snapshots):
+        line = sampling_line(partial_files)
         line.snapshot = snapshot
+        print(f"Snapshot {snapshot}: {line.samples} samples from x={line.start[0]:.4g} to x={line.end[0]:.4g}")
         header, rows = probe_single_black_hole.probe_line(line, file_name)
         x = [row[0] for row in rows]
         for axis, unknown in zip(axes, ["lapse", "phi"]):
@@ -67,7 +86,7 @@ def main():
             axis.plot(
                 x,
                 [float(row[column]) for row in rows],
-                label=f"t={float(description.timestamp):.1f}",
+                label=f"t={time_stamp:.1f}",
                 linewidth=1,
             )
     for axis, unknown in zip(axes, ["lapse", "phi"]):
