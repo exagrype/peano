@@ -6,15 +6,40 @@
 <br/> 
 Illustration from <a href="https://commons.wikimedia.org/wiki/File:BH_LMC.png">Wikimedia Commons</a> shared under Creative Commons Attribution-Share Alike 2.5 Generic license.</a>
 
-<!-- Add this one for href links to subitems -->
-@tableofcontents
+<!--
+Note for Claude: The table of contents below is written by hand on purpose.
+@tableofcontents has no effect on this page: Doxygen (seen with 1.9.7) drops the
+table of contents of any page which another page includes via @subpage, and
+documentation/exagrype/exagrype.dox does so for this one. Whenever you change
+this file, update the list: every heading needs an id and an entry here.
+-->
+<b>Table of contents</b>
+
+- @ref benchmarks_exagrype_single_black_hole_setup "Setup"
+  - @ref benchmarks_exagrype_single_black_hole_sketch "Benchmark sketch for non-specialists"
+  - @ref benchmarks_exagrype_single_black_hole_parameters "Benchmark parameters"
+    - @ref benchmarks_exagrype_single_black_hole_time_duration "Time duration"
+    - @ref benchmarks_exagrype_single_black_hole_domain_size "Domain size"
+    - @ref benchmarks_exagrype_single_black_hole_mesh_size "Mesh size"
+    - @ref benchmarks_exagrype_single_black_hole_time_stepping "Time stepping"
+    - @ref benchmarks_exagrype_single_black_hole_boundary_conditions "Boundary conditions"
+  - @ref benchmarks_exagrype_single_black_hole_prepare "Prepare Peano, ExaHyPE and ExaGRyPE"
+  - @ref benchmarks_exagrype_single_black_hole_build_settings "Core build settings"
+  - @ref benchmarks_exagrype_single_black_hole_configure "Configure and build Peano"
+- @ref benchmarks_exagrype_single_black_hole_run "Run the benchmark"
+  - @ref benchmarks_exagrype_single_black_hole_build_variants "Build variants"
+  - @ref benchmarks_exagrype_single_black_hole_amr "Adaptive mesh refinement"
+  - @ref benchmarks_exagrype_single_black_hole_schemes "Study of numerical schemes"
+- @ref benchmarks_exagrype_single_black_hole_finite_volumes "A first Finite Volume setup"
 
 
 This benchmark solves the single black hole (Schwarzschild black hole)
 with ExaGRyPE.
 
 
-## Benchmark sketch for non-specialists
+# Setup {#benchmarks_exagrype_single_black_hole_setup}
+
+## Benchmark sketch for non-specialists {#benchmarks_exagrype_single_black_hole_sketch}
 
 
 To understand what is going on here, it might help to read through @ref page_exagrype first.
@@ -51,9 +76,9 @@ Solving a stationary setup with a time-dependent solver is therefore an excellen
 </div>
 
 
-## Benchmark parameters
+## Benchmark parameters {#benchmarks_exagrype_single_black_hole_parameters}
 
-### Time duration
+### Time duration {#benchmarks_exagrype_single_black_hole_time_duration}
 
 The single black hole benchmark needs some time to burn in and reach a stationary state. 
 After that, we have to evolve it long enough to be reasonably confident that there are no tiny little wiggles in the outcome that eventually could blow up.
@@ -64,7 +89,7 @@ So we have to evolve the whole setup long enough.
 We go beyond what most papers do at ask for t=100.
 
 
-### Domain size
+### Domain size {#benchmarks_exagrype_single_black_hole_domain_size}
 
 If we pick the domain too small, we will almost certainly mess up the boundary conditions.
 This setup employs Sommerfeld conditions, which are designed to absorb outgoing waves and should not reflect them back into the domain.
@@ -73,7 +98,7 @@ There will always be some reflection, and the smaller the domain, the stronger t
 So we pick a @f$ [486,486,486]^3 @f$ domain offset by @f$ [-243,-243,-243] @f$ so its centre is at the origin, which is where the singularity (black hole) is located.
 
 
-### Mesh size
+### Mesh size {#benchmarks_exagrype_single_black_hole_mesh_size}
 
 The maximum mesh size is a mesh spacing (volume size) of 
 
@@ -83,7 +108,7 @@ for Finite Difference and Finite Volume schemes. For DG, you can allow a mesh si
 but at least fourth-order spatial resolution is needed.
 
 
-### Time stepping
+### Time stepping {#benchmarks_exagrype_single_black_hole_time_stepping}
 
 As it is a stationary setup, we don't know what time stepping scheme is mandatory. 
 One would at least expect the order to match the spatial order (so usually 4th order Runge-Kutta),
@@ -91,13 +116,13 @@ but maybe a lower order scheme is sufficient.
 As starting point, we recommend to use the same time stepping scheme as in the gauge wave benchmark, i.e. 4th order Runge-Kutta.
 
 
-### Boundary conditions
+### Boundary conditions {#benchmarks_exagrype_single_black_hole_boundary_conditions}
 
 Sommerfeld boundary conditions are used, which are designed to absorb outgoing waves and should not reflect them back into the domain.
 Besides these boundary conditions, you might have to use Kreiss-Oliger dissipation if you employ a fourth order scheme.
 
 
-## Prepare Peano, ExaHyPE and ExaGRyPE
+## Prepare Peano, ExaHyPE and ExaGRyPE {#benchmarks_exagrype_single_black_hole_prepare}
 
 The settings below resemble content discussed in @ref tutorials_exahype2_exagrype_522_single-black-hole.
 It makes sense to run through this tutorial and the tutorials before that one, before you start benchmarking the single black hole setup
@@ -108,7 +133,7 @@ as discussed here.
 </div>
 
 
-## Core build settings
+## Core build settings {#benchmarks_exagrype_single_black_hole_build_settings}
 
 For this single black hole benchmark, the following Peano toolboxes are mandatory:
   
@@ -195,7 +220,7 @@ cd test && ./single-black-hole
 
 
 
-# Run the benchmark
+# Run the benchmark {#benchmarks_exagrype_single_black_hole_run}
 
 All experiments are driven by single-black-hole.py. It generates, builds
 and (together with studies-single-black-hole.py) runs the setup.
@@ -203,7 +228,7 @@ The script does not write checkpoints by default, and the studies below do not
 need them.
 
 
-## Build variants
+## Build variants {#benchmarks_exagrype_single_black_hole_build_variants}
 
 The parameters above (domain 486, volume size 0.4, t=100) describe a run with more than three
 billion volumes. This is impossible on a workstation. The script therefore
@@ -220,7 +245,7 @@ override each of them explicitly. Unless you study the numerics of the full doma
 variant.
 
 
-## Adaptive mesh refinement
+## Adaptive mesh refinement {#benchmarks_exagrype_single_black_hole_amr}
 
 The maximum mesh size of the README is a hard bound: the mesh must never be coarser than the regular mesh
 with `--volume-size`. Adaptive mesh refinement (AMR) therefore does not coarsen the far field. It refines the regular mesh further
@@ -247,7 +272,7 @@ smallest volume, one level makes the time step three times smaller.
 </div>
 
 
-## Study of numerical schemes
+## Study of numerical schemes {#benchmarks_exagrype_single_black_hole_schemes}
 
 The script offers many numerical schemes:
 
@@ -270,7 +295,7 @@ log of every run. As the README explains, the stationary solution is a stress te
 that is not stable ends with a non-zero exit code or aborts early.
 
 
-# A first Finite Volume setup
+# A first Finite Volume setup {#benchmarks_exagrype_single_black_hole_finite_volumes}
 
 To see how the black hole evolves, we run Finite Volumes on a small domain
 and dump a snapshot every 0.2 time units. Restricting the snapshots to the patches
