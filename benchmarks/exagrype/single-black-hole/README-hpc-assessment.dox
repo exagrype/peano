@@ -48,7 +48,7 @@ What we learn from this:
 </div>
 
 The runs do not write checkpoints. To compare solution profiles in addition (lapse over radius), pass
-`--extra-arguments "--checkpoint-interval 1"` and extract the profiles with probe-single-black-hole.py.
+`--extra-arguments "--plot-interval 1"` and extract the profiles with probe-single-black-hole.py.
 
 Fourth-order Finite Differences with AMR will be added to this study once the corresponding
 branch is merged.

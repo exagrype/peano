@@ -31,11 +31,10 @@ The studies are:
   thread count is set through OMP_NUM_THREADS, i.e. it is meaningful for
   OpenMP builds of Peano. Use --repetitions to see the noise.
 
-The studies write binary checkpoints every 10 time units and visualisation
-snapshots every 1 time unit, as single-black-hole.py does by default. Analyse
-the snapshots with probe-single-black-hole.py afterwards. Pass
---extra-arguments "--checkpoint-interval 0 --plot-interval 0" to switch the
-output off, e.g. for timings.
+The studies write neither checkpoints nor visualisation snapshots, as
+single-black-hole.py switches both off by default. Pass
+--extra-arguments "--plot-interval 1" to get snapshots, and analyse them with
+probe-single-black-hole.py afterwards.
 
 Both studies need a Peano build with GSL, as the initial data comes from
 TwoPunctures. Use --dry-run to only list the configurations.

@@ -54,13 +54,13 @@ around the black hole are
 
     python3 single-black-hole.py --scheme fv --amr-levels 2 --variant profile
 
-The script writes two kinds of output into the output directory: binary
-checkpoints (--checkpoint-interval, every 10 time units by default) holding
-the whole solver state, and visualisation snapshots in Peano's patch file
-format (--plot-interval, every 1 time unit by default), i.e.
+The script can write two kinds of output into the output directory: binary
+checkpoints (--checkpoint-interval) holding the whole solver state, and
+visualisation snapshots in Peano's patch file format (--plot-interval), i.e.
 solution-CCZ4.peano-patch-file and its companion files. The snapshots
 contain all unknowns. probe-single-black-hole.py extracts profiles from
-them. Pass 0 to switch either kind off.
+them. Both are switched off by default. Pass a time interval to switch either
+kind on.
 
 """
 
@@ -231,13 +231,13 @@ def parse_arguments():
     time.add_argument(
         "--checkpoint-interval",
         type=float,
-        default=10.0,
+        default=0.0,
         help="Time between two binary checkpoints. 0 switches checkpointing off.",
     )
     time.add_argument(
         "--plot-interval",
         type=float,
-        default=1.0,
+        default=0.0,
         help="Time between two visualisation snapshots. 0 switches the snapshots off.",
     )
     time.add_argument(
