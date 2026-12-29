@@ -6,8 +6,8 @@ Inspect Peano patch files
 
 The script prints what a Peano patch file holds: its data sets as described
 by the meta data, the snapshots with their time stamps, the number of partial
-files (subpartitions) per snapshot, and the smallest and largest cell and
-mesh sizes per snapshot. It does not evaluate any quantities. Call it with
+files (subpartitions) per snapshot, and per snapshot the region which the data
+cover as well as the smallest and largest cell and mesh sizes. It does not evaluate any quantities. Call it with
 
     python3 -m tarch.plotter.api.inspect solution-Euler.peano-patch-file
 
@@ -164,9 +164,11 @@ class PatchCollector:
     """
 
     def __init__(self):
+        self.offsets = []
         self.sizes = []
 
     def __call__(self, offset, size):
+        self.offsets.append(offset)
         self.sizes.append(size)
         return False
 
@@ -226,6 +228,15 @@ def format_size(size):
     return " x ".join(entries)
 
 
+def format_point(point):
+    """!
+
+    All entries of a position or of the edge lengths of a box
+
+    """
+    return " x ".join(f"{entry:.6g}" for entry in point)
+
+
 def analyse_snapshot(partial_files):
     """!
 
@@ -237,7 +248,8 @@ def analyse_snapshot(partial_files):
     ## Returns:
 
     A dictionary with the entries "files" (pairs of file properties and data
-    sets as returned by read_header()), "patches", "smallest-size",
+    sets as returned by read_header()), "patches", "lower-corner" and
+    "upper-corner" of the box around all patches, "smallest-size",
     "largest-size", "mesh-sizes" and "problems". "mesh-sizes" maps the name of
     a data set onto a triple as returned by neighbour_distances(), taken over
     all patches.
@@ -248,6 +260,8 @@ def analyse_snapshot(partial_files):
     result = {
         "files": [],
         "patches": 0,
+        "lower-corner": None,
+        "upper-corner": None,
         "smallest-size": None,
         "largest-size": None,
         "mesh-sizes": {},
@@ -270,6 +284,17 @@ def analyse_snapshot(partial_files):
         result["patches"] += len(collector.sizes)
         if not collector.sizes:
             continue
+
+        lower_corners = list(collector.offsets)
+        upper_corners = [
+            tuple(map(sum, zip(offset, size)))
+            for offset, size in zip(collector.offsets, collector.sizes)
+        ]
+        if result["lower-corner"] is not None:
+            lower_corners.append(result["lower-corner"])
+            upper_corners.append(result["upper-corner"])
+        result["lower-corner"] = tuple(map(min, zip(*lower_corners)))
+        result["upper-corner"] = tuple(map(max, zip(*upper_corners)))
 
         sizes = collector.sizes + [
             size
@@ -370,6 +395,14 @@ def inspect_file(file_name):
         print(f"  subpartitions (partial files) {len(partial_files)}")
         print(f"  patches (cells)               {result['patches']}")
         if result["patches"] > 0:
+            extent = [
+                upper - lower
+                for lower, upper in zip(result["lower-corner"], result["upper-corner"])
+            ]
+            print(
+                f"  offset of the data            {format_point(result['lower-corner'])}"
+            )
+            print(f"  maximum extent of the data    {format_point(extent)}")
             print(
                 f"  smallest cell size            {format_size(result['smallest-size'])}"
             )

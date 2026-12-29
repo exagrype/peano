@@ -40,6 +40,8 @@ Data set "SWEQ"
 Snapshot 0, time stamp 0
   subpartitions (partial files) 1
   patches (cells)               729
+  offset of the data            -1 x -1
+  maximum extent of the data    2 x 2
   smallest cell size            0.0740741
   largest cell size             0.0740741
   "SWEQ": equidistant, minimum effective mesh size 0.00823045
@@ -89,6 +91,8 @@ differ between files, e.g. if the free text holds a time stamp.
 | time stamp | Simulation time of the snapshot, as stored in the meta file. |
 | subpartitions (partial files) | Number of files which make up the snapshot. Each spacetree (on each rank) writes a file of its own, i.e. this usually is the number of trees. After a @ref documentation_tarch_visualisation_merging-data "merge", it is one. |
 | patches (cells) | Number of patches over all subpartitions. A patch is what one mesh cell dumps. |
+| offset of the data | Lower corner of the smallest axis-aligned box which holds all patches, one value per axis. |
+| maximum extent of the data | Edge lengths of this box, one value per axis. Offset plus extent is its upper corner. The box need not be covered by patches completely. |
 | smallest and largest cell size | Edge lengths of the patches. If a patch is not a cube (square), the script shows one value per axis, and takes minimum and maximum per axis. |
 
 A difference between smallest and largest cell size tells you that the mesh is
