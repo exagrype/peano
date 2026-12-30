@@ -32,14 +32,24 @@ in. For them, filtered, cut-down dumps along one coordinate axis are totally suf
 
 ## No adaptive mesh refinement
 
-Without any adaptive meshing, i.e. with the setup displayed above, a cut through the domain yields
-a snapshot similar to 
+Without any adaptive meshing, i.e. with the setup 
 
-@image html @todo add a snapshot of the domain cut through at x=0.0 and showing the lapse. Place this outcome in the illustrations subdirectory and link it here.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EXPERIMENT_DIR=getting-started
+mkdir $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+from above, a cut through the domain yields a snapshot similar to 
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr0-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) in the plane x=0 at t=1.11, over the whole domain (top) and around the black hole (bottom)." width=100%
 
 The corresonding shift/lapse profile looks like:
 
-@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr0-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
 
 You might want to rerun the code with --plot-along-x-axis before you extract these data, as the
 data production - for this simple setup - is cheaper than the postprocessing.
