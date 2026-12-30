@@ -1,0 +1,51 @@
+// This file is part of the Peano project. For conditions of distribution and
+// use, please see the copyright notice at www.peano-framework.org
+#include "peano4/utils/Loop.h"
+#include "tarch/Assertions.h"
+#include "toolbox/blockstructured/Enumeration.h"
+
+
+template <typename T>
+void toolbox::blockstructured::mergeFaceOverlap(
+  peano4::grid::TraversalObserver::SendReceiveContext context,
+  const peano4::datamanagement::FaceMarker&           marker,
+  int                                                 numberOfDoFsPerAxisInPatch,
+  int                                                 overlap,
+  int                                                 unknowns,
+  const T*                                            neighbour,
+  T*                                                  value
+) {
+  switch (context) {
+  case peano4::grid::TraversalObserver::SendReceiveContext::PeriodicBoundaryDataSwap:
+  case peano4::grid::TraversalObserver::SendReceiveContext::BoundaryExchange: {
+    const int faceNormal = marker.getSelectedFaceNumber() % Dimensions;
+    dfore(i, numberOfDoFsPerAxisInPatch, faceNormal, 0) {
+      for (int j = 0; j < overlap; j++) {
+        tarch::la::Vector<Dimensions, int> volume = i;
+        volume(faceNormal) += marker.outerNormal()(faceNormal) > 0 ? j + overlap : j;
+
+        const int index = serialiseVoxelIndexInOverlap(volume, numberOfDoFsPerAxisInPatch, overlap, faceNormal);
+        for (int k = 0; k < unknowns; k++) {
+          assertion5(
+            neighbour[index * unknowns + k] == neighbour[index * unknowns + k],
+            value[index * unknowns + k],
+            k,
+            unknowns,
+            volume,
+            marker.toString()
+          );
+          value[index * unknowns + k] = neighbour[index * unknowns + k];
+        }
+      }
+    }
+  } break;
+
+  case peano4::grid::TraversalObserver::SendReceiveContext::MultiscaleExchange:
+    assertionMsg(false, "not implemented yet");
+    break;
+
+  default:
+    assertionMsg(false, "not implemented yet");
+    break;
+  }
+}

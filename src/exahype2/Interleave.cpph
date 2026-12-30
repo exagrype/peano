@@ -1,0 +1,24 @@
+// This file is part of the ExaHyPE2 project. For conditions of distribution and
+// use, please see the copyright notice at www.peano-framework.org
+
+
+template <typename Source, typename Destination>
+void exahype2::
+  interleaveValues(int numberOfVolumes, int size, const Source* set, int stride, int offset, Destination* interleaved) {
+  for (int volume = 0; volume < numberOfVolumes; volume++) {
+    for (int k = 0; k < size; k++) {
+      interleaved[volume * stride + offset + k] = set[volume * size + k];
+    }
+  }
+}
+
+
+template <typename Source, typename Destination>
+void exahype2::
+  extractValues(int numberOfVolumes, int size, const Source* interleaved, int stride, int offset, Destination* set) {
+  for (int volume = 0; volume < numberOfVolumes; volume++) {
+    for (int k = 0; k < size; k++) {
+      set[volume * size + k] = interleaved[volume * stride + offset + k];
+    }
+  }
+}
