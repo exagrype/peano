@@ -152,7 +152,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
     *_writer, *_dataWriter,
     marker.x(), marker.h(), 1.0,
     {{DOFS_PER_AXIS}}, {{UNKNOWNS}},
-    fineGridCell{{NAME}}.value{% if SELECT_DOFS is not none %},
+    fineGridFace{{NAME}}.value{% if SELECT_DOFS is not none %},
     std::array<int, {{SELECT_DOFS|length}}>{ {{SELECT_DOFS|join(", ")}} }{% endif %}
   );
 """
@@ -166,7 +166,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
     *_writer, *_dataWriter,
     marker.x(), marker.h(), 1.0,
     {{DOFS_PER_AXIS}}, {{UNKNOWNS}},
-    fineGridCell{{NAME}}.value{% if SELECT_DOFS is not none %},
+    fineGridFace{{NAME}}.value{% if SELECT_DOFS is not none %},
     std::array<int, {{SELECT_DOFS|length}}>{ {{SELECT_DOFS|join(", ")}} }{% endif %}
   );
 """
