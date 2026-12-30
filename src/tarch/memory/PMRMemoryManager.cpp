@@ -1,6 +1,6 @@
 #include "tarch/memory/PMRMemoryManager.h"
 
-#include "tarch/accelerator/accelerator.h"
+#include "tarch/memory/memory.h"
 #include "tarch/Assertions.h"
 #include "tarch/compiler/CompilerSpecificSettings.h"
 

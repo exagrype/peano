@@ -1,6 +1,6 @@
 #include "tarch/memory/tests/MemoryManagerTest.h"
 
-#include "tarch/accelerator/accelerator.h"
+#include "tarch/memory/memory.h"
 #include "tarch/memory/LegacyMemoryManager.h"
 #include "tarch/memory/MemoryManager.h"
 #include "tarch/memory/PMRMemoryManager.h"

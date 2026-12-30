@@ -1,6 +1,6 @@
 #include "tarch/memory/LegacyMemoryManager.h"
 
-#include "tarch/accelerator/accelerator.h"
+#include "tarch/memory/memory.h"
 #include "tarch/Assertions.h"
 #include "tarch/compiler/CompilerSpecificSettings.h"
 #include "tarch/multicore/Lock.h"

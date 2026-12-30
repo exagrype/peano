@@ -52,9 +52,7 @@ Tarch_SOURCES = tarch/tarch.cpp \
 	tarch/la/LUDecompositionDynamic.cpp \
 	tarch/accelerator/accelerator.cpp \
 	tarch/accelerator/Device.cpp \
-	tarch/accelerator/cpp/accelerator.cpp \
 	tarch/accelerator/cpp/Device.cpp \
-	tarch/accelerator/omp/accelerator.cpp \
 	tarch/accelerator/omp/Device.cpp \
 	tarch/accelerator/omp/GPUMemoryManager.cpp \
 	tarch/accelerator/sycl/accelerator.cpp \
@@ -64,6 +62,7 @@ Tarch_SOURCES = tarch/tarch.cpp \
 	tarch/memory/AbstractMemoryManager.cpp \
 	tarch/memory/LegacyMemoryManager.cpp \
 	tarch/memory/MemoryManager.cpp \
+	tarch/memory/memory.cpp \
 	tarch/memory/PMRMemoryManager.cpp \
 	tarch/multicore/BooleanSemaphore.cpp \
 	tarch/multicore/multicore.cpp \
