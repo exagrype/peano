@@ -1,6 +1,6 @@
 /**
 
- @page documentation_tarch_visualisation_offline-conversion Offline (command-line) conversation into VTK file formats and video generation
+ @page documentation_tarch_visualisation_offline-conversion Offline (command-line) conversion into VTK file formats, scripting and video generation
 
 \tableofcontents 
 
@@ -160,6 +160,36 @@ binary block. Compared to the base64 encoding within the XML elements which we
 used before, such files are quicker to write and read, and they are smaller.
 The downside is that they are no valid XML anymore, i.e. general XML tools
 cannot read them, while VTK and ParaView can.
+
+
+## Scripting Paraview {#documentation_tarch_visualisation_scripting}
+
+It often makes sense to script Paraview instead of clicking through its user
+interface. A script documents how a picture has been created, you can apply it
+to another snapshot or run, and it works on a machine without a display, such as
+a compute node of a cluster. To get started, Paraview's
+<em>Tools &gt; Start Trace</em> records what you do in the user interface as a
+Python script which you can edit afterwards.
+
+As an example, we use the figure of the lapse and the shift in
+@ref benchmarks_exahype2_ccz4_single_black_hole_getting_started "the single black hole benchmark".
+The script uses ParaView's <em>Clip</em> filter, which removes the half x>0 of
+the domain. In contrast to a <em>Slice</em>, the result remains
+three-dimensional, and a camera which is slightly rotated shows this. We first
+convert the last snapshot of the run into a VTU file. In our run, this is the
+sixth one, i.e. number 5. The commands are issued from the benchmark's directory
+<code>benchmarks/exagrype/single-black-hole</code>:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cd getting-started
+python3 -m tarch.plotter.api.render -start 5 -end 5 solution-CCZ4.peano-patch-file
+pvbatch --force-offscreen-rendering ../illustrations/clip.py solution-CCZ4.CCZ4Q-0.vtu cut
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The script writes four pictures, which we have arranged in a 2x2 grid with titles
+for the figure:
+
+@include benchmarks/exagrype/single-black-hole/illustrations/clip.py
 
 
 ## Generating a video
