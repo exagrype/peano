@@ -893,6 +893,8 @@ class Solver(abc.ABC):
 #include "peano4/utils/Globals.h"
 #include "peano4/utils/Loop.h"
 
+#include "exahype2/Interleave.h"
+
 #include "repositories/SolverRepository.h"
 """
 

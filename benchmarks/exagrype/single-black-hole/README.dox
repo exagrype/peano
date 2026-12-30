@@ -15,8 +15,8 @@ this file, update the list: every heading needs an id and an entry here.
 -->
 <b>Table of contents</b>
 
+- @ref benchmarks_exagrype_single_black_hole_sketch "Benchmark sketch for non-specialists"
 - @ref benchmarks_exagrype_single_black_hole_setup "Setup"
-  - @ref benchmarks_exagrype_single_black_hole_sketch "Benchmark sketch for non-specialists"
   - @ref benchmarks_exagrype_single_black_hole_parameters "Benchmark parameters"
     - @ref benchmarks_exagrype_single_black_hole_time_duration "Time duration"
     - @ref benchmarks_exagrype_single_black_hole_domain_size "Domain size"
@@ -29,18 +29,17 @@ this file, update the list: every heading needs an id and an entry here.
 - @ref benchmarks_exagrype_single_black_hole_run "Run the benchmark"
   - @ref benchmarks_exagrype_single_black_hole_build_variants "Build variants"
   - @ref benchmarks_exagrype_single_black_hole_amr "Adaptive mesh refinement"
-  - @ref benchmarks_exagrype_single_black_hole_schemes "Study of numerical schemes"
+  - @ref benchmarks_exagrype_single_black_hole_schemes "Numerical schemes"
+- @ref benchmarks_exagrype_single_black_hole_correctness_checks "Correctness checks"
+- @ref benchmarks_exagrype_single_black_hole_studies "Studies"
 - @ref benchmarks_exagrype_single_black_hole_helper_scripts "Helper scripts"
-- @ref benchmarks_exagrype_single_black_hole_finite_volumes "A first Finite Volume setup"
 
 
 This benchmark solves the single black hole (Schwarzschild black hole)
 with ExaGRyPE.
 
 
-# Setup {#benchmarks_exagrype_single_black_hole_setup}
-
-## Benchmark sketch for non-specialists {#benchmarks_exagrype_single_black_hole_sketch}
+# Benchmark sketch for non-specialists {#benchmarks_exagrype_single_black_hole_sketch}
 
 
 To understand what is going on here, it might help to read through @ref page_exagrype first.
@@ -76,6 +75,8 @@ Solving a stationary setup with a time-dependent solver is therefore an excellen
   overall solver assembly, including its convergence orders.
 </div>
 
+
+# Setup {#benchmarks_exagrype_single_black_hole_setup}
 
 ## Benchmark parameters {#benchmarks_exagrype_single_black_hole_parameters}
 
@@ -273,9 +274,9 @@ smallest volume, one level makes the time step three times smaller.
 </div>
 
 
-## Study of numerical schemes {#benchmarks_exagrype_single_black_hole_schemes}
+## Numerical schemes {#benchmarks_exagrype_single_black_hole_schemes}
 
-The script offers many numerical schemes:
+The black hole benchmark is shipped with many numerical schemes:
 
 | Name | Scheme |
 | ---- | ------ |
@@ -294,6 +295,74 @@ Each configuration is built into its own subdirectory; the results land in
 `studies-schemes/results-schemes.csv` (exit code and wall time per run) next to the console
 log of every run. As the README explains, the stationary solution is a stress test: a scheme
 that is not stable ends with a non-zero exit code or aborts early.
+
+
+# Correctness checks {#benchmarks_exagrype_single_black_hole_correctness_checks}
+
+<div style="background-color: #5fc ; padding: 10px; border: 1px solid green;"> 
+In principle, the black hole should not change over time.
+However, as we solve a time-dependent problem and we cannot impose the precise numerical solution right from the start, 
+we do expect that the black hole kind of burns in over time.
+Long-term, it however should become stationary.
+</div>
+
+
+To track the evolution of the black hole, it makes limited sense to dump snapshots of the whole setup all the time.
+Instead, we can restrict ourselves to a cut a long one axis, as the solution will have rotation symmetry.
+ExaHyPE's plotter offers a filter mechanism through
+@ref exahype2::api::rkfd4::PlotAsVTKFile::PlotAsVTKFile::add_plot_filter "add_plot_filter()" for Finite Differences or
+@ref exahype2::api::fv::PlotAsVTKFile::PlotAsVTKFile::add_plot_filter "its Finite Volume counterpart", respectively.
+For the black hole, fitting filters are hard-coded restricting the snapshots to the patches
+along the x-axis and we can activate them through `--plot-along-x-axis`.
+Besides this, it makes sense to limit the number of snapshots dumped per simulation run:
+
+~~~~~~~~~~~~~~~~~~~~~~~
+mkdir <your directory>
+python3 single-black-hole.py --scheme fv --variant profile \
+  --end-time 1.0 --plot-interval 0.2 --plot-along-x-axis \
+  --output-directory <your directory> --peano-directory ../../../../
+./single-black-hole
+cd ..
+~~~~~~~~~~~~~~~~~~~~~~~
+
+All snapshots are listed in `solution-CCZ4.peano-patch-file`.
+The script plot-profiles-single-black-hole.py samples every snapshot along the x-axis
+with Peano's point probe (@ref tarch::plotter) and plots the lapse and the conformal factor phi:
+
+~~~~~~~~~~~~~~~~~~~~~~~
+python3 plot-profiles-single-black-hole.py --directory <your directory>
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The script reads the extent of the data and the smallest mesh size from the
+snapshots, i.e. it needs no information about the domain or the mesh
+(cmp explanation in @ref documentation_tarch_visualisation_inspecting-data).
+If you need to extract the numbers of one snapshot as a csv file, use
+
+~~~~~~~~~~~~~~~~~~~~~~~
+python3 probe-single-black-hole.py --directory <your directory> --list
+python3 probe-single-black-hole.py --directory <your directory> --snapshot -1 \
+  --start -85.469 0.531 0.531 --end 85.469 0.531 0.531 --samples 162
+~~~~~~~~~~~~~~~~~~~~~~~
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png
+
+
+<div style="background-color: #f5c ; padding: 10px; border: 1px solid green;"> 
+The plots above stem from a Finite Volume setup.
+Here, the initial data (t=0) has its minimum of both quantities at the puncture. Over
+the first time unit, this minimum fills in, while the solution further than
+about three length units from the black hole hardly changes.
+This fill-in is clearly unphysical: 
+The black hole diffuses away.
+This is due to the strong numerical dissipation that's inherently built into our
+black-box Finite Volume scheme with a generic Rusanov solver.
+</div>
+
+
+# Studies {#benchmarks_exagrype_single_black_hole_studies}
+
+- @subpage benchmarks_exahype2_ccz4_single_black_hole_getting_started
+- @subpage benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment
 
 
 # Helper scripts {#benchmarks_exagrype_single_black_hole_helper_scripts}
@@ -328,53 +397,7 @@ Analyse meshes and results:
 | `plot-profiles-single-black-hole.py` | Plots the lapse and the conformal factor along the x-axis for all snapshots into one PNG. |
 
 
-# A first Finite Volume setup {#benchmarks_exagrype_single_black_hole_finite_volumes}
-
-To see how the black hole evolves, we run Finite Volumes on a small domain
-and dump a snapshot every 0.2 time units. Restricting the snapshots to the patches
-along the x-axis (`--plot-along-x-axis`), i.e. through the puncture, keeps the
-files small. Start from the directory of the benchmark:
-
-~~~~~~~~~~~~~~~~~~~~~~~
-mkdir fv-profiles
-cd fv-profiles
-python3 ../single-black-hole.py --scheme fv --variant profile --domain-size 18 --volume-size 0.4 \
-  --end-time 1.0 --checkpoint-interval 0 --plot-interval 0.2 --plot-along-x-axis \
-  --load-balancing none --output-directory . --peano-directory ../../../../
-./single-black-hole
-cd ..
-~~~~~~~~~~~~~~~~~~~~~~~
-
-We generate and run within the output directory, as the snapshot index otherwise
-holds paths which the postprocessing cannot resolve.
-
-All snapshots are listed in `solution-CCZ4.peano-patch-file`.
-The script plot-profiles-single-black-hole.py samples every snapshot along the x-axis
-with Peano's point probe (@ref tarch::plotter) and plots the lapse and the conformal factor phi:
-
-~~~~~~~~~~~~~~~~~~~~~~~
-python3 plot-profiles-single-black-hole.py --directory fv-profiles
-~~~~~~~~~~~~~~~~~~~~~~~
-
-If you change the domain or the mesh, pass the new `--radius` (half the domain size)
-and `--volume-size` (the actual volume size, here 1/3) to the plot script, too.
-For the numbers of one snapshot as a csv file, use
-
-~~~~~~~~~~~~~~~~~~~~~~~
-python3 probe-single-black-hole.py --directory fv-profiles --list
-python3 probe-single-black-hole.py --directory fv-profiles --snapshot -1 \
-  --start -8.833 0.167 0.167 --end 8.833 0.167 0.167 --samples 54
-~~~~~~~~~~~~~~~~~~~~~~~
-
-@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png
-
-The initial data (t=0) has its minimum of both quantities at the puncture. Over
-the first time unit, this minimum fills in, while the solution further than
-about three length units from the black hole hardly changes. The domain of this
-illustration is far smaller and the time span far shorter than what the
-benchmark asks for, so do not read any physics into these curves.
 
 
-- @subpage benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment
 
 */

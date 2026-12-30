@@ -25,6 +25,9 @@ class CopyPatchWithLinearInterpolation(ActionSet):
     is not continuous across cell boundaries. If both patches have the same
     size, the action set copies the data (the weights are 0 and 1).
 
+    The interpolation itself is
+    toolbox::blockstructured::resamplePatchWithLinearInterpolation().
+
     """
 
     def __init__(
@@ -82,53 +85,12 @@ class CopyPatchWithLinearInterpolation(ActionSet):
     def get_body_of_operation(self, operation_name):
         if operation_name != ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
             return "\n"
-        source_size = self._source.dim[0]
-        target_size = self._target.dim[0]
-        entries = self._source.no_of_unknowns
         return f"""
-  constexpr int SourceSize = {source_size};
-  constexpr int TargetSize = {target_size};
-  constexpr int Entries    = {entries};
-  const ::exahype2::enumerator::AoSLexicographicEnumerator sourceEnumerator(1,SourceSize,0,Entries,0);
-  const ::exahype2::enumerator::AoSLexicographicEnumerator targetEnumerator(1,TargetSize,0,Entries,0);
-  const double* __restrict__ source = fineGridCell{self._source.name}.value;
-  double* __restrict__      target = fineGridCell{self._target.name}.value;
-
-  // Index of the lower source volume and the weight of the upper one. The weight
-  // is outside [0,1] for the outermost target volumes (linear extrapolation).
-  auto locate = [](int targetIndex, int& lower, double& upperWeight) -> void {{
-    const double position = (targetIndex + 0.5) * SourceSize / TargetSize - 0.5;
-    lower       = std::min( std::max( static_cast<int>( std::floor(position) ), 0 ), SourceSize - 2 );
-    upperWeight = position - lower;
-  }};
-
-  for (int z=0; z<TargetSize; z++) {{
-    int    z0;
-    double wz;
-    locate(z, z0, wz);
-    for (int y=0; y<TargetSize; y++) {{
-      int    y0;
-      double wy;
-      locate(y, y0, wy);
-      for (int x=0; x<TargetSize; x++) {{
-        int    x0;
-        double wx;
-        locate(x, x0, wx);
-        tarch::la::Vector<Dimensions,int> targetVolume = {{x, y, z}};
-        for (int entry=0; entry<Entries; entry++) {{
-          double value = 0.0;
-          for (int dz=0; dz<2; dz++)
-          for (int dy=0; dy<2; dy++)
-          for (int dx=0; dx<2; dx++) {{
-            tarch::la::Vector<Dimensions,int> sourceVolume = {{x0+dx, y0+dy, z0+dz}};
-            const double weight = (dx==0 ? 1.0-wx : wx) * (dy==0 ? 1.0-wy : wy) * (dz==0 ? 1.0-wz : wz);
-            value += weight * source[ sourceEnumerator(0, sourceVolume, entry) ];
-          }}
-          target[ targetEnumerator(0, targetVolume, entry) ] = value;
-        }}
-      }}
-    }}
-  }}
+  ::toolbox::blockstructured::resamplePatchWithLinearInterpolation(
+    {self._source.dim[0]}, {self._target.dim[0]}, {self._source.no_of_unknowns},
+    fineGridCell{self._source.name}.value,
+    fineGridCell{self._target.name}.value
+  );
 """
 
     def get_guard_of_operation(self, operation_name):
@@ -143,8 +105,6 @@ class CopyPatchWithLinearInterpolation(ActionSet):
         return (
             self.additional_includes
             + """
-#include <algorithm>
-#include <cmath>
-#include "exahype2/enumerator/AoSLexicographicEnumerator.h"
+#include "toolbox/blockstructured/Interpolation.h"
 """
         )

@@ -6,19 +6,6 @@
 
 ## Conversion with python3
 
-<div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
-<b>Don't use pvpython for this.</b> ParaView's bundled Python (`pvpython`)
-has repeatedly caused crashes for this conversion workflow - we've seen
-everything from a `BrokenProcessPool` to a silent segmentation fault with
-no Python traceback at all (reproduced on ParaView 5.12.0-RC2), all traced
-back to `pvpython`'s VTK/ParaView C++ runtime being unsafe to use the way
-this script needs to. Use a plain `python3` installation instead, as
-described below - the exact same script and options work, just without the
-crashes. You still need Paraview (or another VTK-aware viewer such as
-VisIt) installed to open the resulting files - just not to run the
-conversion itself.
-</div>
-
 <div style="background-color: #cfc ; padding: 10px; border: 1px solid green;"> 
  You will need to have Paraview (or another VTK-aware viewer, such as VisIt)
  installed to open the resulting files. On Ubuntu, Paraview can be
@@ -42,12 +29,13 @@ you have not set one up yet:
          pip install --upgrade pip
          pip install -e .
 
-         <div align="center" style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
-         <b>Python environments.</b>
-         This is the same environment as for the code generation: one <code>.venv</code> per Peano checkout, activated in every new terminal.
-         Do not install <code>vtk</code> or Peano separately into your system Python.
-         If <code>.venv</code> does not exist yet or <code>activate</code> fails, @ref page_installation_home "set it up first (section Python Configuration of the installation page)".
-         </div>
+<div align="center" style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
+<b>Python environments.</b>
+This is the same environment as for the code generation: one <code>.venv</code> per Peano checkout, activated in every new terminal.
+Do not install <code>vtk</code> or Peano separately into your system Python.
+If <code>.venv</code> does not exist yet or <code>activate</code> fails, @ref page_installation_home "set it up first (section Python Configuration of the installation page)".
+</div>
+
 
 
 ### Invoking the script
@@ -65,10 +53,21 @@ prefer to invoke the file directly instead, pass its absolute path:
 
          python3 /absolute/path/to/Peano-dir/src/tarch/plotter/api/render.py --help
 
-<div style="background-color: #fcc ; padding: 10px; border: 1px solid green;"> 
 Please consult the remarks on third party software on @ref page_faq_home
 for further troubleshooting. Notably on Ubuntu, I've seen several errors with 
 recent installations.
+
+<div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
+<b>Don't use pvpython for this.</b> ParaView's bundled Python (`pvpython`)
+has repeatedly caused crashes for this conversion workflow - we've seen
+everything from a `BrokenProcessPool` to a silent segmentation fault with
+no Python traceback at all (reproduced on ParaView 5.12.0-RC2), all traced
+back to `pvpython`'s VTK/ParaView C++ runtime being unsafe to use the way
+this script needs to. Use a plain `python3` installation instead, as
+described below - the exact same script and options work, just without the
+crashes. You still need Paraview (or another VTK-aware viewer such as
+VisIt) installed to open the resulting files - just not to run the
+conversion itself.
 </div>
 
 ### Conversion process

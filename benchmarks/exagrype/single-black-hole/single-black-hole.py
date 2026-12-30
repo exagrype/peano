@@ -104,8 +104,8 @@ Variants = {
         mode=peano4.api.output.CompileMode.RELEASE,
         domain_size=486.0,
         volume_size=0.4,
-        end_time=100.0,
-        amr_radius=12.0,
+        end_time=10.0,
+        amr_radius=4.0,
     ),
 }
 

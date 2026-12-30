@@ -480,6 +480,7 @@ Patch overlap data
         )
         self._solver._patch_overlap_current_time_step.generator.includes += """
 #include "peano4/utils/Loop.h"
+#include "toolbox/blockstructured/Copy.h"
 """
 
         # Only faces selected by the solver's grid selector hold valid data,

@@ -166,7 +166,34 @@ namespace toolbox {
       const double* __restrict__ Q,
       double* faces[2*Dimensions]
     );
+
+
+    /**
+     * Copy a patch with halo onto the overlaps of all of its faces
+     *
+     * Counterpart of the reconstruction of a patch with halo from the faces.
+     * Different to projectPatchSolutionOntoFaces() and
+     * projectPatchHaloOntoFaces(), we write both halves of each overlap: the
+     * half inside the cell from the patch, and the half outside of the cell
+     * from the halo. Afterwards, the overlaps hold exactly the data which the
+     * patch with halo can be reconstructed from. The corners of the halo are
+     * not used.
+     *
+     * @param numberOfDoFsPerAxisInPatch Entries per axis without the halo.
+     * @param overlap Halo size. An overlap has 2*overlap entries along its
+     *   normal.
+     * @param unknowns Values per entry.
+     * @param patchWithHalo AoS data with numberOfDoFsPerAxisInPatch+2*overlap
+     *   entries per axis.
+     * @param faces Overlaps of the faces in the usual Peano order, i.e. the
+     *   left ones first.
+     */
+    void copyPatchWithHaloOntoFaces(
+      int                        numberOfDoFsPerAxisInPatch,
+      int                        overlap,
+      int                        unknowns,
+      const double* __restrict__ patchWithHalo,
+      double* const              faces[2 * Dimensions]
+    );
   }
 }
-
-
