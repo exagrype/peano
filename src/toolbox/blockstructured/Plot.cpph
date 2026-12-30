@@ -2,6 +2,9 @@
 // use, please see the copyright notice at www.peano-framework.org
 #include "peano4/utils/Loop.h"
 
+#include <algorithm>
+#include <vector>
+
 
 template <typename T, typename Writer, typename DataWriter>
 void toolbox::blockstructured::plotPatchCellData(
@@ -113,5 +116,94 @@ void toolbox::blockstructured::plotPatchVertexData(
     dataWriter.plotVertex(index, selectedData);
     index++;
     currentDoF += unknowns;
+  }
+}
+
+
+template <typename T, typename Writer, typename DataWriter, typename... Selection>
+void toolbox::blockstructured::plotFaceCellData(
+  Writer&                                      writer,
+  DataWriter&                                  dataWriter,
+  const tarch::la::Vector<Dimensions, double>& faceCentre,
+  const tarch::la::Vector<Dimensions, double>& cellSize,
+  int                                          normal,
+  int                                          volumesPerAxis,
+  int                                          volumesAlongNormal,
+  int                                          unknowns,
+  T*                                           data,
+  const Selection&... selection
+) {
+  const tarch::la::Vector<Dimensions, double> volumeSize = cellSize * (1.0 / volumesPerAxis);
+
+  tarch::la::Vector<Dimensions, double> firstCentre = faceCentre - cellSize * 0.5 + volumeSize * 0.5;
+  firstCentre(normal) = faceCentre(normal) - 0.5 * (volumesAlongNormal - 1) * volumeSize(normal);
+
+  int numberOfVolumes = volumesAlongNormal;
+  for (int d = 1; d < Dimensions; d++) {
+    numberOfVolumes *= volumesPerAxis;
+  }
+
+  for (int volume = 0; volume < numberOfVolumes; volume++) {
+    tarch::la::Vector<Dimensions, double> centre    = firstCentre;
+    int                                   remainder = volume;
+    for (int d = 0; d < Dimensions; d++) {
+      const int extent = d == normal ? volumesAlongNormal : volumesPerAxis;
+      centre(d) += (remainder % extent) * volumeSize(d);
+      remainder /= extent;
+    }
+    plotPatchCellData(writer, dataWriter, centre, volumeSize, 1.0, 1, unknowns, data + volume * unknowns, selection...);
+  }
+}
+
+
+template <typename T, typename Writer, typename DataWriter, typename... Selection>
+void toolbox::blockstructured::plotFaceVertexData(
+  Writer&                                      writer,
+  DataWriter&                                  dataWriter,
+  const tarch::la::Vector<Dimensions, double>& faceCentre,
+  const tarch::la::Vector<Dimensions, double>& cellSize,
+  int                                          normal,
+  int                                          volumesPerAxis,
+  int                                          volumesAlongNormal,
+  int                                          unknowns,
+  T*                                           data,
+  const Selection&... selection
+) {
+  const tarch::la::Vector<Dimensions, double> volumeSize = cellSize * (1.0 / volumesPerAxis);
+
+  // Centre of the dual cell spanned by the first 2^d volume centres
+  tarch::la::Vector<Dimensions, double> firstCentre = faceCentre - cellSize * 0.5 + volumeSize;
+  firstCentre(normal) = faceCentre(normal) - 0.5 * (volumesAlongNormal - 2) * volumeSize(normal);
+
+  int numberOfDualCells = volumesAlongNormal - 1;
+  for (int d = 1; d < Dimensions; d++) {
+    numberOfDualCells *= volumesPerAxis - 1;
+  }
+
+  std::vector<T> vertices(TwoPowerD * unknowns);
+  for (int dualCell = 0; dualCell < numberOfDualCells; dualCell++) {
+    tarch::la::Vector<Dimensions, double> centre      = firstCentre;
+    int                                   remainder   = dualCell;
+    int                                   firstVolume = 0;
+    int                                   stride[Dimensions];
+    int                                   volumesSoFar = 1;
+    for (int d = 0; d < Dimensions; d++) {
+      const int extent = d == normal ? volumesAlongNormal : volumesPerAxis;
+      const int k      = remainder % (extent - 1);
+      remainder /= extent - 1;
+      centre(d) += k * volumeSize(d);
+      stride[d] = volumesSoFar;
+      firstVolume += k * volumesSoFar;
+      volumesSoFar *= extent;
+    }
+
+    for (int vertex = 0; vertex < TwoPowerD; vertex++) {
+      int volume = firstVolume;
+      for (int d = 0; d < Dimensions; d++) {
+        volume += ((vertex >> d) & 1) * stride[d];
+      }
+      std::copy_n(data + volume * unknowns, unknowns, vertices.data() + vertex * unknowns);
+    }
+    plotPatchVertexData(writer, dataWriter, centre, volumeSize, 1.0, 2, unknowns, vertices.data(), selection...);
   }
 }
