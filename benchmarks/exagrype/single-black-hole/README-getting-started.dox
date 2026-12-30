@@ -92,4 +92,12 @@ and indeed it now is not only smoother, it also clearly doesn't fade away that q
 The numerical experiment is closer to reality although obviously still wrong in the sense that the black hole continues to fade away over time.
 
 
+<div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
+ The setup with one additional level of mesh refinement might already stress some standard
+ laptops and workstations. In principle, there's not much you can do: the problem is just
+ massive. However, you can switch to an alternative Peano memory manager (cmp @ref faq_runtime_memory),
+ which brings down the memory footprint and might just be enough to get this experiment and 
+ maybe even the next one through.
+</div>
+
 */

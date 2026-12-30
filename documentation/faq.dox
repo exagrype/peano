@@ -389,8 +389,29 @@ in the CMake configuration.
 
 ## Memory {#faq_runtime_memory}
 
-  - My code runs out of memory permanently.
+  - ***My code runs out of memory permanently*** 
+    Peano pools memory by default, i.e. it tries to keep memory as long as possible
+    and not to bother the operating system. By default, it relies on the C++ PMR
+    memory management classes. Peano also offers its own, manual class which is
+    slightly slower yet yields a smaller memory overhead, i.e. it recycles memory
+    more aggressively than its C++ cousin. Activate it through 
   
+                -DUseManualPooledMemoryManagerForHost
+                
+    The manual pool brings down the memory footpring to 30%-50% in some of our experiments.
+  
+  - ***My code crashes due to misalignment***
+    Peano's memory manager use a certain default alignment set by @ref AlignmentOnHeap.
+    This variable stems from the compiler specific settings, i.e. might be different for
+    each machine and toolchain used. If you don't want to alter it within the header there,
+    you can always redefine it via
+    
+                -DAlignmentOnHeap=32
+                
+    or you can disable the alignment alltogether through 
+    
+                -DnoAlignmentOnHeap
+
   
 ## SYCL {#faq_runtime_sycl}
 
@@ -407,17 +428,14 @@ in the CMake configuration.
 
 # Python {#faq_python}
 
-- @anchor faq_import_peano4 *** `import peano4` yields not found error***. You haven't set your
+- @anchor faq_import_peano4 ***import peano4 yields not found error***. You haven't set your
     `PYTHONPATH` properly. Ensure that it points to Peano's python
     subdirectory. So use something similar to
 
-             export PYTHONPATH=~/git/Peano/python
+             export PYTHONPATH=~/git/Peano/python/src
 
-    Peano 4 is currently transitioning to a scheme, where the Python code is 
-    held next to the C++ sources in api subdirectories. As such, it might be 
-    necessary to add the src path to the Python path, too:
-
-             export PYTHONPATH=~/git/Peano/python:~/git/Peano/src
+    However, we do recommend that you use a Python environment as suggested by
+    the @ref page_installation_home page.
 
 - @anchor faq_formatting ***The formatting scripts yields error messages***. Remove the .formatting_python_env 
   directory and re-run the format.py script. Sometimes, errors can occur if the
