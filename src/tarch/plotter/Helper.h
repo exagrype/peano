@@ -41,5 +41,20 @@ namespace tarch {
      *   accesses to this file, including references from index files.
      */
     std::string prepareOutputFile(const std::string& fileName);
+
+    /**
+     * Name under which an index (meta) file refers to another file
+     *
+     * Readers resolve such a reference relative to the directory of the index
+     * file, not relative to the current directory, so that the outputs can be
+     * moved or read from anywhere.
+     *
+     * @param fileName File to refer to, relative to the current directory or
+     *   absolute.
+     * @param indexFileName Index file which holds the reference, relative to the
+     *   current directory or absolute.
+     * @return Path of fileName relative to the directory of indexFileName.
+     */
+    std::string nameRelativeToIndexFile(const std::string& fileName, const std::string& indexFileName);
   } // namespace plotter
 } // namespace tarch

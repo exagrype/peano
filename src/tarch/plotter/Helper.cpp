@@ -79,3 +79,9 @@ std::string tarch::plotter::prepareOutputFile(const std::string& fileName) {
   }
   return result;
 }
+
+
+std::string tarch::plotter::nameRelativeToIndexFile(const std::string& fileName, const std::string& indexFileName) {
+  const std::filesystem::path directory = std::filesystem::absolute(indexFileName).parent_path();
+  return std::filesystem::absolute(fileName).lexically_relative(directory).generic_string();
+}

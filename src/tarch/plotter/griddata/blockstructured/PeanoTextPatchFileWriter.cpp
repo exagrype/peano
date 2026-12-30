@@ -102,7 +102,7 @@ void tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::addNew
   }
 
 
-  const std::string newEntry = "  include \"" + filename + "\"";
+  const std::string newEntry = "  include \"" + tarch::plotter::nameRelativeToIndexFile(filename, _indexFile) + "\"";
   lines[lines.size() - 1]    = newEntry;
   lines.push_back(Token_EndDataSet);
   std::ofstream indexFileOut;
@@ -264,6 +264,7 @@ int tarch::plotter::griddata::blockstructured::restartPreprocess(const std::stri
   int currentLine = 0;
   std::string tempNumber="0";
   int maxFileCount=0;
+  const std::string baseName = std::filesystem::path(fileName).filename().string();
 
   while (std::getline(infile, line)){
     std::istringstream iss(line);
@@ -277,8 +278,8 @@ int tarch::plotter::griddata::blockstructured::restartPreprocess(const std::stri
       tempNumber="";
 
       //std::cout<<token<<std::endl;
-      int pos=token.find(fileName);
-      token.erase(pos, fileName.length());
+      // The entry is relative to the index file, i.e. skip up to the base name
+      token.erase(0, token.rfind(baseName) + baseName.length());
       for (char ch:token){
         if (std::isdigit(ch)){tempNumber+=ch; inNumber=true;}
         else if (inNumber){break;}

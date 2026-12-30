@@ -102,7 +102,7 @@ void tarch::plotter::griddata::blockstructured::PeanoBinaryPatchFileWriter::addN
   }
 
 
-  const std::string newEntry = "  include \"" + filename + "\"";
+  const std::string newEntry = "  include \"" + tarch::plotter::nameRelativeToIndexFile(filename, _indexFile) + "\"";
   lines[lines.size() - 1]    = newEntry;
   lines.push_back(Token_EndDataSet);
   std::ofstream indexFileOut;

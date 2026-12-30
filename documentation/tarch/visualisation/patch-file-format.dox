@@ -186,6 +186,11 @@ end dataset
   entry. Each data set holds one data file per active rank. Each rank writes its
   actual data into a separate file. 
 
+  The meta file refers to the data files relative to its own directory, not to
+  the directory the code has been run from. You can hence move the outputs or
+  read them from anywhere, as long as they keep their positions relative to
+  each other.
+
 
     
     

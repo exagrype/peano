@@ -126,11 +126,13 @@ void tarch::plotter::PVDTimeSeriesWriter::appendNewData(const std::string& snaps
 
   removeFileTail(lines);
 
+  const std::string link = tarch::plotter::nameRelativeToIndexFile(dataFile, filename);
+
   if ( tarch::la::equals(latestTimeStep,timeStamp,TimeStampPrecision) ) {
-    lines.push_back( createFileEntry(dataFile, timeStamp, part+1) );
+    lines.push_back( createFileEntry(link, timeStamp, part+1) );
   }
   else {
-    lines.push_back( createFileEntry(dataFile, timeStamp, 0) );
+    lines.push_back( createFileEntry(link, timeStamp, 0) );
   }
 
   logDebug( "appendNewDataSet(...)", "no of lines=" << lines.size() );
