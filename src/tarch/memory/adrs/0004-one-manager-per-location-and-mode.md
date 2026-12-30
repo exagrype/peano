@@ -1,6 +1,6 @@
 # ADR 0004: One memory manager per location and allocation mode
 
-Status: proposed
+Status: accepted
 Date: 2026-12-30
 
 ## Context
@@ -46,8 +46,9 @@ which `allocateMemory()` ignored.
 - Hand-written compute kernels pass no mode, i.e. their temporaries now come
   from the pool. This replaces ADR 0001 (decision 2 and 3) and ADR 0002 (the
   default is `Native`). Kernels still decide themselves: they may pass `Native`.
-  We have not measured the run time or footprint with pooled hand-written
-  kernels.
+- Small temporaries without a mode are much more expensive on many threads,
+  see the measurements below. We have not timed an application which runs
+  such code, nor measured its footprint.
 - `Native` memory of the host comes from the aligned `new[]`, not from
   `std::aligned_alloc()`. Releasing it with `std::free()` or `delete[]` is wrong.
   ADR 0001 names two places which mixed the routines; both are fixed.
@@ -60,3 +61,29 @@ which `allocateMemory()` ignored.
   anymore, as no manager knows both.
 - Native requests pay for two virtual calls. We have not measured this.
 - The pooling of the arrays, of which ADR 0001 reports the gains, is unchanged.
+
+## Measurements
+
+Stand-alone benchmark, not an application: each thread allocates eight blocks
+of one size and releases them again. Release libraries, icpx 2024.2 with
+`-xHost -O3`, 8 cores, median of 9 runs. Time per allocation plus release;
+"before" is the code in front of this decision.
+
+| threads, block size      | before: system | new: `Native` | new: default (pool) |
+|--------------------------|----------------|---------------|---------------------|
+| 1, 512 B                 | 10 ns          | 20 ns         | 76 ns               |
+| 1, 64 KiB                | 1.3 us         | 1.3 us        | 74 ns               |
+| 8, 512 B                 | 14 ns          | 24 ns         | 1.9 us              |
+| 8, 64 KiB to 1 MiB       | 71..79 ns      | 90..97 ns     | 1.9 us              |
+
+If each block is also written to, the pool is some ten times faster than the
+system for 64 KiB and 1 MiB on one thread (1.5 against 16 us, 27 against
+330 us). On 8 threads, it is slower for 512 B (1.9 us against 16 ns) and 64 KiB
+(2.6 against 2.0 us), and similar for 1 MiB.
+
+The single black hole shows no difference in run time or peak memory (`fd4` on
+a regular grid, `fv` with one AMR level, 8 threads, 5 runs each). It does not
+test the point above: its kernels have used the pool before, and the
+interpolation which it calls allocates nothing.
+
+A hand-written kernel for which this matters passes `AllocationMode::Native`.
