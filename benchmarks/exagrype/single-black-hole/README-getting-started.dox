@@ -150,4 +150,38 @@ Over the whole domain, and together with the conformal factor phi, the profiles 
 
 @image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr2.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with two levels of adaptive mesh refinement." width=100%
 
+## AMR=3 setup
+
+A third level of adaptive mesh refinement is set up the same way:
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 --amr-levels 3 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The run writes around 16 GByte of snapshots.
+The finest volumes are now so small that we zoom in further than before:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr3-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole, within 4 of the puncture instead of 16." width=100%
+
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr3-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+The trend continues: the minimum of the lapse is deeper again and it fills in
+even more slowly, while the shift grows stronger.
+However, the boundaries between the mesh levels leave their mark, too.
+Around |x|=1.8 and |x|=3.3, the lapse shows small bumps which are not part of
+the initial data.
+
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr3.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with three levels of adaptive mesh refinement." width=100%
+
 */
