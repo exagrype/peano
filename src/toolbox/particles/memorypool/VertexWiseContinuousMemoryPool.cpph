@@ -28,7 +28,7 @@ void toolbox::particles::memorypool::VertexWiseContinuousMemoryPool<T>::scatter(
     for (int i=0; i<oldSize; i++) {
       container.push_back( new T( _gatheredDataPointer[i]) );
     }
-    tarch::freeMemory( _gatheredDataPointer, tarch::MemoryLocation::Heap );
+    tarch::freeMemory( _gatheredDataPointer );
     _gatheredDataPointer = nullptr;
   }
 }
@@ -64,7 +64,7 @@ toolbox::particles::memorypool::VertexWiseContinuousMemoryPool<T>::scatterAndUpd
 
     container.clear();
     container.splice( container.begin(), newContainer );
-    tarch::freeMemory( _gatheredDataPointer, tarch::MemoryLocation::Heap );
+    tarch::freeMemory( _gatheredDataPointer );
     _gatheredDataPointer = nullptr;
 
     return result;
@@ -77,7 +77,7 @@ void toolbox::particles::memorypool::VertexWiseContinuousMemoryPool<T>::gather()
   assertion( not container.empty() or _gatheredDataPointer==nullptr );
   if (_gatheredDataPointer==nullptr and not container.empty()) {
     logDebug( "gather()", "gather " << container.size() << " element(s)" );
-    _gatheredDataPointer = tarch::allocateMemory<T>( container.size(), tarch::MemoryLocation::Heap );
+    _gatheredDataPointer = tarch::allocateMemory<T>( container.size() );
     int entry = 0;
     for (auto& p: container) {
       _gatheredDataPointer[entry] = *p;

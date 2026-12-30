@@ -3716,7 +3716,7 @@ class MemoryAllocation(Statement):
         """
         if Node.use_accelerator:
             return f"new {type_name}[{size}]"
-        return f"::tarch::allocateMemory<{type_name}>({size}, ::tarch::MemoryLocation::Heap, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle)"
+        return f"::tarch::allocateMemory<{type_name}>({size}, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle)"
 
     def print_cpp(self, indent_level=0):
         if len(self._dimensions) == 1:
@@ -3739,12 +3739,12 @@ class MemoryAllocation(Statement):
         else:   
             if len(self._dimensions) == 1:
                 if Node.use_memory_manager == True:
-                    return ' ' * indent_level * Node.spaces_per_tab + f"""{self._type.print_omp() + "* " if self._specify_type else ""}{self._name.print_omp()} = tarch::memory::MemoryManager::getInstance().allocate<{self._type.print_omp()}>({self._dimensions[0].print_omp()}, targetDevice);"""
+                    return ' ' * indent_level * Node.spaces_per_tab + f"""{self._type.print_omp() + "* " if self._specify_type else ""}{self._name.print_omp()} = tarch::allocateMemory<{self._type.print_omp()}>({self._dimensions[0].print_omp()}, targetDevice);"""
                 else:
                     return ' ' * indent_level * Node.spaces_per_tab + f"""{self._type.print_omp() + "* " if self._specify_type else ""}{self._name.print_omp()} = ({self._type.print_omp()}*)omp_target_alloc(sizeof({self._type.print_omp()}) * {self._dimensions[0].print_omp()}, targetDevice);"""
             else:
                 if Node.use_memory_manager == True:
-                    return ' ' * indent_level * Node.spaces_per_tab + f"""{self._type.print_omp()}* {self._name.print_omp()} = tarch::memory::MemoryManager::getInstance().allocate<{self._type.print_omp()}>({(self._size * self._dimensions[-1]).print_omp()}, targetDevice);"""
+                    return ' ' * indent_level * Node.spaces_per_tab + f"""{self._type.print_omp()}* {self._name.print_omp()} = tarch::allocateMemory<{self._type.print_omp()}>({(self._size * self._dimensions[-1]).print_omp()}, targetDevice);"""
                 else:
                     return ' ' * indent_level * Node.spaces_per_tab + f"""{self._type.print_omp()}* {self._name.print_omp()} = ({self._type.print_omp()}*)omp_target_alloc(sizeof({self._type.print_omp()}) * {(self._size * self._dimensions[-1]).print_omp()}, targetDevice);"""
 
@@ -4010,7 +4010,7 @@ class MemoryDeallocation(Statement):
         """
         if Node.use_accelerator:
             return f"delete[] {self._name.print_cpp()};"
-        return f"::tarch::freeMemory({self._name.print_cpp()}, ::tarch::MemoryLocation::Heap, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"
+        return f"::tarch::freeMemory({self._name.print_cpp()}, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"
 
     def print_cpp(self, indent_level=0):
         if len(self._dimensions) == 1:
@@ -4031,7 +4031,7 @@ class MemoryDeallocation(Statement):
 {' ' * indent_level * Node.spaces_per_tab}delete[] {self._name.print_omp()};"""
         else:
             if Node.use_memory_manager:
-                return ' ' * indent_level * Node.spaces_per_tab + f"""tarch::memory::MemoryManager::getInstance().free({self._name.print_omp()}, targetDevice);"""
+                return ' ' * indent_level * Node.spaces_per_tab + f"""tarch::freeMemory({self._name.print_omp()}, targetDevice);"""
             else:
                 return ' ' * indent_level * Node.spaces_per_tab + f"""omp_target_free({self._name.print_omp()}, targetDevice);"""
 

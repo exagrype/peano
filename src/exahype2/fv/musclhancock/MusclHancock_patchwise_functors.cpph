@@ -34,29 +34,29 @@ void exahype2::fv::musclhancock::timeStepWithMusclHancock_patchwise_heap_functor
   exahype2::enumerator::AoSLexicographicEnumerator ncpEnumerator       (patchData.numberOfCells, numberOfVolumesPerAxisInPatch+1,   solversHaloSize,unknowns,                 0);
   exahype2::enumerator::AoSLexicographicEnumerator eigenvalueEnumerator(patchData.numberOfCells,   numberOfVolumesPerAxisInPatch,   solversHaloSize,       1,                 0);
 
-  double* tempFluxXL                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempFluxYL                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempFluxZL                  = (evaluateFlux and Dimensions==3) ? tarch::allocateMemory( fluxEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempFluxXR                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempFluxYR                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempFluxZR                  = (evaluateFlux and Dimensions==3) ? tarch::allocateMemory( fluxEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempDX                      = evaluateNonconservativeProduct                     ? tarch::allocateMemory( ncpEnumerator.size(),        tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempDY                      = evaluateNonconservativeProduct                     ? tarch::allocateMemory( ncpEnumerator.size(),        tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempDZ                      = (evaluateNonconservativeProduct and Dimensions==3) ? tarch::allocateMemory( ncpEnumerator.size(),        tarch::MemoryLocation::Heap ) : nullptr;
-  double* tempEigenvalueX             =                                    tarch::allocateMemory( eigenvalueEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* tempEigenvalueY             =                                    tarch::allocateMemory( eigenvalueEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* tempEigenvalueZ             = (Dimensions==3)                  ? tarch::allocateMemory( eigenvalueEnumerator.size(),      tarch::MemoryLocation::Heap ) : nullptr;
+  double* tempFluxXL                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size()) : nullptr;
+  double* tempFluxYL                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size()) : nullptr;
+  double* tempFluxZL                  = (evaluateFlux and Dimensions==3) ? tarch::allocateMemory( fluxEnumerator.size()) : nullptr;
+  double* tempFluxXR                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size()) : nullptr;
+  double* tempFluxYR                  = evaluateFlux                     ? tarch::allocateMemory( fluxEnumerator.size()) : nullptr;
+  double* tempFluxZR                  = (evaluateFlux and Dimensions==3) ? tarch::allocateMemory( fluxEnumerator.size()) : nullptr;
+  double* tempDX                      = evaluateNonconservativeProduct                     ? tarch::allocateMemory( ncpEnumerator.size()) : nullptr;
+  double* tempDY                      = evaluateNonconservativeProduct                     ? tarch::allocateMemory( ncpEnumerator.size()) : nullptr;
+  double* tempDZ                      = (evaluateNonconservativeProduct and Dimensions==3) ? tarch::allocateMemory( ncpEnumerator.size()) : nullptr;
+  double* tempEigenvalueX             =                                    tarch::allocateMemory( eigenvalueEnumerator.size());
+  double* tempEigenvalueY             =                                    tarch::allocateMemory( eigenvalueEnumerator.size());
+  double* tempEigenvalueZ             = (Dimensions==3)                  ? tarch::allocateMemory( eigenvalueEnumerator.size()) : nullptr;
 
   exahype2::enumerator::AoSLexicographicEnumerator QInterEnumerator       (                      1,   numberOfVolumesPerAxisInPatch,          haloSize,unknowns,              0);
   //used to sotre the time derivatives 
-  double* timeDerivative             = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
+  double* timeDerivative             = tarch::allocateMemory( QInterEnumerator.size());
   //face value
-  double* QfaceXneg                  = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* QfaceXpos                  = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* QfaceYneg                  = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* QfaceYpos                  = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* QfaceZneg                  = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
-  double* QfaceZpos                  = tarch::allocateMemory( QInterEnumerator.size(),      tarch::MemoryLocation::Heap );
+  double* QfaceXneg                  = tarch::allocateMemory( QInterEnumerator.size());
+  double* QfaceXpos                  = tarch::allocateMemory( QInterEnumerator.size());
+  double* QfaceYneg                  = tarch::allocateMemory( QInterEnumerator.size());
+  double* QfaceYpos                  = tarch::allocateMemory( QInterEnumerator.size());
+  double* QfaceZneg                  = tarch::allocateMemory( QInterEnumerator.size());
+  double* QfaceZpos                  = tarch::allocateMemory( QInterEnumerator.size());
 
 
   for (int patchIndex=0; patchIndex<patchData.numberOfCells; patchIndex++) {
@@ -422,24 +422,24 @@ void exahype2::fv::musclhancock::timeStepWithMusclHancock_patchwise_heap_functor
     }
   }
 
-  if (tempFluxXL!=nullptr)               tarch::freeMemory(tempFluxXL, tarch::MemoryLocation::Heap);
-  if (tempFluxYL!=nullptr)               tarch::freeMemory(tempFluxYL, tarch::MemoryLocation::Heap);
-  if (tempFluxZL!=nullptr)               tarch::freeMemory(tempFluxZL, tarch::MemoryLocation::Heap);
-  if (tempFluxXR!=nullptr)               tarch::freeMemory(tempFluxXR, tarch::MemoryLocation::Heap);
-  if (tempFluxYR!=nullptr)               tarch::freeMemory(tempFluxYR, tarch::MemoryLocation::Heap);
-  if (tempFluxZR!=nullptr)               tarch::freeMemory(tempFluxZR, tarch::MemoryLocation::Heap);
-  if (tempDX!=nullptr) tarch::freeMemory(tempDX, tarch::MemoryLocation::Heap);
-  if (tempDY!=nullptr) tarch::freeMemory(tempDY, tarch::MemoryLocation::Heap);
-  if (tempDZ!=nullptr) tarch::freeMemory(tempDZ, tarch::MemoryLocation::Heap);
-  if (tempEigenvalueX!=nullptr)         tarch::freeMemory(tempEigenvalueX, tarch::MemoryLocation::Heap);
-  if (tempEigenvalueY!=nullptr)         tarch::freeMemory(tempEigenvalueY, tarch::MemoryLocation::Heap);
-  if (tempEigenvalueZ!=nullptr)         tarch::freeMemory(tempEigenvalueZ, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(timeDerivative, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(QfaceXneg, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(QfaceXpos, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(QfaceYneg, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(QfaceYpos, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(QfaceZneg, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(QfaceZpos, tarch::MemoryLocation::Heap);
+  if (tempFluxXL!=nullptr)               tarch::freeMemory(tempFluxXL);
+  if (tempFluxYL!=nullptr)               tarch::freeMemory(tempFluxYL);
+  if (tempFluxZL!=nullptr)               tarch::freeMemory(tempFluxZL);
+  if (tempFluxXR!=nullptr)               tarch::freeMemory(tempFluxXR);
+  if (tempFluxYR!=nullptr)               tarch::freeMemory(tempFluxYR);
+  if (tempFluxZR!=nullptr)               tarch::freeMemory(tempFluxZR);
+  if (tempDX!=nullptr) tarch::freeMemory(tempDX);
+  if (tempDY!=nullptr) tarch::freeMemory(tempDY);
+  if (tempDZ!=nullptr) tarch::freeMemory(tempDZ);
+  if (tempEigenvalueX!=nullptr)         tarch::freeMemory(tempEigenvalueX);
+  if (tempEigenvalueY!=nullptr)         tarch::freeMemory(tempEigenvalueY);
+  if (tempEigenvalueZ!=nullptr)         tarch::freeMemory(tempEigenvalueZ);
+  tarch::freeMemory(timeDerivative);
+  tarch::freeMemory(QfaceXneg);
+  tarch::freeMemory(QfaceXpos);
+  tarch::freeMemory(QfaceYneg);
+  tarch::freeMemory(QfaceYpos);
+  tarch::freeMemory(QfaceZneg);
+  tarch::freeMemory(QfaceZpos);
 }
 

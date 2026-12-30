@@ -2,7 +2,7 @@
 
 #include "tarch/accelerator/accelerator.h"
 #if not defined(GPUOffloadingOff)
-#include "tarch/memory/MemoryManager.h"
+#include "tarch/memory/memory.h"
 #endif
 
 #include <algorithm>
@@ -10,9 +10,9 @@
 
 {{NAMESPACE | join("::")}}::{{CLASSNAME}}::{{CLASSNAME}}():
   _dataSmartPointer(
-    tarch::allocateMemory< {{FLOAT_TYPE}} >( {{MPI_ELEMENTS_PER_FLOAT}}*Cardinality, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle ),
+    tarch::allocateMemory< {{FLOAT_TYPE}} >( {{MPI_ELEMENTS_PER_FLOAT}}*Cardinality, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle ),
     [] (auto p) {
-      tarch::freeMemory( p, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
+      tarch::freeMemory( p, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
     }
   ) {
   value = _dataSmartPointer.get();
@@ -23,7 +23,7 @@
   _dataSmartPointer(
     nullptr,
     [] (auto p) {
-      tarch::freeMemory( p, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
+      tarch::freeMemory( p, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
     }
   ) {
   value = nullptr;
@@ -42,9 +42,9 @@
 #if not defined(GPUOffloadingOff)
 void {{NAMESPACE | join("::")}}::{{CLASSNAME}}::reallocateOnDevice(int deviceNumber) {
   _dataSmartPointer = std::shared_ptr<double[]>(
-    tarch::memory::MemoryManager::getInstance().allocate<double>(Cardinality, deviceNumber), 
+    tarch::allocateMemory<double>(Cardinality, deviceNumber), 
     [deviceNumber] (auto p) { 
-      tarch::memory::MemoryManager::getInstance().free(p, deviceNumber); 
+      tarch::freeMemory(p, deviceNumber); 
     }
   );
   value = _dataSmartPointer.get();
@@ -61,9 +61,9 @@ void {{NAMESPACE | join("::")}}::{{CLASSNAME}}::clone(const {{CLASSNAME}}& other
 
   if (other.value!=nullptr) {
     _dataSmartPointer = std::shared_ptr< {{FLOAT_TYPE}}[] >(
-      tarch::allocateMemory< {{FLOAT_TYPE}} >( {{MPI_ELEMENTS_PER_FLOAT}}*Cardinality, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle ),
+      tarch::allocateMemory< {{FLOAT_TYPE}} >( {{MPI_ELEMENTS_PER_FLOAT}}*Cardinality, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle ),
       [] (auto p) {
-        tarch::freeMemory( p, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
+        tarch::freeMemory( p, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
       }
     );
     value = _dataSmartPointer.get();

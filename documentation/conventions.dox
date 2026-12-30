@@ -223,14 +223,12 @@ tarch::allocateMemory(), and release the data with the same flag:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 double* data = tarch::allocateMemory<double>(
-  count, tarch::MemoryLocation::Heap,
-  tarch::accelerator::Device::HostDevice,
+  count, tarch::accelerator::Device::HostDevice,
   tarch::memory::AllocationMode::Recycle
 );
 ...
 tarch::freeMemory(
-  data, tarch::MemoryLocation::Heap,
-  tarch::accelerator::Device::HostDevice,
+  data, tarch::accelerator::Device::HostDevice,
   tarch::memory::AllocationMode::Recycle
 );
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -238,8 +236,9 @@ tarch::freeMemory(
 __Compute kernels__ (patch and DG kernels, Riemann solvers, reconstruction,
 interpolation and restriction, linear algebra, and what the DSLs generate for them)
 decide themselves how they handle their memory. Without a flag,
-tarch::allocateMemory() allocates through the system. The host kernels which
-Peano's DSLs generate have decided to use the pool for their temporaries.
+tarch::allocateMemory() draws from the pool, too. Pass
+tarch::memory::AllocationMode::Native to get data from the system. The host
+kernels which Peano's DSLs generate use the pool for their temporaries.
 
  - A pointer is released with the mode of its allocation. Releasing pooled data
    through `delete[]`, `std::free()` or tarch::freeMemory() without the flag corrupts
@@ -250,9 +249,9 @@ Peano's DSLs generate have decided to use the pool for their temporaries.
    keep `new`.
  - Single objects, standard containers, one-off setup code and memory of third-party
    libraries are not covered.
- - The pool serves tarch::MemoryLocation::Heap only. Device memory comes from
-   tarch::memory::MemoryManager, too, through its routines with a device
-   argument. Do not call tarch::accelerator::GPUMemoryManager directly.
+ - Device memory comes from the same routines: pass the number of the
+   accelerator as tarch::MemoryLocation. Do not call the managers of
+   tarch::accelerator directly. See the namespace tarch::memory for an overview.
  - The pool keeps blocks and reuses them for requests of a similar size. Check
    tarch::memory::MemoryManager::getAllocatedMemory() if the size of your
    arrays changes from call to call.

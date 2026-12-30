@@ -1,6 +1,7 @@
 # ADR 0003: An interface for memory managers, with a standard pool for main memory
 
-Status: proposed
+Status: proposed. ADR 0004 replaces the interface and the class table below; the
+standard pool and the measurements stand.
 Date: 2026-12-23
 
 ## Context

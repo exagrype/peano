@@ -31,11 +31,6 @@ class tarch::memory::tests::PMRMemoryManagerTest: public tarch::tests::TestCase 
     void testAlignmentAndPadding();
 
     /**
-     * With AllocationMode::Native, the manager books nothing.
-     */
-    void testNativeMode();
-
-    /**
      * clear() releases the pool only once no block is in use.
      */
     void testClear();

@@ -418,12 +418,10 @@ void toolbox::blockstructured::interpolateHaloLayer_AoS_piecewise_constant(
 #endif
 
     double* leftAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
     double* rightAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
 
     tarch::la::Vector<Dimensions, int>
@@ -457,8 +455,8 @@ void toolbox::blockstructured::interpolateHaloLayer_AoS_piecewise_constant(
       fineGridFaceValues
     );
 
-    tarch::freeMemory(leftAdjacentPatchData, tarch::MemoryLocation::Heap);
-    tarch::freeMemory(rightAdjacentPatchData, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(leftAdjacentPatchData);
+    tarch::freeMemory(rightAdjacentPatchData);
   } else {
     interpolateHaloLayer_AoS_piecewise_constant(
       marker,
@@ -643,12 +641,10 @@ void toolbox::blockstructured::
 #endif
 
     double* leftAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
     double* rightAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
 
     tarch::la::Vector<Dimensions, int>
@@ -684,8 +680,8 @@ void toolbox::blockstructured::
       fineGridFaceValues
     );
 
-    tarch::freeMemory(leftAdjacentPatchData, tarch::MemoryLocation::Heap);
-    tarch::freeMemory(rightAdjacentPatchData, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(leftAdjacentPatchData);
+    tarch::freeMemory(rightAdjacentPatchData);
   } else {
     interpolateHaloLayer_AoS_linear_with_constant_extrapolation(
       marker,
@@ -849,12 +845,10 @@ void toolbox::blockstructured::
 #endif
 
     double* leftAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
     double* rightAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
 
     tarch::la::Vector<Dimensions, int>
@@ -890,8 +884,8 @@ void toolbox::blockstructured::
       fineGridFaceValues
     );
 
-    tarch::freeMemory(leftAdjacentPatchData, tarch::MemoryLocation::Heap);
-    tarch::freeMemory(rightAdjacentPatchData, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(leftAdjacentPatchData);
+    tarch::freeMemory(rightAdjacentPatchData);
   } else {
     interpolateHaloLayer_AoS_linear_with_linear_extrapolation(
       marker,
@@ -1026,12 +1020,10 @@ void toolbox::blockstructured::
 #endif
 
     double* leftAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
     double* rightAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
 
     tarch::la::Vector<Dimensions, int>
@@ -1067,8 +1059,8 @@ void toolbox::blockstructured::
       fineGridFaceValues
     );
 
-    tarch::freeMemory(leftAdjacentPatchData, tarch::MemoryLocation::Heap);
-    tarch::freeMemory(rightAdjacentPatchData, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(leftAdjacentPatchData);
+    tarch::freeMemory(rightAdjacentPatchData);
   } else {
     interpolateHaloLayer_AoS_linear_with_constant_extrapolation_and_linear_normal_interpolation(
       marker,
@@ -1207,12 +1199,10 @@ void toolbox::blockstructured::
 #endif
 
     double* leftAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
     double* rightAdjacentPatchData = tarch::allocateMemory<double>(
-      patchSize * unknowns,
-      tarch::MemoryLocation::Heap
+      patchSize * unknowns
     );
 
     tarch::la::Vector<Dimensions, int>
@@ -1248,8 +1238,8 @@ void toolbox::blockstructured::
       fineGridFaceValues
     );
 
-    tarch::freeMemory(leftAdjacentPatchData, tarch::MemoryLocation::Heap);
-    tarch::freeMemory(rightAdjacentPatchData, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(leftAdjacentPatchData);
+    tarch::freeMemory(rightAdjacentPatchData);
   } else {
     interpolateHaloLayer_AoS_linear_with_linear_extrapolation_and_linear_normal_interpolation(
       marker,
@@ -1577,8 +1567,8 @@ void toolbox::blockstructured::
                               - normalisedSourcePosition)
                              * (double)numberOfDoFsPerAxisInSourcePatch;
 
-      double* matrixData = new double
-        [destinationDimensionsProduct * numberOfDerivatives];
+      // destinationMatrix takes over the data and releases it
+      double* matrixData = tarch::allocateMemory<double>(destinationDimensionsProduct * numberOfDerivatives);
       int writeIndex = 0;
 
       dfor(localDestinationVolume, destinationSpan) {

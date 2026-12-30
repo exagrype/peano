@@ -19,8 +19,8 @@
 
 #define LittleEndian
 
-#if !defined(AlignmentOnHeap)
-#define AlignmentOnHeap 16
+#if !defined(AlignmentOnHeap) && !defined(noAlignmentOnHeap)
+#define AlignmentOnHeap 64
 #endif
 
 #if PeanoDebug == 0

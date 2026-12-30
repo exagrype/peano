@@ -4,6 +4,7 @@
 
 #include "tarch/logging/Log.h"
 #include "tarch/memory/AbstractMemoryManager.h"
+#include "tarch/memory/Alignment.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 
 #include <cstddef>
@@ -20,7 +21,7 @@ namespace tarch {
 } // namespace tarch
 
 /**
- * Manager with a free list of its own per block size and device
+ * Pooling manager with a free list of its own per block size and location
  *
  * This was tarch::memory::MemoryManager before the latter moved to the
  * standard library's pool. We keep it for two reasons:
@@ -30,54 +31,33 @@ namespace tarch {
  *   standard pool resources do not.
  * - It serves as baseline to assess the standard pool.
  *
- * This is no singleton. free() moves a block into the free list
- * of its size. A single lock protects all lists. A subclass only has to specify
- * where new pages (memory blocks) come from and how they are returned, see
- * acquirePage() and releasePage().
- *
- * The bookkeeping distinguishes memory spaces through a DeviceKey, as a
- * subclass has to keep the pages of different devices apart. The routines of
- * AbstractMemoryManager serve main memory only. A subclass for devices uses
- * the protected routines which accept a DeviceKey.
+ * free() moves a block into the free list of its size. A single lock protects
+ * all lists. A subclass only has to specify where new pages (memory blocks)
+ * come from and how they are returned, see acquirePage() and releasePage().
+ * The public routines of this class serve main memory only. A subclass for
+ * devices uses grabPage() and returnPage().
  *
  * All operations are thread-safe.
- *
- * The path of an allocation through the manager and its subclass:
  *
  * @dot
  * digraph ManualPooledMemoryManager {
  *   rankdir=LR;
  *   node [shape=box, fontsize=10];
  *   host_call [label="allocateRawData()"];
- *   device  [label="GPUMemoryManager"];
- *   mode    [label="AllocationMode?"];
- *   grab    [label="grabPage()"];
- *   free    [label="free page of\nthis size?"];
- *   recycle [label="recycle it"];
- *   acquire [label="acquirePage()"];
- *   host    [label="new[]"];
- *   gpu     [label="omp_target_alloc() or\nsycl::malloc_device()"];
- *   host_call -> mode;
- *   device  -> mode;
- *   mode    -> grab    [label="Recycle"];
- *   mode    -> acquire [label="Native"];
+ *   device    [label="GPUMemoryManager"];
+ *   grab      [label="grabPage()"];
+ *   free      [label="free page of\nthis size?"];
+ *   recycle   [label="recycle it"];
+ *   acquire   [label="acquirePage()"];
+ *   host_call -> grab;
+ *   device  -> grab;
  *   grab    -> free;
  *   free    -> recycle [label="yes"];
  *   free    -> acquire [label="no"];
- *   acquire -> host    [label="ManualPooledMemoryManager"];
- *   acquire -> gpu     [label="its pool"];
  * }
  * @enddot
  */
 class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMemoryManager {
-  protected:
-    /**
-     * Identifies a memory space. For main memory and OpenMP offloading, it is
-     * the device number. The SYCL variant of the GPUMemoryManager uses the
-     * address of the queue.
-     */
-    typedef std::intptr_t DeviceKey;
-
   private:
     static tarch::logging::Log _log;
 
@@ -92,15 +72,20 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
      */
     typedef std::unordered_map<void*, std::size_t> UsedPages;
 
-    struct DeviceMemory {
+    struct LocationMemory {
       FreePages freePages;
       UsedPages usedPages;
     };
 
     /**
-     * Map from device onto memory
+     * Map from location onto memory
      */
-    std::map<DeviceKey, DeviceMemory> _deviceMemory;
+    std::map<MemoryLocation, LocationMemory> _memory;
+
+    /**
+     * Alignment of the blocks in main memory.
+     */
+    const std::size_t _alignment;
 
     mutable tarch::multicore::BooleanSemaphore _semaphore;
 
@@ -120,24 +105,26 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
     #endif
 
   public:
-    ManualPooledMemoryManager() = default;
+    /**
+     * @param alignment Of each block in main memory, a power of two, or zero for
+     *   none.
+     */
+    explicit ManualPooledMemoryManager(std::size_t alignment = DefaultAlignment);
 
   protected:
     /**
-     * Create a new page through the system's routines. With
-     * AllocationMode::Recycle, the caller holds the manager's semaphore. With
-     * AllocationMode::Native, it does not, i.e. the routine has to be
-     * thread-safe.
+     * Create a new page through the system's routines. The caller holds the
+     * manager's semaphore.
      *
-     * @return Pointer to size bytes, aligned to AlignmentOnHeap in main
-     *   memory. It must not be nullptr.
+     * @return Pointer to size bytes, aligned in main memory. It must not be
+     *   nullptr.
      */
-    virtual void* acquirePage(std::size_t size, DeviceKey device);
+    virtual void* acquirePage(std::size_t size, MemoryLocation location);
 
     /**
      * Counterpart of acquirePage().
      */
-    virtual void releasePage(void* page, DeviceKey device);
+    virtual void releasePage(void* page, MemoryLocation location);
 
     /**
      * Grab a page of a given size, i.e. recycle a free one or invoke
@@ -146,27 +133,13 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
      * without free(). We report this, as the manager would otherwise file the
      * page under a wrong size later on.
      */
-    void* grabPage(std::size_t size, DeviceKey device);
+    void* grabPage(std::size_t size, MemoryLocation location);
 
     /**
      * Hand a page back to the manager, such that grabPage() can reuse it.
+     * Passing in a nullptr is fine.
      */
-    void returnPage(void* page, DeviceKey device);
-
-    /**
-     * Serve a request on a memory space, see allocateRawData(). With Recycle,
-     * this is grabPage(), with Native acquirePage().
-     */
-    void* allocateOnDevice(
-      std::size_t size, DeviceKey device, AllocationMode mode
-    );
-
-    /**
-     * Counterpart of allocateOnDevice(). Passing in a nullptr is fine. In
-     * builds with PeanoDebug>=1, we report a recycled page which is freed as
-     * Native one.
-     */
-    void freeOnDevice(void* pointer, DeviceKey device, AllocationMode mode);
+    void returnPage(void* page, MemoryLocation location);
 
   public:
     /**
@@ -177,24 +150,10 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
     ~ManualPooledMemoryManager() override;
 
     void* allocateRawData(
-      std::size_t size, AllocationMode mode = AllocationMode::Recycle
+      std::size_t size, MemoryLocation location = tarch::accelerator::Device::HostDevice
     ) override;
 
-    void* allocateRawData(
-      std::size_t    size,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void free(
-      void* pointer, AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void free(
-      void*          pointer,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) override;
+    void free(void* pointer, MemoryLocation location = tarch::accelerator::Device::HostDevice) override;
 
     void clear() override;
 
@@ -205,12 +164,4 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
     #endif
 
     std::string toString() const override;
-
-    void copyData(
-      void*       destination,
-      void*       source,
-      std::size_t length,
-      DeviceType  destinationDevice,
-      DeviceType  sourceDevice
-    ) override;
 };

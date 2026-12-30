@@ -915,16 +915,13 @@ void toolbox::blockstructured::tests::IandRInMatricesTest::
                        * 2;
 
   double* coarseData = tarch::allocateMemory<double>(
-    faceSize,
-    tarch::MemoryLocation::Heap
+    faceSize
   );
   double* fineDataTensorProduct = tarch::allocateMemory<double>(
-    faceSize,
-    tarch::MemoryLocation::Heap
+    faceSize
   );
   double* fineDataMatrix = tarch::allocateMemory<double>(
-    faceSize,
-    tarch::MemoryLocation::Heap
+    faceSize
   );
   for (int n = 0; n < faceSize; n++)
             fineDataTensorProduct[n] = 0;
@@ -1069,9 +1066,9 @@ void toolbox::blockstructured::tests::IandRInMatricesTest::
     }
   }
 
-  tarch::freeMemory(coarseData, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(fineDataTensorProduct, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(fineDataMatrix, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(coarseData);
+  tarch::freeMemory(fineDataTensorProduct);
+  tarch::freeMemory(fineDataMatrix);
 }
 
 
@@ -1371,16 +1368,13 @@ void toolbox::blockstructured::tests::IandRInMatricesTest::
                        * 2;
 
   double* fineData = tarch::allocateMemory<double>(
-    faceSize,
-    tarch::MemoryLocation::Heap
+    faceSize
   );
   double* coarseDataTensorProduct = tarch::allocateMemory<double>(
-    faceSize,
-    tarch::MemoryLocation::Heap
+    faceSize
   );
   double* coarseDataMatrix = tarch::allocateMemory<double>(
-    faceSize,
-    tarch::MemoryLocation::Heap
+    faceSize
   );
 
   for (int n = 0; n < faceSize; n++)
@@ -1533,7 +1527,7 @@ void toolbox::blockstructured::tests::IandRInMatricesTest::
     }
   }
 
-  tarch::freeMemory(fineData, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(coarseDataTensorProduct, tarch::MemoryLocation::Heap);
-  tarch::freeMemory(coarseDataMatrix, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(fineData);
+  tarch::freeMemory(coarseDataTensorProduct);
+  tarch::freeMemory(coarseDataMatrix);
 }

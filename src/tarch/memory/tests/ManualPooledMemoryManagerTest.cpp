@@ -7,8 +7,6 @@
 #include <thread>
 #include <vector>
 
-using tarch::memory::AllocationMode;
-
 namespace {
   class CountingMemoryManager: public tarch::memory::ManualPooledMemoryManager {
   private:
@@ -16,14 +14,14 @@ namespace {
     int& _releasedPages;
 
   protected:
-    void* acquirePage(std::size_t size, DeviceKey device) override {
+    void* acquirePage(std::size_t size, tarch::MemoryLocation location) override {
       _acquiredPages++;
-      return tarch::memory::ManualPooledMemoryManager::acquirePage(size, device);
+      return tarch::memory::ManualPooledMemoryManager::acquirePage(size, location);
     }
 
-    void releasePage(void* page, DeviceKey device) override {
+    void releasePage(void* page, tarch::MemoryLocation location) override {
       _releasedPages++;
-      tarch::memory::ManualPooledMemoryManager::releasePage(page, device);
+      tarch::memory::ManualPooledMemoryManager::releasePage(page, location);
     }
 
   public:
@@ -45,7 +43,6 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::run() {
   testMethod(testRecyclePages);
   testMethod(testAlignmentAndPadding);
   testMethod(testSeparateDevices);
-  testMethod(testNativeMode);
   testMethod(testClearKeepsUsedPages);
   testMethod(testDestructorOfSubclass);
   testMethod(testConcurrentUse);
@@ -76,6 +73,7 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testRecyclePages() {
 #endif
 }
 
+#if defined(AlignmentOnHeap)
 void tarch::memory::tests::ManualPooledMemoryManagerTest::testAlignmentAndPadding() {
   int                   acquired = 0;
   int                   released = 0;
@@ -108,6 +106,9 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testAlignmentAndPaddin
   validateEquals(acquired, 1);
   manager.free(again);
 }
+#else
+void tarch::memory::tests::ManualPooledMemoryManagerTest::testAlignmentAndPadding() {}
+#endif
 
 void tarch::memory::tests::ManualPooledMemoryManagerTest::testSeparateDevices() {
   int                   acquired = 0;
@@ -121,43 +122,6 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testSeparateDevices() 
   validate(onSecondDevice != onFirstDevice);
   validateEquals(acquired, 2);
   manager.returnPage(onSecondDevice, 1);
-}
-
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testNativeMode() {
-  int                   acquired = 0;
-  int                   released = 0;
-  CountingMemoryManager manager(acquired, released);
-
-  double* first = manager.allocate<double>(100, AllocationMode::Native);
-  validate(reinterpret_cast<std::uintptr_t>(first) % AlignmentOnHeap == 0);
-  first[99] = 1.0;
-  validateEquals(acquired, 1);
-#if defined(MemoryUsageStatistics)
-  validateEquals(manager.getUsedMemory(), static_cast<std::size_t>(0));
-#endif
-  validateEquals(manager.getAllocatedMemory(), static_cast<std::size_t>(0));
-
-  manager.free(first, AllocationMode::Native);
-  validateEquals(released, 1);
-
-  // No recycling: the next request goes to the system again
-  void* second = manager.allocateRawData(800, AllocationMode::Native);
-  validateEquals(acquired, 2);
-  manager.free(second, AllocationMode::Native);
-  manager.free(nullptr, AllocationMode::Native);
-  validateEquals(released, 2);
-
-  // Both modes can be used side by side
-  double* recycled = manager.allocate<double>(100);
-  double* native   = manager.allocate<double>(100, AllocationMode::Native);
-  validate(recycled != native);
-  manager.free(native, AllocationMode::Native);
-  manager.free(recycled);
-  validateEquals(released, 3);
-#if defined(MemoryUsageStatistics)
-  validateEquals(manager.getUsedMemory(), static_cast<std::size_t>(0));
-#endif
-  validate(manager.getAllocatedMemory() > 0);
 }
 
 void tarch::memory::tests::ManualPooledMemoryManagerTest::testClearKeepsUsedPages() {

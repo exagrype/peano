@@ -331,10 +331,10 @@ themselves can use more than one core.
 ### The code fails to use aligned data
 
 See general remarks in documentation of tarch::allocateMemory() and
-tarch::MemoryLocation.
+the namespace tarch::memory.
 
 @see tarch::allocateMemory()
-@see tarch::MemoryLocation
+@see tarch::memory
 
 ### Adaptive mesh refinement is very expensive
 

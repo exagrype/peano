@@ -31,7 +31,7 @@ void toolbox::particles::memorypool::GlobalContinuousMemoryPool<T>::scatter() {
       container.push_back( new T( _gatheredDataPointer[i]) );
     }
 
-    tarch::freeMemory( _gatheredDataPointer, tarch::MemoryLocation::Heap );
+    tarch::freeMemory( _gatheredDataPointer );
     _gatheredDataPointer = nullptr;
   }
   else if (_globalMemoryPage!=UndefinedMemoryPage and not container.empty()) {
@@ -86,7 +86,7 @@ toolbox::particles::memorypool::GlobalContinuousMemoryPool<T>::scatterAndUpdateI
     container.clear();
     container.splice( container.begin(), newContainer );
 
-    tarch::freeMemory( _gatheredDataPointer, tarch::MemoryLocation::Heap );
+    tarch::freeMemory( _gatheredDataPointer );
     _gatheredDataPointer = nullptr;
 
     return result;
@@ -126,7 +126,7 @@ void toolbox::particles::memorypool::GlobalContinuousMemoryPool<T>::gather() {
 
     if ( _globalMemoryPage==UndefinedMemoryPage) {
       logDebug( "gather()", "have not been able to book page in continuous memory, so gather " << container.size() << " element(s) on heap" );
-      _gatheredDataPointer = tarch::allocateMemory<T>( container.size(), tarch::MemoryLocation::Heap );
+      _gatheredDataPointer = tarch::allocateMemory<T>( container.size() );
       int entry = 0;
       for (auto& p: container) {
         _gatheredDataPointer[entry] = *p;
