@@ -1,7 +1,7 @@
 #include "tarch/memory/tests/MemoryManagerTest.h"
 
 #include "tarch/memory/memory.h"
-#include "tarch/memory/ManualPooledMemoryManager.h"
+#include "tarch/memory/ManualMemoryPoolManager.h"
 #include "tarch/memory/MemoryManager.h"
 #include "tarch/memory/PMRMemoryManager.h"
 
@@ -72,7 +72,7 @@ void tarch::memory::tests::MemoryManagerTest::testResetMemoryManager() {
   tarch::memory::MemoryManager& dispatcher = tarch::memory::MemoryManager::getInstance();
   const int                     host       = tarch::accelerator::Device::HostDevice;
 
-  tarch::memory::ManualPooledMemoryManager* manualPool = new tarch::memory::ManualPooledMemoryManager();
+  tarch::memory::ManualMemoryPoolManager* manualPool = new tarch::memory::ManualMemoryPoolManager();
   dispatcher.resetMemoryManager(manualPool, host, AllocationMode::Recycle);
 
   double* data = dispatcher.allocate<double>(100, host, AllocationMode::Recycle);
@@ -85,8 +85,8 @@ void tarch::memory::tests::MemoryManagerTest::testResetMemoryManager() {
 #endif
 
   // Restore the default, which deletes manualPool
-#if defined(UseManualPooledMemoryManagerForHost)
-  tarch::memory::AbstractMemoryManager* defaultPool = new tarch::memory::ManualPooledMemoryManager();
+#if defined(UseManualMemoryPoolManagerForHost)
+  tarch::memory::AbstractMemoryManager* defaultPool = new tarch::memory::ManualMemoryPoolManager();
 #else
   tarch::memory::AbstractMemoryManager* defaultPool = new tarch::memory::PMRMemoryManager();
 #endif

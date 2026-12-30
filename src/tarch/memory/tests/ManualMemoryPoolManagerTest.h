@@ -7,17 +7,17 @@
 namespace tarch {
   namespace memory {
     namespace tests {
-      class ManualPooledMemoryManagerTest;
+      class ManualMemoryPoolManagerTest;
     }
   } // namespace memory
 } // namespace tarch
 
 /**
- * Tests the tarch::memory::ManualPooledMemoryManager. The tests work with a subclass of
+ * Tests the tarch::memory::ManualMemoryPoolManager. The tests work with a subclass of
  * their own, such that they can observe the pages. The subclass counts how many pages it
  * acquires and releases.
  */
-class tarch::memory::tests::ManualPooledMemoryManagerTest: public tarch::tests::TestCase {
+class tarch::memory::tests::ManualMemoryPoolManagerTest: public tarch::tests::TestCase {
   private:
     /**
      * A page which has been freed serves the next request of its size.
@@ -52,9 +52,9 @@ class tarch::memory::tests::ManualPooledMemoryManagerTest: public tarch::tests::
     void testConcurrentUse();
 
   public:
-    ManualPooledMemoryManagerTest();
+    ManualMemoryPoolManagerTest();
 
-    virtual ~ManualPooledMemoryManagerTest() {}
+    virtual ~ManualMemoryPoolManagerTest() {}
 
     virtual void run() override;
 

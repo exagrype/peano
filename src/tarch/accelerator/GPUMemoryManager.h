@@ -4,7 +4,7 @@
 #define GPU_MEMORY_MANAGER_H
 
 #include "tarch/accelerator/GPUNativeMemoryManager.h"
-#include "tarch/memory/ManualPooledMemoryManager.h"
+#include "tarch/memory/ManualMemoryPoolManager.h"
 
 namespace tarch {
   namespace accelerator {
@@ -31,7 +31,7 @@ namespace tarch {
  * serves devices only. The pointers handed out are device pointers, i.e. do not
  * use them on the host (unless the code uses unified shared memory).
  *
- * The bookkeeping is the one of tarch::memory::ManualPooledMemoryManager, of
+ * The bookkeeping is the one of tarch::memory::ManualMemoryPoolManager, of
  * which we hold an instance which takes its pages from a
  * GPUNativeMemoryManager.
  */
@@ -41,7 +41,7 @@ class tarch::accelerator::GPUMemoryManager:
     /**
      * Free lists whose pages live on the devices.
      */
-    class DevicePool: public tarch::memory::ManualPooledMemoryManager {
+    class DevicePool: public tarch::memory::ManualMemoryPoolManager {
       private:
         void* acquirePage(std::size_t size, tarch::MemoryLocation location) override;
         void  releasePage(void* page, tarch::MemoryLocation location) override;
@@ -49,8 +49,8 @@ class tarch::accelerator::GPUMemoryManager:
       public:
         GPUNativeMemoryManager device;
 
-        using tarch::memory::ManualPooledMemoryManager::grabPage;
-        using tarch::memory::ManualPooledMemoryManager::returnPage;
+        using tarch::memory::ManualMemoryPoolManager::grabPage;
+        using tarch::memory::ManualMemoryPoolManager::returnPage;
 
         /**
          * Invoke clear() while releasePage() is still available.

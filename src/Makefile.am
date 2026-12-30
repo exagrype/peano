@@ -61,7 +61,7 @@ Tarch_SOURCES = tarch/tarch.cpp \
 	tarch/accelerator/sycl/GPUNativeMemoryManager.cpp \
 	tarch/accelerator/hip/accelerator.cpp \
 	tarch/memory/AbstractMemoryManager.cpp \
-	tarch/memory/ManualPooledMemoryManager.cpp \
+	tarch/memory/ManualMemoryPoolManager.cpp \
 	tarch/memory/MemoryManager.cpp \
 	tarch/memory/NativeMemoryManager.cpp \
 	tarch/memory/memory.cpp \
@@ -152,7 +152,7 @@ Tarch_SOURCES = tarch/tarch.cpp \
 	tarch/mpi/DoubleMessage.cpp \
 	tarch/mpi/IntegerMessage.cpp \
 	tarch/mpi/StringMessage.cpp \
-	tarch/memory/tests/ManualPooledMemoryManagerTest.cpp \
+	tarch/memory/tests/ManualMemoryPoolManagerTest.cpp \
 	tarch/memory/tests/MemoryManagerTest.cpp \
 	tarch/memory/tests/NativeMemoryManagerTest.cpp \
 	tarch/memory/tests/PMRMemoryManagerTest.cpp \

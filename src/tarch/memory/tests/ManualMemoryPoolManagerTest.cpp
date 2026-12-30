@@ -1,6 +1,6 @@
-#include "tarch/memory/tests/ManualPooledMemoryManagerTest.h"
+#include "tarch/memory/tests/ManualMemoryPoolManagerTest.h"
 
-#include "tarch/memory/ManualPooledMemoryManager.h"
+#include "tarch/memory/ManualMemoryPoolManager.h"
 #include "tarch/multicore/multicore.h"
 
 #include <cstdint>
@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace {
-  class CountingMemoryManager: public tarch::memory::ManualPooledMemoryManager {
+  class CountingMemoryManager: public tarch::memory::ManualMemoryPoolManager {
   private:
     int& _acquiredPages;
     int& _releasedPages;
@@ -16,17 +16,17 @@ namespace {
   protected:
     void* acquirePage(std::size_t size, tarch::MemoryLocation location) override {
       _acquiredPages++;
-      return tarch::memory::ManualPooledMemoryManager::acquirePage(size, location);
+      return tarch::memory::ManualMemoryPoolManager::acquirePage(size, location);
     }
 
     void releasePage(void* page, tarch::MemoryLocation location) override {
       _releasedPages++;
-      tarch::memory::ManualPooledMemoryManager::releasePage(page, location);
+      tarch::memory::ManualMemoryPoolManager::releasePage(page, location);
     }
 
   public:
-    using tarch::memory::ManualPooledMemoryManager::grabPage;
-    using tarch::memory::ManualPooledMemoryManager::returnPage;
+    using tarch::memory::ManualMemoryPoolManager::grabPage;
+    using tarch::memory::ManualMemoryPoolManager::returnPage;
 
     CountingMemoryManager(int& acquiredPages, int& releasedPages):
       _acquiredPages(acquiredPages),
@@ -36,10 +36,10 @@ namespace {
   };
 } // namespace
 
-tarch::memory::tests::ManualPooledMemoryManagerTest::ManualPooledMemoryManagerTest():
-  TestCase("tarch::memory::ManualPooledMemoryManagerTest") {}
+tarch::memory::tests::ManualMemoryPoolManagerTest::ManualMemoryPoolManagerTest():
+  TestCase("tarch::memory::ManualMemoryPoolManagerTest") {}
 
-void tarch::memory::tests::ManualPooledMemoryManagerTest::run() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::run() {
   testMethod(testRecyclePages);
   testMethod(testAlignmentAndPadding);
   testMethod(testSeparateDevices);
@@ -48,7 +48,7 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::run() {
   testMethod(testConcurrentUse);
 }
 
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testRecyclePages() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testRecyclePages() {
   int                   acquired = 0;
   int                   released = 0;
   CountingMemoryManager manager(acquired, released);
@@ -74,7 +74,7 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testRecyclePages() {
 }
 
 #if defined(AlignmentOnHeap)
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testAlignmentAndPadding() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testAlignmentAndPadding() {
   int                   acquired = 0;
   int                   released = 0;
   CountingMemoryManager manager(acquired, released);
@@ -107,10 +107,10 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testAlignmentAndPaddin
   manager.free(again);
 }
 #else
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testAlignmentAndPadding() {}
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testAlignmentAndPadding() {}
 #endif
 
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testSeparateDevices() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testSeparateDevices() {
   int                   acquired = 0;
   int                   released = 0;
   CountingMemoryManager manager(acquired, released);
@@ -124,7 +124,7 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testSeparateDevices() 
   manager.returnPage(onSecondDevice, 1);
 }
 
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testClearKeepsUsedPages() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testClearKeepsUsedPages() {
   int                   acquired = 0;
   int                   released = 0;
   CountingMemoryManager manager(acquired, released);
@@ -147,7 +147,7 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testClearKeepsUsedPage
   validateEquals(manager.getAllocatedMemory(), static_cast<std::size_t>(0));
 }
 
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testDestructorOfSubclass() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testDestructorOfSubclass() {
   int acquired = 0;
   int released = 0;
   {
@@ -158,7 +158,7 @@ void tarch::memory::tests::ManualPooledMemoryManagerTest::testDestructorOfSubcla
   validateEquals(released, 1);
 }
 
-void tarch::memory::tests::ManualPooledMemoryManagerTest::testConcurrentUse() {
+void tarch::memory::tests::ManualMemoryPoolManagerTest::testConcurrentUse() {
   int                   acquired = 0;
   int                   released = 0;
   CountingMemoryManager manager(acquired, released);

@@ -16,7 +16,7 @@
 
 namespace tarch {
   namespace memory {
-    class ManualPooledMemoryManager;
+    class ManualMemoryPoolManager;
   }
 } // namespace tarch
 
@@ -40,7 +40,7 @@ namespace tarch {
  * All operations are thread-safe.
  *
  * @dot
- * digraph ManualPooledMemoryManager {
+ * digraph ManualMemoryPoolManager {
  *   rankdir=LR;
  *   node [shape=box, fontsize=10];
  *   host_call [label="allocateRawData()"];
@@ -57,7 +57,7 @@ namespace tarch {
  * }
  * @enddot
  */
-class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMemoryManager {
+class tarch::memory::ManualMemoryPoolManager: public tarch::memory::AbstractMemoryManager {
   private:
     static tarch::logging::Log _log;
 
@@ -109,7 +109,7 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
      * @param alignment Of each block in main memory, a power of two, or zero for
      *   none.
      */
-    explicit ManualPooledMemoryManager(std::size_t alignment = DefaultAlignment);
+    explicit ManualMemoryPoolManager(std::size_t alignment = DefaultAlignment);
 
   protected:
     /**
@@ -147,7 +147,7 @@ class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMe
      * own destructor: When we are within the destructor of the base class, the
      * overwritten routine is not available anymore.
      */
-    ~ManualPooledMemoryManager() override;
+    ~ManualMemoryPoolManager() override;
 
     void* allocateRawData(
       std::size_t size, MemoryLocation location = tarch::accelerator::Device::HostDevice

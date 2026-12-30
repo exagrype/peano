@@ -23,8 +23,8 @@ namespace tarch {
  * | host     | NativeMemoryManager                       | PMRMemoryManager                     |
  * | device   | tarch::accelerator::GPUNativeMemoryManager | tarch::accelerator::GPUMemoryManager |
  *
- * With the compile flag UseManualPooledMemoryManagerForHost (not set by
- * default), ManualPooledMemoryManager takes the place of PMRMemoryManager.
+ * With the compile flag UseManualMemoryPoolManagerForHost (not set by
+ * default), ManualMemoryPoolManager takes the place of PMRMemoryManager.
  * Without GPU offloading, there are no device managers. Code outside of this
  * package and its tests allocates through tarch::allocateMemory() and uses the
  * singleton for copyData() only. The singleton has no defaults, i.e. each
@@ -80,10 +80,10 @@ class tarch::memory::MemoryManager {
      * Replace one of the managers
      *
      * For example, this is how you switch the pool of main memory to the free
-     * lists of ManualPooledMemoryManager:
+     * lists of ManualMemoryPoolManager:
      *
      *     tarch::memory::MemoryManager::getInstance().resetMemoryManager(
-     *       new tarch::memory::ManualPooledMemoryManager(),
+     *       new tarch::memory::ManualMemoryPoolManager(),
      *       tarch::accelerator::Device::HostDevice,
      *       tarch::memory::AllocationMode::Recycle
      *     );

@@ -1,6 +1,6 @@
 // This file is part of the Peano project. For conditions of distribution and
 // use, please see the copyright notice at www.peano-framework.org
-#include "tarch/memory/ManualPooledMemoryManager.h"
+#include "tarch/memory/ManualMemoryPoolManager.h"
 
 #include "tarch/memory/memory.h"
 #include "tarch/Assertions.h"
@@ -10,22 +10,22 @@
 #include <new>
 #include <sstream>
 
-tarch::logging::Log tarch::memory::ManualPooledMemoryManager::_log(
-  "tarch::memory::ManualPooledMemoryManager"
+tarch::logging::Log tarch::memory::ManualMemoryPoolManager::_log(
+  "tarch::memory::ManualMemoryPoolManager"
 );
 
-tarch::memory::ManualPooledMemoryManager::ManualPooledMemoryManager(std::size_t alignment):
+tarch::memory::ManualMemoryPoolManager::ManualMemoryPoolManager(std::size_t alignment):
   _alignment(alignment) {}
 
-tarch::memory::ManualPooledMemoryManager::~ManualPooledMemoryManager() { clear(); }
+tarch::memory::ManualMemoryPoolManager::~ManualMemoryPoolManager() { clear(); }
 
-void* tarch::memory::ManualPooledMemoryManager::acquirePage(
+void* tarch::memory::ManualMemoryPoolManager::acquirePage(
   std::size_t size, [[maybe_unused]] MemoryLocation location
 ) {
   return _alignment == 0 ? ::operator new[](size) : ::operator new[](size, std::align_val_t(_alignment));
 }
 
-void tarch::memory::ManualPooledMemoryManager::releasePage(
+void tarch::memory::ManualMemoryPoolManager::releasePage(
   void* page, [[maybe_unused]] MemoryLocation location
 ) {
   if (_alignment == 0) {
@@ -35,7 +35,7 @@ void tarch::memory::ManualPooledMemoryManager::releasePage(
   }
 }
 
-void* tarch::memory::ManualPooledMemoryManager::grabPage(
+void* tarch::memory::ManualMemoryPoolManager::grabPage(
   std::size_t size, MemoryLocation location
 ) {
   assertion1(size > 0, location);
@@ -74,7 +74,7 @@ void* tarch::memory::ManualPooledMemoryManager::grabPage(
   return result;
 }
 
-void tarch::memory::ManualPooledMemoryManager::returnPage(void* page, MemoryLocation location) {
+void tarch::memory::ManualMemoryPoolManager::returnPage(void* page, MemoryLocation location) {
   if (page == nullptr) {
     return;
   }
@@ -102,7 +102,7 @@ void tarch::memory::ManualPooledMemoryManager::returnPage(void* page, MemoryLoca
   #endif
 }
 
-void* tarch::memory::ManualPooledMemoryManager::allocateRawData(std::size_t size, MemoryLocation location) {
+void* tarch::memory::ManualMemoryPoolManager::allocateRawData(std::size_t size, MemoryLocation location) {
   assertion1(isHost(location), location);
   const std::size_t pageSize = _alignment == 0 ? size : tarch::padSizeToAlignment(size, _alignment);
   void*             result   = grabPage(pageSize, location);
@@ -112,12 +112,12 @@ void* tarch::memory::ManualPooledMemoryManager::allocateRawData(std::size_t size
   return result;
 }
 
-void tarch::memory::ManualPooledMemoryManager::free(void* pointer, MemoryLocation location) {
+void tarch::memory::ManualMemoryPoolManager::free(void* pointer, MemoryLocation location) {
   assertion1(isHost(location), location);
   returnPage(pointer, location);
 }
 
-void tarch::memory::ManualPooledMemoryManager::clear() {
+void tarch::memory::ManualMemoryPoolManager::clear() {
   tarch::multicore::Lock lock(_semaphore);
 
   for (auto& [location, locationMemory] : _memory) {
@@ -131,19 +131,19 @@ void tarch::memory::ManualPooledMemoryManager::clear() {
   }
 }
 
-std::size_t tarch::memory::ManualPooledMemoryManager::getAllocatedMemory() const {
+std::size_t tarch::memory::ManualMemoryPoolManager::getAllocatedMemory() const {
   tarch::multicore::Lock lock(_semaphore);
   return _allocatedMemory;
 }
 
 #if defined(MemoryUsageStatistics)
-std::size_t tarch::memory::ManualPooledMemoryManager::getUsedMemory() const {
+std::size_t tarch::memory::ManualMemoryPoolManager::getUsedMemory() const {
   tarch::multicore::Lock lock(_semaphore);
   return _usedMemory;
 }
 #endif
 
-std::string tarch::memory::ManualPooledMemoryManager::toString() const {
+std::string tarch::memory::ManualMemoryPoolManager::toString() const {
   tarch::multicore::Lock lock(_semaphore);
 
   std::ostringstream message;

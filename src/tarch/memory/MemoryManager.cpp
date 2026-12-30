@@ -4,8 +4,8 @@
 
 #include "tarch/Assertions.h"
 #include "tarch/memory/NativeMemoryManager.h"
-#if defined(UseManualPooledMemoryManagerForHost)
-#include "tarch/memory/ManualPooledMemoryManager.h"
+#if defined(UseManualMemoryPoolManagerForHost)
+#include "tarch/memory/ManualMemoryPoolManager.h"
 #else
 #include "tarch/memory/PMRMemoryManager.h"
 #endif
@@ -33,8 +33,8 @@ namespace {
 
 tarch::memory::MemoryManager::MemoryManager() {
   _hostManagers[toIndex(AllocationMode::Native)]  = new NativeMemoryManager();
-#if defined(UseManualPooledMemoryManagerForHost)
-  _hostManagers[toIndex(AllocationMode::Recycle)] = new ManualPooledMemoryManager();
+#if defined(UseManualMemoryPoolManagerForHost)
+  _hostManagers[toIndex(AllocationMode::Recycle)] = new ManualMemoryPoolManager();
 #else
   _hostManagers[toIndex(AllocationMode::Recycle)] = new PMRMemoryManager();
 #endif

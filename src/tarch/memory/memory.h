@@ -81,7 +81,7 @@ namespace tarch {
      interface [label="AbstractMemoryManager", style=bold];
      native    [label="NativeMemoryManager"];
      pmr       [label="PMRMemoryManager"];
-     manual    [label="ManualPooledMemoryManager"];
+     manual    [label="ManualMemoryPoolManager"];
      gpunative [label="GPUNativeMemoryManager"];
      gpu       [label="GPUMemoryManager"];
      pool      [label="GPUMemoryManager::DevicePool"];
@@ -99,7 +99,7 @@ namespace tarch {
    @enddot
 
    All managers but MemoryManager implement AbstractMemoryManager, and each
-   behaves in one way only. ManualPooledMemoryManager is not one of the four
+   behaves in one way only. ManualMemoryPoolManager is not one of the four
    defaults: it is the bookkeeping behind the device pool, and it can replace
    the host pool (MemoryManager::resetMemoryManager()), e.g. to compare the
    footprints.
@@ -163,7 +163,7 @@ namespace tarch {
      aligned          the pointer which you get, aligned, too
    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-   ManualPooledMemoryManager cannot write into device memory, so it keeps its
+   ManualMemoryPoolManager cannot write into device memory, so it keeps its
    books on the side: per location, a map of free pages per size and a map of
    the pages in use.
 
@@ -183,7 +183,7 @@ namespace tarch {
    |--------------------------------------|----------------------------------------------------|
    | -DAlignmentOnHeap=n                  | align data to n bytes (default: per compiler, 64)  |
    | -DnoAlignmentOnHeap                  | no alignment                                       |
-   | -DUseManualPooledMemoryManagerForHost | ManualPooledMemoryManager pools for the host instead of PMRMemoryManager |
+   | -DUseManualMemoryPoolManagerForHost   | ManualMemoryPoolManager pools for the host instead of PMRMemoryManager   |
 
    Neither flag is an option of configure or CMake: pass them through the
    compiler flags.

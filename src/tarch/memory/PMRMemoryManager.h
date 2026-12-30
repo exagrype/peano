@@ -41,7 +41,7 @@ namespace tarch {
  *   straightaway;
  * - rounds each request up to one of its block sizes, which are far apart for
  *   big blocks. The footprint can hence be a multiple of the one of
- *   ManualPooledMemoryManager, see src/tarch/memory/adrs.
+ *   ManualMemoryPoolManager, see src/tarch/memory/adrs.
  *
  * @dot
  * digraph PMRMemoryManager {

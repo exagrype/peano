@@ -396,7 +396,7 @@ in the CMake configuration.
     slightly slower yet yields a smaller memory overhead, i.e. it recycles memory
     more aggressively than its C++ cousin. Activate it through 
   
-                -DUseManualPooledMemoryManagerForHost
+                -DUseManualMemoryPoolManagerForHost
                 
     The manual pool brings down the memory footpring to 30%-50% in some of our experiments.
   

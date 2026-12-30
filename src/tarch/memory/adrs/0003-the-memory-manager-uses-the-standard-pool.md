@@ -19,13 +19,13 @@ without a device argument:
 |-----------------------------|------------------------------------------------------------------------|
 | `MemoryManager`             | what most code uses; delegates by device to the next two               |
 | `PMRMemoryManager`          | main memory, `std::pmr::synchronized_pool_resource`                    |
-| `GPUMemoryManager`          | device memory; holds a `ManualPooledMemoryManager` for the bookkeeping |
-| `ManualPooledMemoryManager` | the former free lists; baseline for measurements                       |
+| `GPUMemoryManager`          | device memory; holds a `ManualMemoryPoolManager` for the bookkeeping   |
+| `ManualMemoryPoolManager`   | the former free lists; baseline for measurements                       |
 
 - `MemoryManager` is the only singleton. It owns one manager for the host and one
   for the devices.
 - `resetMemoryManager()` replaces either of them, e.g. to return to
-  `ManualPooledMemoryManager`.
+  `ManualMemoryPoolManager`.
 - Code calls `MemoryManager` only, for devices, too. `copyData()` is part of the
   interface and a plain `memcpy` in the managers of main memory.
 - `GPUMemoryManager` cannot use the standard pool: that writes its bookkeeping
@@ -43,7 +43,7 @@ Stand-alone benchmark, not an application: each thread allocates 256 blocks of
 thread; 200 rounds. icpx 2024.2 with `-xHost -O3`, libstdc++ of GCC 15, median of
 5 runs. Time per allocation plus free, and memory held at the end.
 
-| threads | freed by     | ManualPooledMemoryManager | PMRMemoryManager   |
+| threads | freed by     | ManualMemoryPoolManager   | PMRMemoryManager   |
 |---------|--------------|---------------------------|--------------------|
 | 2       | same thread  | 0.66 us,   159 MiB        | 0.27 us,   456 MiB |
 | 2       | other thread | 0.64 us,   159 MiB        | 0.51 us,   456 MiB |

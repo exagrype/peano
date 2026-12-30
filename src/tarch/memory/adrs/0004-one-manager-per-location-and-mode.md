@@ -33,8 +33,8 @@ which `allocateMemory()` ignored.
   compiler header in `tarch/compiler` sets its own value, for the time being 64
   everywhere. `noAlignmentOnHeap` leaves it undefined, which disables any
   alignment.
-- The compile flag `UseManualPooledMemoryManagerForHost` (off by default) makes
-  `ManualPooledMemoryManager` the pool of the host instead of
+- The compile flag `UseManualMemoryPoolManagerForHost` (off by default) makes
+  `ManualMemoryPoolManager` the pool of the host instead of
   `PMRMemoryManager`.
 - The singleton is constructed in front of all other static objects
   (`init_priority`), as static objects may now allocate memory through it.
