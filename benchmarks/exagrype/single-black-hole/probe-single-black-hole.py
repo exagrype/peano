@@ -67,7 +67,9 @@ def parse_arguments():
         metavar=("X", "Y", "Z"),
         help="End of the line.",
     )
-    parser.add_argument("--samples", type=int, default=200, help="Points along the line.")
+    parser.add_argument(
+        "--samples", type=int, default=200, help="Points along the line."
+    )
     parser.add_argument(
         "--output",
         default="profile.csv",
@@ -93,7 +95,11 @@ def snapshot_range(arguments):
 
 def list_snapshots(file_name):
     probe = tarch.plotter.api.output.PointProbe(
-        file_name=file_name, point=[0.0, 0.0, 0.0], output_file=os.devnull, start=0, end=sys.maxsize
+        file_name=file_name,
+        point=[0.0, 0.0, 0.0],
+        output_file=os.devnull,
+        start=0,
+        end=sys.maxsize,
     )
     probe.read_metadata()
     for i, snapshot in enumerate(probe.snapshots):
@@ -117,8 +123,17 @@ def probe_line(arguments, file_name):
                 a + lambda_ * (b - a) for a, b in zip(arguments.start, arguments.end)
             ]
             output = os.path.join(scratch, "probe.csv")
+            print(
+                f"Probe point {i + 1} of {arguments.samples} at "
+                f"x={point[0]:.4g}, y={point[1]:.4g}, z={point[2]:.4g}",
+                flush=True,
+            )
             probe = tarch.plotter.api.output.PointProbe(
-                file_name=file_name, point=point, output_file=output, start=start, end=end
+                file_name=file_name,
+                point=point,
+                output_file=output,
+                start=start,
+                end=end,
             )
             probe.display()
             with open(output) as csv_file:

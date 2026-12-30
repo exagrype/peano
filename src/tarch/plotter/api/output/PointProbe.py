@@ -1,6 +1,7 @@
 # This file is part of the Peano project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
-from .Visualiser import Visualiser
+from .Visualiser import SnapShot, Visualiser
+from ..inspect import read_header
 from ..input.PatchFileParser import unknown_names_from_description
 
 import csv
@@ -41,9 +42,10 @@ class PointProbe(Visualiser):
     This is not a visualiser but a postprocessing tool, but it reuses the
     whole meta file and snapshot logic of the Visualiser. Per snapshot,
     we parse only those patches which contain the probe point (@see
-    PatchContainsPoint), pick the finest one of them, and take the value
-    of the cell (for cell data) or of the nearest dof (for vertex data)
-    which contains the point. There is no interpolation.
+    PatchContainsPoint) and stop reading files as soon as the point is found
+    (@see parse_until_point_is_found()). We pick the finest patch, and take
+    the value of the cell (for cell data) or of the nearest dof (for vertex
+    data) which contains the point. There is no interpolation.
 
     The result is a csv file with one row per snapshot. The first column
     is the snapshot's time stamp, followed by all unknowns of all data
@@ -152,6 +154,51 @@ class PointProbe(Visualiser):
                 + ")"
             )
 
+    def _is_strictly_inside(self, patch):
+        return all(
+            patch.offset[d] + self.Tolerance * patch.size[d]
+            < self._point[d]
+            < patch.offset[d] + patch.size[d] * (1.0 - self.Tolerance)
+            for d in range(len(patch.offset))
+        )
+
+    def parse_until_point_is_found(self, snapshot):
+        """!
+        Parse the files of a snapshot one by one until the point is found
+
+        Plots hold unrefined cells only, i.e. patches do not overlap. Once the
+        point is strictly inside a patch, no other file can hold a better one.
+        A point on a face can be covered by patches of several files, so we
+        then read all of them. Data sets can be spread over several files,
+        so we need such a patch for each data set which the file headers name.
+
+        @param snapshot: SnapShot
+          The snapshot to probe.
+
+        ## Returns:
+
+        A dictionary from unknown name onto PatchFileData, as parse_snapshot()
+
+        """
+        missing = set()
+        for file_name in snapshot.filenames:
+            missing.update(read_header(file_name)[1])
+
+        result = {}
+        for file_name in snapshot.filenames:
+            partial_snapshot = SnapShot()
+            partial_snapshot.add_patch_file(file_name)
+            for unknown_name, data in self.parse_snapshot(partial_snapshot).items():
+                if unknown_name in result:
+                    result[unknown_name]._cell_data += data._cell_data
+                else:
+                    result[unknown_name] = data
+                if any(self._is_strictly_inside(patch) for patch in data._cell_data):
+                    missing.discard(unknown_name)
+            if not missing:
+                break
+        return result
+
     def process_snapshot(self, snapshot, i):
         """!
         Return (timestamp, dict from unknown name onto (number of unknowns,
@@ -159,7 +206,7 @@ class PointProbe(Visualiser):
         """
         if self.verbose:
             print(f"Probe snapshot {i} (t={snapshot.timestamp})")
-        data = self.parse_snapshot(snapshot)
+        data = self.parse_until_point_is_found(snapshot)
         result = {}
         for unknown_name, patch_file_data in data.items():
             result[unknown_name] = (
