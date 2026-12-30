@@ -124,17 +124,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
 
 
   __Template_EndTraversal = """
-  assertion1( _dataWriter!=nullptr, _treeNumber );
-  assertion1( _writer!=nullptr,     _treeNumber );
-
-  _dataWriter->close();
-  _writer->writeToFile();
-  
-  delete _dataWriter;
-  delete _writer;
-
-  _dataWriter = nullptr;
-  _writer     = nullptr;
+  ::tarch::plotter::griddata::blockstructured::closeSnapshotWriter(_writer, _dataWriter);
 """
 
     
@@ -187,13 +177,11 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   static int counter = -1;
   counter++;
 
-  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
-
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName, "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
+  _writer = ::tarch::plotter::griddata::blockstructured::createSnapshotWriter<::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter>(
+    Dimensions, "{{FILENAME}}", counter,
+    ::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
     {{TIMESTAMP}}
-  );    
+  );
       
   #if Dimensions==2
   {{MAPPING_2D}}
@@ -261,7 +249,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   def get_includes(self):
     return """
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
-#include "tarch/plotter/SnapshotFileName.h"
+#include "tarch/plotter/griddata/blockstructured/SnapshotWriter.h"
 #include "toolbox/blockstructured/Plot.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"
