@@ -1,14 +1,15 @@
 # This file is part of the Peano project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
 from .Visualiser import Visualiser
-from ..input.PatchFileParser import unknown_names_from_description
+from ..input.PatchFileParser import unknown_names_from_description, print_progress
 
+import os
 import re
 import vtk
 import time
 import traceback
 import multiprocessing
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 
 def prepare_2D_patches_unstructured_grid(
@@ -19,6 +20,7 @@ def prepare_2D_patches_unstructured_grid(
     description,
     is_data_associated_to_cell,
     mapping,
+    show_progress=False,
 ):
     """
     Prepare 2D patches in a unstructured grid for rendering
@@ -127,6 +129,9 @@ def prepare_2D_patches_unstructured_grid(
                     new_data.append(cell_data[p].subdomain_number)
                     data.InsertNextTuple(new_data)
 
+        if show_progress:
+            print_progress("Building grid", p + 1, len(cell_data))
+
     grid.SetPoints(points)
     grid.SetCells(vtk.VTK_PIXEL, cells)
 
@@ -139,7 +144,13 @@ def prepare_2D_patches_unstructured_grid(
 
 
 def prepare_3D_patches_unstructured_grid(
-    cell_data, dof, unknowns, description, is_data_associated_to_cell, mapping
+    cell_data,
+    dof,
+    unknowns,
+    description,
+    is_data_associated_to_cell,
+    mapping,
+    show_progress=False,
 ):
     """
     Prepare 3D patches in a unstructured grid for rendering
@@ -332,6 +343,9 @@ def prepare_3D_patches_unstructured_grid(
                         new_data.append(cell_data[p].subdomain_number)
                         data.InsertNextTuple(new_data)
 
+        if show_progress:
+            print_progress("Building grid", p + 1, len(cell_data))
+
     grid.SetPoints(points)
     grid.SetCells(vtk.VTK_VOXEL, cells)
 
@@ -482,7 +496,9 @@ class VTUUnstructuredGrid(Visualiser):
 
         For each unknown that we see on each cell/vertex, we
         produce an ordered list of VTUUnstructuredGrid files, and a PVD file
-        to glue them together.
+        to glue them together. We rewrite the PVD files after each snapshot
+        (@ref write_pvd_files), so the output can be inspected while the
+        conversion is still running.
         """
 
         super(VTUUnstructuredGrid, self).display()
@@ -499,17 +515,28 @@ class VTUUnstructuredGrid(Visualiser):
         self.show_progress = max_workers == 1
 
         start_time = time.time()
-        try:
-            filenames = {}
-            total_snapshots = len(self.snapshots)
-            completed_snapshots = 0
+        # Filenames per snapshot index. Parallel workers finish in any order.
+        results = {}
+        total_snapshots = len(self.snapshots)
+        any_relative_path_written = False
 
-            """
-            Here's how this loop works:
-              - call parse_and_render for each dataset
-              - this should write the VTUUnstructuredGrid file and return the filename it wrote
-              - we collect these filenames and then write the PVD files at the end
-            """
+        def add_result(index, result):
+            nonlocal any_relative_path_written
+            results[index] = result
+            filenames = {}
+            for i in sorted(results):
+                timestamp, written_filenames = results[i]
+                for unknown_name, file_name in written_filenames.items():
+                    filenames.setdefault(unknown_name, []).append(
+                        (timestamp, file_name)
+                    )
+            any_relative_path_written = self.write_pvd_files(filenames)
+            progress = (len(results) / total_snapshots) * 100
+            print(
+                f"Progress: {len(results)}/{total_snapshots} snapshots processed ({progress:.2f}%)"
+            )
+
+        try:
             if max_workers == 1:
                 # A process pool with exactly one worker buys no parallelism,
                 # and spinning one up at all touches Python's multiprocessing
@@ -522,10 +549,8 @@ class VTUUnstructuredGrid(Visualiser):
                 # snapshot directly in this process - no subprocess at all.
                 workers_used = 1
                 print("Processing snapshots sequentially (1 worker)")
-                results = [
-                    self.process_snapshot(snapshot, i)
-                    for i, snapshot in enumerate(self.snapshots)
-                ]
+                for i, snapshot in enumerate(self.snapshots):
+                    add_result(i, self.process_snapshot(snapshot, i))
             else:
                 # Explicitly use "spawn" rather than the platform default
                 # ("fork" on Linux): render.py is frequently run through
@@ -550,37 +575,21 @@ class VTUUnstructuredGrid(Visualiser):
                     print(
                         f"Processing snapshots in parallel using {workers_used} workers"
                     )
-                    # Loop over all the snapshots we detected whilst reading metadata
                     # Submit all snapshots to be processed in parallel
-                    futures = [
-                        executor.submit(self.process_snapshot, snapshot, i)
+                    futures = {
+                        executor.submit(self.process_snapshot, snapshot, i): i
                         for i, snapshot in enumerate(self.snapshots)
-                    ]
-                    results = [future.result() for future in futures]
-
-            for timestamp, written_filenames in results:
-                # Update filenames dictionary with the results from each snapshot
-                for unknown_name, file_name in written_filenames.items():
-                    if unknown_name not in filenames.keys():
-                        # Haven't seen the name of this unknown before
-                        filenames[unknown_name] = []
-                    # Add the vtu filename we've written to the list for this unknown
-                    filenames[unknown_name].append(
-                        (timestamp, file_name)
-                    )  # Assuming file_name is not a list
-
-                completed_snapshots += 1
-                progress = (completed_snapshots / total_snapshots) * 100
-                print(
-                    f"Progress: {completed_snapshots}/{total_snapshots} snapshots processed ({progress:.2f}%)"
-                )
+                    }
+                    for future in as_completed(futures):
+                        add_result(futures[future], future.result())
 
         except Exception as e:
             print("Got an exception: " + str(e))
             traceback.print_exc()
             print(
-                "Aborting: not all snapshots were rendered, so no .pvd file(s) will "
-                "be written. Re-run once the underlying problem above is fixed."
+                f"Aborting: only {len(results)} of {total_snapshots} snapshots were "
+                "rendered, and the .pvd file(s) only list these. Re-run once the "
+                "underlying problem above is fixed."
             )
             return
         end_time = time.time()
@@ -588,9 +597,39 @@ class VTUUnstructuredGrid(Visualiser):
         print(
             f"Completed in {end_time - start_time:.2f} seconds with {workers_used} workers"
         )
-        print(f"Dumped {sum([len(v) for _,v in filenames.items()])} datasets")
+        print(f"Dumped {sum(len(v) for _, v in results.values())} datasets")
 
-        # Next, we need to write a pvd "glue" file for each of these data series
+        if any_relative_path_written:
+            print("""
+WARNING: The conversion tool has processed a dataset stored in a different
+directory. If the resulting .pvd file(s)
+contains relative paths, you will have to copy it into the present working
+directory before you load the outcome into ParaView. Otherwise, ParaView
+will not be able to locate your actual data files.
+
+Alternatively, you can rerun the postprocessing and eliminate relative
+paths (see documentation/help of your conversion script).
+""")
+
+    def write_pvd_files(self, filenames):
+        """!
+
+        Write one PVD file per unknown, which glues its VTU files together
+
+        We write into a temporary file first and then rename it, so a reader
+        such as ParaView never sees a half-written PVD file.
+
+        ## Arguments:
+
+        @param filenames: dict
+          Maps each unknown name onto a list of (timestamp, VTU file name),
+          ordered by snapshot.
+
+        ## Returns:
+
+        True if a PVD file refers to a VTU file through a relative path.
+
+        """
         any_relative_path_written = False
         for unknown_name, file_data in filenames.items():
             # Make a copy of self.pvd file
@@ -611,25 +650,14 @@ class VTUUnstructuredGrid(Visualiser):
   </Collection>
 </VTKFile>
 """
-            # Finally, let's write this pvd file.
-            with open(
-                f"{self.output_directory}/{self._file_name}.{unknown_name}.pvd", "w"
-            ) as meta_file:
-                meta_file.write(pvd_file)
-
-        if any_relative_path_written:
-            print(
-                """
-WARNING: The conversion tool has processed a dataset stored in a different
-directory. If the resulting .pvd file(s)
-contains relative paths, you will have to copy it into the present working
-directory before you load the outcome into ParaView. Otherwise, ParaView
-will not be able to locate your actual data files.
-
-Alternatively, you can rerun the postprocessing and eliminate relative
-paths (see documentation/help of your conversion script).
-"""
+            pvd_file_name = (
+                f"{self.output_directory}/{self._file_name}.{unknown_name}.pvd"
             )
+            with open(pvd_file_name + ".tmp", "w") as meta_file:
+                meta_file.write(pvd_file)
+            os.replace(pvd_file_name + ".tmp", pvd_file_name)
+
+        return any_relative_path_written
 
     def display_single_file(self):
         snapshot = super(VTUUnstructuredGrid, self).display_single_file()
@@ -661,6 +689,16 @@ paths (see documentation/help of your conversion script).
         writer.SetDataModeToBinary()
         writer.SetFileName(file_name)
         writer.SetInputData(grid_data)
+        if self.show_progress:
+            # VTK reports the fraction written so far while it compresses
+            writer.AddObserver(
+                "ProgressEvent",
+                lambda caller, event: print_progress(
+                    f"Writing {file_name}",
+                    max(1, round(1000 * caller.GetProgress())),
+                    1000,
+                ),
+            )
         writer.Write()
         del writer  # Explicitly destroy object to speed up things
 
@@ -698,6 +736,7 @@ paths (see documentation/help of your conversion script).
                         unknown_data._description,
                         unknown_data._is_data_associated_to_cell,
                         unknown_data._mapping,
+                        self.show_progress,
                     )
                 else:
                     grid = prepare_3D_patches_unstructured_grid(
@@ -707,6 +746,7 @@ paths (see documentation/help of your conversion script).
                         unknown_data._description,
                         unknown_data._is_data_associated_to_cell,
                         unknown_data._mapping,
+                        self.show_progress,
                     )
                 name_unknowns(
                     grid,
