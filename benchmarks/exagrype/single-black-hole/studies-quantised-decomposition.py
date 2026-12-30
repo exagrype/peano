@@ -21,7 +21,7 @@ after the other). Each run is limited by a memory cap and a timeout.
     python3 studies-quantised-decomposition.py --work-directory studies-decomposition \\
         --meshes amr0 amr1 --trees 12 --threads 4 --repetitions 3
 
-Without --meshes, both meshes are used. The mesh files of AMR 1 are meshes/mesh-amr1.peano-patch-file.
+Without --meshes, both meshes are used. The mesh files of AMR 1 are illustrations/mesh-amr1.peano-patch-file.
 They have to match the run (--amr-levels 1, domain 172, volume size 1.2).
 
 """
@@ -92,7 +92,7 @@ def parse_arguments():
     )
     parser.add_argument(
         "--mesh-directory",
-        default=os.path.join(HERE, "meshes"),
+        default=os.path.join(HERE, "illustrations"),
         help="Directory with mesh-amr1.peano-patch-file (single-black-hole.py --plot-mesh), which has to match the mesh of the run",
     )
     parser.add_argument(

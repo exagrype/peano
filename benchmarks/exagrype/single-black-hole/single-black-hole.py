@@ -249,7 +249,7 @@ def parse_arguments():
     time.add_argument(
         "--plot-mesh",
         action="store_true",
-        help="Write one snapshot of the spacetree only (exahype2.api.PlotGrid, no solution data) at --first-checkpoint into the subdirectory meshes of the output directory.",
+        help="Write one snapshot of the spacetree only (exahype2.api.PlotGrid, no solution data) at --first-checkpoint into the subdirectory illustrations of the output directory.",
     )
     time.add_argument(
         "--plot-along-x-axis",
@@ -273,7 +273,7 @@ def parse_arguments():
     balancing.add_argument(
         "--mesh-file",
         default=None,
-        help="Index file of a mesh snapshot (the mesh-*.peano-patch-file which --plot-mesh writes into the subdirectory meshes). The offline load balancing decomposes this mesh instead of the regular one. The mesh has to be the one which the run constructs, i.e. use the same --domain-size, --volume-size, --patch-size and --amr-levels.",
+        help="Index file of a mesh snapshot (the mesh-*.peano-patch-file which --plot-mesh writes into the subdirectory illustrations). The offline load balancing decomposes this mesh instead of the regular one. The mesh has to be the one which the run constructs, i.e. use the same --domain-size, --volume-size, --patch-size and --amr-levels.",
     )
     balancing.add_argument(
         "--mesh-snapshot",
@@ -471,7 +471,7 @@ def create_numerical_scheme(solver, arguments):
                 solver,
                 first_plot_time_stamp=arguments.first_checkpoint,
                 time_in_between_plots=1.0e9,
-                output_path=os.path.join(arguments.output_directory, "meshes"),
+                output_path=os.path.join(arguments.output_directory, "illustrations"),
             )
         )
     if arguments.plot_interval > 0.0:

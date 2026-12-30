@@ -20,7 +20,7 @@ namespace tarch {
      *    its leading part, i.e. the path of the current directory ends with the
      *    first entries of the directory: the routine writes a warning and drops
      *    these entries. Within getting-started, getting-started/out becomes out,
-     *    and getting-started/meshes/out becomes meshes/out. A remaining
+     *    and getting-started/illustrations/out becomes illustrations/out. A remaining
      *    directory is handled like in the other two cases.
      * 3. Otherwise, the routine creates the directory, including its parents,
      *    and returns the name unaltered. If this fails, it writes an error and
@@ -29,7 +29,7 @@ namespace tarch {
      *    directory exists rather than whether our creation has succeeded.
      *
      * Subdirectories have to be covered by case 2: A plotter which creates
-     * getting-started/meshes from within getting-started also creates a nested
+     * getting-started/illustrations from within getting-started also creates a nested
      * getting-started, and all later outputs would end up in there, as their
      * directory then exists (case 1).
      *
