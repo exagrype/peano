@@ -54,6 +54,10 @@ The corresponding shift/lapse profile looks like:
 
 @image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr0-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
 
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png "Lapse, conformal factor phi and x-component of the shift along the x-axis on the regular mesh." width=100%
+
 
 <div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
 Mastering massive amounts of data quickly becomes tricky for these workloads, and often the postprocessing is as challenging as the simulation run in our day-to-day work.
@@ -94,6 +98,10 @@ The corresponding shift/lapse profile looks like:
 and indeed it now is not only smoother, it also clearly doesn't fade away that quickly.
 The numerical experiment is closer to reality although obviously still wrong in the sense that the black hole continues to fade away over time.
 
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr1.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with one level of adaptive mesh refinement." width=100%
+
 We also see that the code always takes the terminal time as the minimal time.
 It progresses the simulation until the time stamp becomes bigger as the terminal time stamp.
 As the time step size depends on the mesh size, it is no wonder that the two simulations do not agree exactly on the final time step.
@@ -107,5 +115,39 @@ If we study their outputs, we'll also observe that they do not even agree on the
  which brings down the memory footprint and might just be enough to get this experiment and 
  maybe even the next one through.
 </div>
+
+## AMR=2 setup
+
+With a second level of adaptive mesh refinement, we run 
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 --amr-levels 2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+which writes around 15 GByte of snapshots.
+A cut through the domain now looks as follows:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr2-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+
+The second level of refinement sits within the first one, directly around the black hole.
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr2-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+The minimum of the lapse is deeper than with one level and it fills in more
+slowly, while the shift grows stronger.
+At the boundary of the finest mesh, around |x|=5.3, the lapse shows a small kink.
+It is not part of the initial data, but builds up over time.
+
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr2.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with two levels of adaptive mesh refinement." width=100%
 
 */
