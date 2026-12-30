@@ -60,7 +60,7 @@ Tarch_SOURCES = tarch/tarch.cpp \
 	tarch/accelerator/sycl/GPUMemoryManager.cpp \
 	tarch/accelerator/hip/accelerator.cpp \
 	tarch/memory/AbstractMemoryManager.cpp \
-	tarch/memory/LegacyMemoryManager.cpp \
+	tarch/memory/ManualPooledMemoryManager.cpp \
 	tarch/memory/MemoryManager.cpp \
 	tarch/memory/memory.cpp \
 	tarch/memory/PMRMemoryManager.cpp \
@@ -150,7 +150,7 @@ Tarch_SOURCES = tarch/tarch.cpp \
 	tarch/mpi/DoubleMessage.cpp \
 	tarch/mpi/IntegerMessage.cpp \
 	tarch/mpi/StringMessage.cpp \
-	tarch/memory/tests/LegacyMemoryManagerTest.cpp \
+	tarch/memory/tests/ManualPooledMemoryManagerTest.cpp \
 	tarch/memory/tests/MemoryManagerTest.cpp \
 	tarch/memory/tests/PMRMemoryManagerTest.cpp \
 	tarch/mpi/tests/StringTest.cpp \

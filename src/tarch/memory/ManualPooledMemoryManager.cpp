@@ -1,4 +1,4 @@
-#include "tarch/memory/LegacyMemoryManager.h"
+#include "tarch/memory/ManualPooledMemoryManager.h"
 
 #include "tarch/memory/memory.h"
 #include "tarch/Assertions.h"
@@ -9,25 +9,25 @@
 #include <new>
 #include <sstream>
 
-tarch::logging::Log tarch::memory::LegacyMemoryManager::_log(
-  "tarch::memory::LegacyMemoryManager"
+tarch::logging::Log tarch::memory::ManualPooledMemoryManager::_log(
+  "tarch::memory::ManualPooledMemoryManager"
 );
 
-tarch::memory::LegacyMemoryManager::~LegacyMemoryManager() { clear(); }
+tarch::memory::ManualPooledMemoryManager::~ManualPooledMemoryManager() { clear(); }
 
-void* tarch::memory::LegacyMemoryManager::acquirePage(
+void* tarch::memory::ManualPooledMemoryManager::acquirePage(
   std::size_t size, [[maybe_unused]] DeviceKey device
 ) {
   return ::operator new[](size, std::align_val_t(AlignmentOnHeap));
 }
 
-void tarch::memory::LegacyMemoryManager::releasePage(
+void tarch::memory::ManualPooledMemoryManager::releasePage(
   void* page, [[maybe_unused]] DeviceKey device
 ) {
   ::operator delete[](page, std::align_val_t(AlignmentOnHeap));
 }
 
-void* tarch::memory::LegacyMemoryManager::grabPage(
+void* tarch::memory::ManualPooledMemoryManager::grabPage(
   std::size_t size, DeviceKey device
 ) {
   assertion1(size > 0, device);
@@ -66,7 +66,7 @@ void* tarch::memory::LegacyMemoryManager::grabPage(
   return result;
 }
 
-void tarch::memory::LegacyMemoryManager::returnPage(void* page, DeviceKey device) {
+void tarch::memory::ManualPooledMemoryManager::returnPage(void* page, DeviceKey device) {
   tarch::multicore::Lock lock(_semaphore);
 
   DeviceMemory& deviceMemory = _deviceMemory[device];
@@ -90,7 +90,7 @@ void tarch::memory::LegacyMemoryManager::returnPage(void* page, DeviceKey device
   #endif
 }
 
-void* tarch::memory::LegacyMemoryManager::allocateOnDevice(
+void* tarch::memory::ManualPooledMemoryManager::allocateOnDevice(
   std::size_t size, DeviceKey device, AllocationMode mode
 ) {
   if (mode == AllocationMode::Native) {
@@ -101,7 +101,7 @@ void* tarch::memory::LegacyMemoryManager::allocateOnDevice(
   return grabPage(size, device);
 }
 
-void tarch::memory::LegacyMemoryManager::freeOnDevice(
+void tarch::memory::ManualPooledMemoryManager::freeOnDevice(
   void* pointer, DeviceKey device, AllocationMode mode
 ) {
   if (pointer == nullptr) {
@@ -130,7 +130,7 @@ void tarch::memory::LegacyMemoryManager::freeOnDevice(
   releasePage(pointer, device);
 }
 
-void* tarch::memory::LegacyMemoryManager::allocateRawData(
+void* tarch::memory::ManualPooledMemoryManager::allocateRawData(
   std::size_t size, AllocationMode mode
 ) {
   if (mode == AllocationMode::Native) {
@@ -147,25 +147,25 @@ void* tarch::memory::LegacyMemoryManager::allocateRawData(
   return result;
 }
 
-void tarch::memory::LegacyMemoryManager::free(void* pointer, AllocationMode mode) {
+void tarch::memory::ManualPooledMemoryManager::free(void* pointer, AllocationMode mode) {
   freeOnDevice(pointer, accelerator::Device::HostDevice, mode);
 }
 
-void* tarch::memory::LegacyMemoryManager::allocateRawData(
+void* tarch::memory::ManualPooledMemoryManager::allocateRawData(
   std::size_t size, DeviceType device, AllocationMode mode
 ) {
   assertion1(isHost(device), size);
   return allocateRawData(size, mode);
 }
 
-void tarch::memory::LegacyMemoryManager::free(
+void tarch::memory::ManualPooledMemoryManager::free(
   void* pointer, DeviceType device, AllocationMode mode
 ) {
   assertion1(isHost(device), pointer);
   free(pointer, mode);
 }
 
-void tarch::memory::LegacyMemoryManager::clear() {
+void tarch::memory::ManualPooledMemoryManager::clear() {
   tarch::multicore::Lock lock(_semaphore);
 
   for (auto& [device, deviceMemory] : _deviceMemory) {
@@ -179,19 +179,19 @@ void tarch::memory::LegacyMemoryManager::clear() {
   }
 }
 
-std::size_t tarch::memory::LegacyMemoryManager::getAllocatedMemory() const {
+std::size_t tarch::memory::ManualPooledMemoryManager::getAllocatedMemory() const {
   tarch::multicore::Lock lock(_semaphore);
   return _allocatedMemory;
 }
 
 #if defined(MemoryUsageStatistics)
-std::size_t tarch::memory::LegacyMemoryManager::getUsedMemory() const {
+std::size_t tarch::memory::ManualPooledMemoryManager::getUsedMemory() const {
   tarch::multicore::Lock lock(_semaphore);
   return _usedMemory;
 }
 #endif
 
-std::string tarch::memory::LegacyMemoryManager::toString() const {
+std::string tarch::memory::ManualPooledMemoryManager::toString() const {
   tarch::multicore::Lock lock(_semaphore);
 
   std::ostringstream message;
@@ -204,7 +204,7 @@ std::string tarch::memory::LegacyMemoryManager::toString() const {
 }
 
 
-void tarch::memory::LegacyMemoryManager::copyData(
+void tarch::memory::ManualPooledMemoryManager::copyData(
   void* destination, void* source, std::size_t length, DeviceType, DeviceType
 ) {
   std::memcpy(destination, source, length);

@@ -5,7 +5,7 @@
 
 #include "tarch/multicore/multicore.h"
 
-#include "tarch/memory/LegacyMemoryManager.h"
+#include "tarch/memory/ManualPooledMemoryManager.h"
 
 namespace tarch {
   namespace accelerator {
@@ -34,7 +34,7 @@ namespace tarch {
  * queue with SYCL. The pointers handed out are device pointers, i.e. do not
  * use them on the host (unless the code uses unified shared memory).
  *
- * The bookkeeping is the one of tarch::memory::LegacyMemoryManager, of which
+ * The bookkeeping is the one of tarch::memory::ManualPooledMemoryManager, of which
  * we hold an instance which takes its pages from the device.
  */
 class tarch::accelerator::GPUMemoryManager:
@@ -43,15 +43,15 @@ class tarch::accelerator::GPUMemoryManager:
     /**
      * Free lists whose pages live on the devices.
      */
-    class DevicePool: public tarch::memory::LegacyMemoryManager {
+    class DevicePool: public tarch::memory::ManualPooledMemoryManager {
       private:
         void* acquirePage(std::size_t size, DeviceKey device) override;
         void  releasePage(void* page, DeviceKey device) override;
 
       public:
-        using tarch::memory::LegacyMemoryManager::DeviceKey;
-        using tarch::memory::LegacyMemoryManager::allocateOnDevice;
-        using tarch::memory::LegacyMemoryManager::freeOnDevice;
+        using tarch::memory::ManualPooledMemoryManager::DeviceKey;
+        using tarch::memory::ManualPooledMemoryManager::allocateOnDevice;
+        using tarch::memory::ManualPooledMemoryManager::freeOnDevice;
 
         /**
          * Invoke clear() while releasePage() is still available.

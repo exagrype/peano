@@ -33,7 +33,7 @@ namespace tarch {
  *   host   [label="PMRMemoryManager\n(one instance)"];
  *   device [label="GPUMemoryManager\n(one instance, GPU builds only)"];
  *   pool   [label="std::pmr::synchronized_pool_resource"];
- *   pages  [label="DevicePool\n(a LegacyMemoryManager)"];
+ *   pages  [label="DevicePool\n(a ManualPooledMemoryManager)"];
  *   caller -> facade [label="getInstance()"];
  *   facade -> host   [label="owns; no device,\nor device is the host"];
  *   facade -> device [label="owns; any other device"];
@@ -89,10 +89,10 @@ class tarch::memory::MemoryManager: public tarch::memory::AbstractMemoryManager 
      * Replace the manager of the host or of the devices
      *
      * For example, this is how you switch main memory to the free lists of
-     * LegacyMemoryManager:
+     * ManualPooledMemoryManager:
      *
      *     tarch::memory::MemoryManager::getInstance().resetMemoryManager(
-     *       new tarch::memory::LegacyMemoryManager(), tarch::accelerator::Device::HostDevice
+     *       new tarch::memory::ManualPooledMemoryManager(), tarch::accelerator::Device::HostDevice
      *     );
      *
      * The singleton takes over the ownership of the new manager, i.e. you must

@@ -1,7 +1,7 @@
 #include "tarch/memory/tests/MemoryManagerTest.h"
 
 #include "tarch/memory/memory.h"
-#include "tarch/memory/LegacyMemoryManager.h"
+#include "tarch/memory/ManualPooledMemoryManager.h"
 #include "tarch/memory/MemoryManager.h"
 #include "tarch/memory/PMRMemoryManager.h"
 
@@ -89,19 +89,19 @@ void tarch::memory::tests::MemoryManagerTest::testResetMemoryManager() {
 #if !defined(GPUOffloadingSYCL)
   tarch::memory::MemoryManager& dispatcher = tarch::memory::MemoryManager::getInstance();
 
-  tarch::memory::LegacyMemoryManager* legacy = new tarch::memory::LegacyMemoryManager();
-  dispatcher.resetMemoryManager(legacy, tarch::accelerator::Device::HostDevice);
+  tarch::memory::ManualPooledMemoryManager* manualPool = new tarch::memory::ManualPooledMemoryManager();
+  dispatcher.resetMemoryManager(manualPool, tarch::accelerator::Device::HostDevice);
 
   double* data = dispatcher.allocate<double>(100);
 #if defined(MemoryUsageStatistics)
-  validate(legacy->getUsedMemory() > 0);
+  validate(manualPool->getUsedMemory() > 0);
 #endif
   dispatcher.free(data);
 #if defined(MemoryUsageStatistics)
-  validateEquals(legacy->getUsedMemory(), 0);
+  validateEquals(manualPool->getUsedMemory(), 0);
 #endif
 
-  // Restore the default, which deletes legacy
+  // Restore the default, which deletes manualPool
   dispatcher.resetMemoryManager(new tarch::memory::PMRMemoryManager(), tarch::accelerator::Device::HostDevice);
 #endif
 }

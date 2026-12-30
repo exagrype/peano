@@ -67,14 +67,14 @@ namespace tarch {
  *   facade    [label="MemoryManager"];
  *   pmr       [label="PMRMemoryManager"];
  *   gpu       [label="GPUMemoryManager"];
- *   legacy    [label="LegacyMemoryManager"];
+ *   manual    [label="ManualPooledMemoryManager"];
  *   facade -> interface;
  *   pmr    -> interface;
  *   gpu    -> interface;
- *   legacy -> interface;
+ *   manual -> interface;
  *   facade -> pmr    [style=dashed, label="host", constraint=false];
  *   facade -> gpu    [style=dashed, label="device", constraint=false];
- *   gpu    -> legacy [style=dashed, label="bookkeeping", constraint=false];
+ *   gpu    -> manual [style=dashed, label="bookkeeping", constraint=false];
  * }
  * @enddot
  */

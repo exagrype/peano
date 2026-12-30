@@ -15,7 +15,7 @@
 
 namespace tarch {
   namespace memory {
-    class LegacyMemoryManager;
+    class ManualPooledMemoryManager;
   }
 } // namespace tarch
 
@@ -45,7 +45,7 @@ namespace tarch {
  * The path of an allocation through the manager and its subclass:
  *
  * @dot
- * digraph LegacyMemoryManager {
+ * digraph ManualPooledMemoryManager {
  *   rankdir=LR;
  *   node [shape=box, fontsize=10];
  *   host_call [label="allocateRawData()"];
@@ -64,12 +64,12 @@ namespace tarch {
  *   grab    -> free;
  *   free    -> recycle [label="yes"];
  *   free    -> acquire [label="no"];
- *   acquire -> host    [label="LegacyMemoryManager"];
+ *   acquire -> host    [label="ManualPooledMemoryManager"];
  *   acquire -> gpu     [label="its pool"];
  * }
  * @enddot
  */
-class tarch::memory::LegacyMemoryManager: public tarch::memory::AbstractMemoryManager {
+class tarch::memory::ManualPooledMemoryManager: public tarch::memory::AbstractMemoryManager {
   protected:
     /**
      * Identifies a memory space. For main memory and OpenMP offloading, it is
@@ -120,7 +120,7 @@ class tarch::memory::LegacyMemoryManager: public tarch::memory::AbstractMemoryMa
     #endif
 
   public:
-    LegacyMemoryManager() = default;
+    ManualPooledMemoryManager() = default;
 
   protected:
     /**
@@ -174,7 +174,7 @@ class tarch::memory::LegacyMemoryManager: public tarch::memory::AbstractMemoryMa
      * own destructor: When we are within the destructor of the base class, the
      * overwritten routine is not available anymore.
      */
-    ~LegacyMemoryManager() override;
+    ~ManualPooledMemoryManager() override;
 
     void* allocateRawData(
       std::size_t size, AllocationMode mode = AllocationMode::Recycle
