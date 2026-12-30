@@ -1,7 +1,10 @@
 """
 
-Plot profiles of the lapse and the conformal factor along the x-axis for all
-snapshots of a single black hole run
+Plot profiles of the lapse, the conformal factor and the shift along the
+x-axis for all snapshots of a single black hole run
+
+Of the shift, we plot the x-component, i.e. its component along the sampling
+line. It is antisymmetric around the puncture.
 
 The script reads the snapshots of single-black-hole.py with the point probe of
 probe-single-black-hole.py and writes one PNG:
@@ -34,9 +37,17 @@ def parse_arguments():
         description="Profiles along the x-axis of all snapshots of a single black hole run",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    parser.add_argument("--directory", default=".", help="Output directory of single-black-hole.py.")
-    parser.add_argument("--file", default="solution-CCZ4.peano-patch-file", help="Meta file of the snapshots.")
-    parser.add_argument("--output", default="profiles-finite-volumes.png", help="Name of the picture.")
+    parser.add_argument(
+        "--directory", default=".", help="Output directory of single-black-hole.py."
+    )
+    parser.add_argument(
+        "--file",
+        default="solution-CCZ4.peano-patch-file",
+        help="Meta file of the snapshots.",
+    )
+    parser.add_argument(
+        "--output", default="profiles-finite-volumes.png", help="Name of the picture."
+    )
     return parser.parse_args()
 
 
@@ -73,15 +84,19 @@ def main():
     arguments = parse_arguments()
     file_name = os.path.join(arguments.directory, arguments.file)
 
-    figure, axes = plt.subplots(1, 2, figsize=(10, 4))
+    figure, axes = plt.subplots(1, 3, figsize=(15, 4))
+    # Name of the unknown in the snapshot and label of its axis
+    unknowns = [("lapse", "lapse"), ("phi", "phi"), ("shift[0]", "shift (x component)")]
     snapshots = tarch.plotter.api.inspect.read_snapshots(file_name)
     for snapshot, (time_stamp, partial_files) in enumerate(snapshots):
         line = sampling_line(partial_files)
         line.snapshot = snapshot
-        print(f"Snapshot {snapshot}: {line.samples} samples from x={line.start[0]:.4g} to x={line.end[0]:.4g}")
+        print(
+            f"Snapshot {snapshot}: {line.samples} samples from x={line.start[0]:.4g} to x={line.end[0]:.4g}"
+        )
         header, rows = probe_single_black_hole.probe_line(line, file_name)
         x = [row[0] for row in rows]
-        for axis, unknown in zip(axes, ["lapse", "phi"]):
+        for axis, (unknown, _) in zip(axes, unknowns):
             column = header.index(unknown)
             axis.plot(
                 x,
@@ -89,9 +104,11 @@ def main():
                 label=f"t={time_stamp:.1f}",
                 linewidth=1,
             )
-    for axis, unknown in zip(axes, ["lapse", "phi"]):
+    for axis, (_, label) in zip(axes, unknowns):
         axis.set_xlabel("x")
-        axis.set_ylabel(unknown)
+        axis.set_ylabel(label)
+    # The shift is tiny, so we factor out the power of ten
+    axes[2].ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
     axes[0].legend()
     figure.tight_layout()
     figure.savefig(arguments.output, dpi=120)

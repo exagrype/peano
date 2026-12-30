@@ -321,13 +321,12 @@ mkdir <your directory>
 python3 single-black-hole.py --scheme fv --variant profile \
   --end-time 1.0 --plot-interval 0.2 --plot-along-x-axis \
   --output-directory <your directory> --peano-directory ../../../../
-./single-black-hole
-cd ..
+<your directory>/single-black-hole
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 All snapshots are listed in `solution-CCZ4.peano-patch-file`.
 The script plot-profiles-single-black-hole.py samples every snapshot along the x-axis
-with Peano's point probe (@ref tarch::plotter) and plots the lapse and the conformal factor phi:
+with Peano's point probe (@ref tarch::plotter) and plots the lapse, the conformal factor phi and the x-component of the shift:
 
 ~~~~~~~~~~~~~~~~~~~~~~~
 python3 plot-profiles-single-black-hole.py --directory <your directory>
@@ -344,18 +343,41 @@ python3 probe-single-black-hole.py --directory <your directory> --snapshot -1 \
   --start -85.469 0.531 0.531 --end 85.469 0.531 0.531 --samples 162
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png "Lapse, conformal factor phi and x-component of the shift along the x-axis on the regular mesh." width=100%
+
+
+We repeat the experiment with one level of adaptive mesh refinement around
+the black hole, i.e. we add `--amr-levels 1` to the run and pick another name
+for the picture:
+
+~~~~~~~~~~~~~~~~~~~~~~~
+mkdir <your AMR directory>
+python3 single-black-hole.py --scheme fv --variant profile \
+  --end-time 1.0 --plot-interval 0.2 --plot-along-x-axis --amr-levels 1 \
+  --output-directory <your AMR directory> --peano-directory ../../../../
+<your AMR directory>/single-black-hole
+python3 plot-profiles-single-black-hole.py --directory <your AMR directory> \
+  --output profiles-finite-volumes-amr1.png
+~~~~~~~~~~~~~~~~~~~~~~~
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr1.png "The same quantities with one level of adaptive mesh refinement." width=100%
 
 
 <div style="background-color: #f5c ; padding: 10px; border: 1px solid green;"> 
 The plots above stem from a Finite Volume setup.
-Here, the initial data (t=0) has its minimum of both quantities at the puncture. Over
-the first time unit, this minimum fills in, while the solution further than
-about three length units from the black hole hardly changes.
+Here, the initial data (t=0) has the minimum of the lapse and of phi at the
+puncture. Over the first time unit, this minimum fills in, while the solution
+further than about three length units from the black hole hardly changes.
 This fill-in is clearly unphysical: 
 The black hole diffuses away.
 This is due to the strong numerical dissipation that's inherently built into our
 black-box Finite Volume scheme with a generic Rusanov solver.
+The shift vanishes initially and then builds up antisymmetrically around the
+puncture.
+
+With one level of refinement, the volumes come closer to the puncture, so the
+initial minima are deeper, and the shift grows several times as large.
+The minima of lapse and phi fill in nevertheless.
 </div>
 
 
@@ -394,7 +416,7 @@ Analyse meshes and results:
 | ------ | ------- |
 | `inspect-decomposition.py` | Applies the offline partitioning strategies to a mesh which `single-black-hole.py --plot-mesh` has stored, and prints (and plots) the decomposition. Nothing is generated or compiled. |
 | `probe-single-black-hole.py` | Samples one snapshot along a line and writes all unknowns into a csv file. With `--list`, it prints the time stamps of the snapshots. |
-| `plot-profiles-single-black-hole.py` | Plots the lapse and the conformal factor along the x-axis for all snapshots into one PNG. |
+| `plot-profiles-single-black-hole.py` | Plots the lapse, the conformal factor and the shift along the x-axis for all snapshots into one PNG. |
 
 
 
