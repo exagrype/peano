@@ -367,6 +367,17 @@ class VTUUnstructuredGrid(Visualiser):
     Please see documentation of these functions for more info.
     """
 
+    ## Compressors of the VTU files, mapped onto the writer routine which picks them
+    COMPRESSORS = {
+        "none": "SetCompressorTypeToNone",
+        "lz4": "SetCompressorTypeToLZ4",
+        "zlib": "SetCompressorTypeToZLib",
+        "lzma": "SetCompressorTypeToLZMA",
+    }
+
+    ## Writes the fastest, see the documentation of the offline conversion
+    DEFAULT_COMPRESSION = "none"
+
     def __init__(
         self,
         file_name,
@@ -376,15 +387,20 @@ class VTUUnstructuredGrid(Visualiser):
         end=0,
         verbose=False,
         split_unknowns=False,
+        compression=DEFAULT_COMPRESSION,
     ):
         """!
 
-        split_unknowns: Boolean
+        @param split_unknowns: bool
           Write one additional array per (named) variable. @see name_unknowns()
+
+        @param compression: str
+          Compressor of the VTU files, a key of COMPRESSORS.
 
         """
         super(VTUUnstructuredGrid, self).__init__(file_name, start, end, verbose)
         self.split_unknowns = split_unknowns
+        self.compression = compression
         self._tp = None
         self._grid = None
         self.output_directory = output_directory
@@ -619,7 +635,11 @@ paths (see documentation/help of your conversion script).
         )
 
         writer = vtk.vtkXMLUnstructuredGridWriter()
-        writer.SetDataModeToBinary()
+        # Raw appended data is faster to write and read, and smaller, than the
+        # base64 encoded binary data within the XML elements
+        writer.SetDataModeToAppended()
+        writer.EncodeAppendedDataOff()
+        getattr(writer, self.COMPRESSORS[self.compression])()
         writer.SetFileName(file_name)
         writer.SetInputData(grid_data)
         if self.show_progress:

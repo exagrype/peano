@@ -125,6 +125,43 @@ rather than `pvpython` regardless (see the warning at the top of this
 page).
 
 
+### VTK compression
+
+By default, `render.py` does not compress the vtu files, as this is the
+fastest way to write them. If disk space or the transfer of files matters more
+to you, pick a compressor:
+
+         python3 -m tarch.plotter.api.render --compression lz4 solution.peano-patch-file
+
+The choices are `none` (default), `lz4`, `zlib` and `lzma`. ParaView reads all
+of them, and they hold exactly the same data. The table shows the conversion of
+two single patch files of a 3d run with 59 unknowns, i.e. the time of the whole
+`render.py` call and the size of the vtu file, on a laptop with a local SSD.
+The two files hold the same number of cells, but the data of the second one
+compresses much worse:
+
+| Compression | Time, file 1 | Size, file 1 | Time, file 2 | Size, file 2 |
+| ----------- | ------------ | ------------ | ------------ | ------------ |
+| `none`      | 1.6 s        | 286 MiB      | 2.3 s        | 286 MiB      |
+| `lz4`       | 1.7 s        | 78 MiB       | 2.1 s        | 240 MiB      |
+| `zlib`      | 4.8 s        | 46 MiB       | 8.9 s        | 208 MiB      |
+| `lzma`      | 51 s         | 35 MiB       | 72 s         | 188 MiB      |
+
+`none` and `lz4` are on par, as the differences between them are within the
+scatter of the measurements. When we timed the writing alone, `none` was a
+little ahead, which is why it is the default. On a slow or remote file system,
+the file size matters more and `lz4` is likely the better choice, though we
+have not measured this. `zlib` is VTK's default and was the only option of
+this script before. It pays off if you keep the files. `lzma` is rarely worth
+its run time.
+
+Independent of the compressor, the data is appended to the vtu files as raw
+binary block. Compared to the base64 encoding within the XML elements which we
+used before, such files are quicker to write and read, and they are smaller.
+The downside is that they are no valid XML anymore, i.e. general XML tools
+cannot read them, while VTK and ParaView can.
+
+
 ## Generating a video
 
 With Python, it is fairly straightforward to create a video of the snapshots.
