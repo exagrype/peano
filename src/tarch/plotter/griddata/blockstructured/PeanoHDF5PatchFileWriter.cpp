@@ -1,4 +1,5 @@
 #include "tarch/plotter/griddata/blockstructured/PeanoHDF5PatchFileWriter.h"
+#include "tarch/plotter/Helper.h"
 
 #include <fstream>
 
@@ -30,6 +31,8 @@ tarch::plotter::griddata::blockstructured::PeanoHDF5PatchFileWriter::PeanoHDF5Pa
 
   clear();
 
+  const std::string outputFileName = tarch::plotter::prepareOutputFile(filename);
+
   if (filename.rfind(".hdf5") != std::string::npos) {
     logWarning(
       "PeanoHDF5PatchFileWriter()",
@@ -39,9 +42,9 @@ tarch::plotter::griddata::blockstructured::PeanoHDF5PatchFileWriter::PeanoHDF5Pa
 
 #ifdef UseHDF5
   if (append) {
-    _file = H5Fopen((filename + ".hdf5").c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+    _file = H5Fopen((outputFileName + ".hdf5").c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
   } else {
-    _file = H5Fcreate((filename + ".hdf5").c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+    _file = H5Fcreate((outputFileName + ".hdf5").c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
   }
 
   if (_file < 0) {
