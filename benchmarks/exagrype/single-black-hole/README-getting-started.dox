@@ -45,7 +45,7 @@ $EXPERIMENT_DIR/single-black-hole
 
 from above, a cut through the domain yields a snapshot similar to 
 
-@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr0-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) in the plane x=0 at t=1.11, over the whole domain (top) and around the black hole (bottom)." width=100%
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr0-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.11. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
 
 The corresonding shift/lapse profile looks like:
 
@@ -55,7 +55,8 @@ You might want to rerun the code with --plot-along-x-axis before you extract the
 data production - for this simple setup - is cheaper than the postprocessing.
 
 
-
+The cut through the domain is rendered with a ParaView script, see
+@ref documentation_tarch_visualisation_scripting "Scripting Paraview".
 
 
 */
