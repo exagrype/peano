@@ -184,4 +184,16 @@ Over the whole domain, and together with the conformal factor phi, the profiles 
 
 @image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr3.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with three levels of adaptive mesh refinement." width=100%
 
+
+
+<div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
+ The present illustrations are all done with the profile setting. 
+ This setting seems to be reasonable for the present configuration (a single black hole), but there are two major issues:
+ First, the setup is not representative of the simulation of black hole mergers. 
+ Here, the domain would have to be significantly bigger.
+ Second, the setup is not long-term stable - an effect we haven't studied here.
+ Therefore, it is important to switch to the production setting, which actually simulates a way wider area and hence is represenative of a ***real*** black hole simulation.
+</div>
+
+
 */
