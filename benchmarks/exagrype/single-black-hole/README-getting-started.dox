@@ -18,7 +18,9 @@ $EXPERIMENT_DIR/single-black-hole
 yields plenty of output files. A simple
 
 
-                python3 -m tarch.plotter.api.render getting-started/solution-CCZ4.peano-patch-file
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+python3 -m tarch.plotter.api.render getting-started/solution-CCZ4.peano-patch-file
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 
 converts these files into VTK snapshots, so you can open them in Paraview.
@@ -36,6 +38,7 @@ Without any adaptive meshing, i.e. with the setup
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
 EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
 mkdir -p $EXPERIMENT_DIR
 python3 single-black-hole.py --scheme fv --variant profile \
   --plot-interval 0.2 \
@@ -71,8 +74,8 @@ We now add one level of adaptive mesh refinement:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
 EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
 mkdir -p $EXPERIMENT_DIR
-rm $EXPERIMENT_DIR/*
 python3 single-black-hole.py --scheme fv --variant profile \
   --plot-interval 0.2 --amr-levels 1 \
   --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
@@ -81,7 +84,7 @@ $EXPERIMENT_DIR/single-black-hole
 
 This time, a cut through the domain yields a snapshot similar to 
 
-@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr1-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.11. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr1-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
 
 Qualitatively, the black hole looks the same, but we immediately spot that adaptive mesh refinement kicks in along the black hole.
 The corresponding shift/lapse profile looks like:
@@ -90,6 +93,11 @@ The corresponding shift/lapse profile looks like:
 
 and indeed it now is not only smoother, it also clearly doesn't fade away that quickly.
 The numerical experiment is closer to reality although obviously still wrong in the sense that the black hole continues to fade away over time.
+
+We also see that the code always takes the terminal time as the minimal time.
+It progresses the simulation until the time stamp becomes bigger as the terminal time stamp.
+As the time step size depends on the mesh size, it is no wonder that the two simulations do not agree exactly on the final time step.
+If we study their outputs, we'll also observe that they do not even agree on the precise snapshots.
 
 
 <div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
