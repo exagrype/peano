@@ -428,7 +428,13 @@ def parse_arguments():
         "--trees",
         type=int,
         default=os.cpu_count(),
-        help="Number of trees (subdomains) of the offline load balancing. They all live on rank 0, i.e. one tree per thread.",
+        help="Number of trees (subdomains) per rank of the offline load balancing. Use one tree per thread.",
+    )
+    balancing.add_argument(
+        "--ranks",
+        type=int,
+        default=1,
+        help="Number of MPI ranks of the run, over which the offline load balancing distributes the trees round robin. Has to match the number of ranks passed to mpirun.",
     )
 
     build = parser.add_argument_group("build")
@@ -501,8 +507,10 @@ def parse_arguments():
         and arguments.ko_sigma > 0.0
     ):
         parser.error("--amr-levels with --scheme fd4 does not support --ko-sigma yet")
-    if arguments.load_balancing == "offline" and arguments.trees < 2:
-        parser.error("--trees has to be at least 2 for the offline load balancing")
+    if arguments.trees < 1 or arguments.ranks < 1:
+        parser.error("--trees and --ranks have to be at least 1")
+    if arguments.load_balancing == "offline" and arguments.trees * arguments.ranks < 2:
+        parser.error("The offline load balancing needs at least 2 trees over all ranks")
     if arguments.mesh_file is not None and arguments.load_balancing != "offline":
         parser.error("--mesh-file requires --load-balancing offline")
     if arguments.quantised_tolerance < 0.0:
@@ -761,10 +769,11 @@ def read_mesh_file(arguments):
 def create_load_balancing(arguments):
     """! Name and constructor arguments of the load balancing strategy
 
-    The offline load balancing splits the regular mesh into arguments.trees trees
-    of the same number of cells, i.e. the outcome SpreadOutOnceGridStagnates
+    The offline load balancing splits the regular mesh into arguments.trees trees per
+    rank of the same number of cells, i.e. the outcome SpreadOutOnceGridStagnates
     aims for. The splits are computed offline on a synthetic regular tree
-    along the space-filling curve, and all trees live on rank 0. AMR levels
+    along the space-filling curve, and the trees are distributed round robin
+    over arguments.ranks ranks. AMR levels
     do not enter, as the splits fire once the mesh has reached the regular
     mesh and are bottom-up.
 
@@ -778,6 +787,7 @@ def create_load_balancing(arguments):
             "new ::exahype2::LoadBalancingConfiguration()",
         )
 
+    number_of_trees = arguments.trees * arguments.ranks
     if arguments.mesh_file is not None:
         tree = read_mesh_file(arguments)
     else:
@@ -790,14 +800,14 @@ def create_load_balancing(arguments):
     if arguments.decomposition == "multiscale-quantised":
         decomposition = Decomposition.multiscale_quantised_splitting(
             peano_tree=tree,
-            number_of_subtrees=arguments.trees,
+            number_of_subtrees=number_of_trees,
             maximum_imbalance=arguments.quantised_tolerance,
             periodic_BC=[False, False, False],
         )
     else:
         decomposition = Decomposition.equidistant_splitting(
             peano_tree=tree,
-            number_of_subtrees=arguments.trees,
+            number_of_subtrees=number_of_trees,
         )
     SplitTrees.split_tree(
         tree,
@@ -808,13 +818,13 @@ def create_load_balancing(arguments):
         ],
     )
     # On adaptive meshes, the decomposition can yield fewer trees than the
-    # --trees requested (it cannot cut every chunk): the plan only holds the
+    # number requested (it cannot cut every chunk): the plan only holds the
     # trees which receive cells. The ranks are assigned to these.
     actual_trees = max((split.target for split in extract_split_plan(tree)), default=0) + 1
-    if actual_trees != arguments.trees:
-        print(f"The decomposition yields {actual_trees} trees, not the {arguments.trees} requested")
+    if actual_trees != number_of_trees:
+        print(f"The decomposition yields {actual_trees} trees, not the {number_of_trees} requested")
     destination_ranks = Hardcoded.assign_trees_to_ranks_round_Robin(
-        number_of_subtrees=actual_trees, max_ranks=1
+        number_of_subtrees=actual_trees, max_ranks=arguments.ranks
     )
     configuration, _ = Hardcoded.create_constructor_initialisation_string(
         tree, destination_ranks
