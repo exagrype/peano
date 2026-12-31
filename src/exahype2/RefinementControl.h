@@ -94,22 +94,24 @@ std::string toString( exahype2::RefinementCommand value );
  * 2. addCommand() turns the request into an event spanning exactly this cell.
  *    It asks for a third of the cell's size.
  * 3. @ref peano4::grid::merge() fuses the events of neighbouring cells.
- * 4. @ref peano4::grid::postprocessMergedRefinementBoxes() changes the size of
- *    the boxes: An isolated request, i.e. a single cell which touches no other
- *    box, grows by 5% of the cell size per face. So does every box which
- *    touches the domain boundary. All other boxes shrink by 1% per face.
- * 5. @ref peano4::grid::Spacetree::evaluateGridControlEvents() takes every cell
- *    which overlaps or touches a box (@ref peano4::grid::overlaps() works with
- *    closed intervals) and is at least as big as the event asks for, and marks
- *    all of its @f$ 2^d @f$ vertices.
+ * 4. @ref peano4::grid::postprocessMergedRefinementBoxes() shrinks a box
+ *    slightly if it is at least two cells thick along every axis and touches
+ *    no other box asking for the same mesh size. A single cell which touches
+ *    no other such box is expanded. All other boxes stay as they are.
+ * 5. @ref peano4::grid::Spacetree::evaluateGridControlEvents() marks every
+ *    vertex which lies within a box or on its boundary
+ *    (@ref peano4::grid::overlaps()), if the cell is at least as big as the
+ *    event asks for.
  * 6. A cell is refined as soon as one of its vertices is marked
  *    (@ref peano4::grid::isSpacetreeNodeRefined()).
  *
- * @image html RefinementControl_footprint.png "Footprint of one isolated request (top) and of a cluster of 3x3 requests (bottom) in 2d."
+ * @image html RefinementControl_footprint.png "Footprint of one request (top) and of a cluster of 3x3 requests (bottom) in 2d." width=100%
  *
- * An isolated request hence refines a block of @f$ 5^d @f$ cells: Its box
- * overlaps the neighbours, and the vertex rule adds another layer around
- * them. A cluster of requests grows by one layer of cells only.
+ * A single request refines a block of @f$ 3^d @f$ cells. A shrunk box contains
+ * its inner vertices only, i.e. a cluster of requests which forms a box
+ * refines exactly the requesting cells. Regions of any other shape consist of
+ * several boxes which touch each other, or are one cell thick: They refine the
+ * requesting cells plus one layer around them.
  *
  * The consequence is that the refined area has the shape of your criterion
  * only if this shape spans many cells of the level which is refined. If it
@@ -119,10 +121,10 @@ std::string toString( exahype2::RefinementCommand value );
  * coarsest and 2.12 wide on the next level. On both levels, only the central
  * cell asks:
  *
- * @image html RefinementControl_single_black_hole.png "Lapse in the plane x=0 for two levels of adaptive mesh refinement (screenshot of the ParaView rendering with annotations). The level 1 frame coincides with the border of the picture."
+ * @image html RefinementControl_single_black_hole.png "Lapse in the plane x=0 for two levels of adaptive mesh refinement (screenshot of the ParaView rendering with annotations)."
  *
- * To change the region, change which cells ask. Scaling the box of an event
- * is not an option, as step 4 determines its final size. Both pictures are
+ * To change the region, change which cells ask. A box which lies
+ * strictly within a cell contains no vertex and refines nothing. Both pictures are
  * produced by RefinementControl_illustrations.py next to this header. See
  * also @ref page_peano_amr and @ref page_exahype_amr.
  *
@@ -160,9 +162,8 @@ class exahype2::RefinementControl {
      *   refinement events and for the box around erase events. By
      *   default we use one percent. Refinement events carry the
      *   unscaled box of the cell and its size (triggeringCellSize):
-     *   peano4::grid::merge() and
-     *   peano4::grid::postprocessMergedRefinementBoxes() handle the
-     *   floating point robustness and the final size of the boxes.
+     *   peano4::grid::merge() and peano4::grid::overlaps() handle the
+     *   floating point robustness.
      */
     RefinementControl(double tolerance = 0.01);
     virtual ~RefinementControl();

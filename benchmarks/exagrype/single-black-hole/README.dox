@@ -267,14 +267,14 @@ smallest volume, one level makes the time step three times smaller.
 
 <div style="background-color: #ffc ; padding: 10px; border: 1px solid green;"> 
   The refined region is considerably larger than the radius suggests, as the code works with patches and refines any
-  patch that overlaps the radius.
-  On the profile mesh (base cells of width 6),
-  a radius of 1 therefore already refines a block of 5x5x5 base cells (3375 fine cells next to 604 coarse cells, i.e. a 30 wide
-  cube around the puncture).
-  The cell counts are printed in the step report of every run
-  (`min mesh size=..., #local cells=...`). Take them into account when you choose `--amr-levels`: one level
-  costs a factor of 14 in runtime on the profile mesh,
-  two levels did not fit into the 15 GB of our workstation (11 GB with a single thread, and hours of runtime).
+  patch which holds a volume within the radius, plus the patches around it
+  (@ref exahype2_refinement_region "how the refinement region is built up").
+  On the profile mesh (19,683 base cells of width 6.37),
+  a radius of 1 hence refines a block of 3x3x3 base cells, i.e. a 19 wide cube around the puncture.
+  The Finite Volume runs up to t=1 with one, two and three levels hold 20,385, 21,087 and 24,337 cells
+  and need 8.8, 8.9 and 9.8 GB of memory on our workstation. The time step size shrinks by a factor of three
+  with each level. The cell counts are printed in the step report of every run
+  (`min mesh size=..., #local cells=...`).
 </div>
 
 

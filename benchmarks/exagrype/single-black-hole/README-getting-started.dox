@@ -138,7 +138,7 @@ A cut through the domain now looks as follows:
 
 The second level of refinement sits within the first one, directly around the black hole.
 Both levels are cubes, although the criterion refines within a radius of 1:
-this radius fits into one single cell, and Peano refines a block of 5x5x5
+this radius fits into one single cell, and Peano refines a block of 3x3x3
 cells around it
 (@ref exahype2_refinement_region "how the refinement region is built up").
 The corresponding shift/lapse profile looks like:
@@ -147,7 +147,7 @@ The corresponding shift/lapse profile looks like:
 
 The minimum of the lapse is deeper than with one level and it fills in more
 slowly, while the shift grows stronger.
-At the boundary of the finest mesh, around |x|=5.3, the lapse shows a small kink.
+At the boundary of the finest mesh, around |x|=3.2, the lapse shows a small kink.
 It is not part of the initial data, but builds up over time.
 
 Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
@@ -181,8 +181,8 @@ The corresponding shift/lapse profile looks like:
 The trend continues: the minimum of the lapse is deeper again and it fills in
 even more slowly, while the shift grows stronger.
 However, the boundaries between the mesh levels leave their mark, too.
-Around |x|=1.8 and |x|=3.3, the lapse shows small bumps which are not part of
-the initial data.
+Around |x|=1.8 and |x|=3.2, the lapse and the shift show kinks which are not
+part of the initial data.
 
 Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
 

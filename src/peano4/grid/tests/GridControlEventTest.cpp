@@ -5,6 +5,8 @@
 #include "../GridControlEvent.h"
 #include "peano4/utils/Loop.h"
 
+#include <algorithm>
+
 tarch::logging::Log peano4::grid::tests::GridControlEventTest::_log("peano4::grid::tests::GridControlEventTest");
 
 #ifdef UseTestSpecificCompilerSettings
@@ -258,7 +260,7 @@ void peano4::grid::tests::GridControlEventTest::testPostprocessMergedRefinementB
   dfor2(k) events.push_back(cellEvent(tarch::la::Vector<Dimensions, int>(9) + k));
   enddforx
   // Slab of two cells along x at (12,9,...) and (13,9,...), i.e. [1,1+2h]x[0,h]^(d-1):
-  // one cell thick, but more than one cell, so it is shrunk
+  // kept as it is, as it is one cell thick along the other axes
   for (int i = 12; i <= 13; i++) {
     tarch::la::Vector<Dimensions, int> index(9);
     index(0) = i;
@@ -298,12 +300,12 @@ void peano4::grid::tests::GridControlEventTest::testPostprocessMergedRefinementB
       }
       checked++;
     } else if (event.getOffset(0) > 0.5 and event.getOffset(0) < 1.5) {
-      // Slab: unscaled union [1,1+2h]x[0,h]^(d-1), each face moves inwards by 1% of h
-      validateNumericalEqualsWithParams1(event.getOffset(0), 1.0 + 0.01 * h, event.toString());
-      validateNumericalEqualsWithParams1(event.getWidth(0), 2.0 * h - 0.02 * h, event.toString());
+      // Slab: unscaled union [1,1+2h]x[0,h]^(d-1), kept
+      validateNumericalEqualsWithParams1(event.getOffset(0), 1.0, event.toString());
+      validateNumericalEqualsWithParams1(event.getWidth(0), 2.0 * h, event.toString());
       for (int d = 1; d < Dimensions; d++) {
-        validateNumericalEqualsWithParams1(event.getOffset(d), 0.01 * h, event.toString());
-        validateNumericalEqualsWithParams1(event.getWidth(d), h - 0.02 * h, event.toString());
+        validateNumericalEqualsWithParams1(event.getOffset(d), 0.0, event.toString());
+        validateNumericalEqualsWithParams1(event.getWidth(d), h, event.toString());
       }
       checked++;
     } else if (event.getOffset(0) > 1.5) {
@@ -325,11 +327,65 @@ void peano4::grid::tests::GridControlEventTest::testPostprocessMergedRefinementB
   validateEquals(checked, 5);
 }
 
+void peano4::grid::tests::GridControlEventTest::testRefinedCellsOfRequests() {
+  // Cells of size 1/3 within [-3,6]^d, so the cell boundaries are subject to
+  // round-off
+  const int                                   N = 9;
+  const double                                h = 1.0 / 3.0;
+  const tarch::la::Vector<Dimensions, double> cellSize(h);
+  const tarch::la::Vector<Dimensions, double> targetH(h / 3.0 * 1.01);
+
+  // A block of 2^d cells and an isolated cell
+  std::vector<tarch::la::Vector<Dimensions, int>> requestingCells;
+  dfor2(k) requestingCells.push_back(tarch::la::Vector<Dimensions, int>(1) + k);
+  enddforx requestingCells.push_back(tarch::la::Vector<Dimensions, int>(6));
+
+  std::vector<GridControlEvent> events;
+  for (const auto& cell : requestingCells) {
+    tarch::la::Vector<Dimensions, double> offset;
+    for (int d = 0; d < Dimensions; d++) {
+      offset(d) = cell(d) * h;
+    }
+    events.push_back(
+      GridControlEvent(GridControlEvent::RefinementControl::Refine, offset, cellSize, targetH, cellSize)
+    );
+  }
+
+  const std::vector<GridControlEvent> boxes = peano4::grid::postprocessMergedRefinementBoxes(
+    peano4::grid::merge(events), tarch::la::Vector<Dimensions, double>(0.0), tarch::la::Vector<Dimensions, double>(N * h)
+  );
+  validateEqualsWithParams1(static_cast<int>(boxes.size()), 2, toString(boxes));
+
+  // The block refines exactly its own cells, the isolated cell its 3^d
+  // neighbourhood
+  int wrongCells = 0;
+  dfor(cell, N) {
+    bool isInBlock    = true;
+    bool isAroundCell = true;
+    for (int d = 0; d < Dimensions; d++) {
+      isInBlock &= cell(d) >= 1 and cell(d) <= 2;
+      isAroundCell &= cell(d) >= 5 and cell(d) <= 7;
+    }
+
+    bool isRefined = false;
+    dfor2(k) tarch::la::Vector<Dimensions, double> x;
+    for (int d = 0; d < Dimensions; d++) {
+      x(d) = (cell(d) + k(d)) * h;
+    }
+    for (const auto& box : boxes) {
+      isRefined |= peano4::grid::overlaps(x, box);
+    }
+    enddforx
+
+    wrongCells += (isRefined != (isInBlock or isAroundCell)) ? 1 : 0;
+  }
+  validateEqualsWithParams1(wrongCells, 0, toString(boxes));
+}
+
+
 void peano4::grid::tests::GridControlEventTest::testRotationalSymmetryOfRefinementPattern() {
   const int                                   N = 11;
   const double                                h = 1.0 / 3.0;
-  const tarch::la::Vector<Dimensions, double> domainOffset(-10.0);
-  const tarch::la::Vector<Dimensions, double> domainWidth(20.0 + N * h);
   const tarch::la::Vector<Dimensions, double> cellSize(h);
   const tarch::la::Vector<Dimensions, double> targetH(h / 3.0 * 1.01);
 
@@ -365,22 +421,16 @@ void peano4::grid::tests::GridControlEventTest::testRotationalSymmetryOfRefineme
     }
 
     const std::vector<GridControlEvent> boxes = peano4::grid::postprocessMergedRefinementBoxes(
-      peano4::grid::merge(events), domainOffset, domainWidth
+      peano4::grid::merge(events), tarch::la::Vector<Dimensions, double>(0.0), tarch::la::Vector<Dimensions, double>(N * h)
     );
 
-    // Cells which overlap a box mark their vertices
+    // Vertices within a box are marked
     std::vector<bool> markedVertices(tarch::la::aPowI(Dimensions, N + 1), false);
-    dfor(cell, N) {
-      AutomatonState state;
-      state.setX(lowerCorner(cell));
-      state.setH(cellSize);
-      bool overlapsBox = false;
+    dfor(vertex, N + 1) {
       for (const auto& box : boxes) {
-        overlapsBox |= peano4::grid::overlaps(state, box) and tarch::la::allGreaterEquals(state.getH(), box.getH());
-      }
-      if (overlapsBox) {
-        dfor2(k) markedVertices[peano4::utils::dLinearised(cell + k, N + 1)] = true;
-        enddforx
+        if (peano4::grid::overlaps(lowerCorner(vertex), box)) {
+          markedVertices[peano4::utils::dLinearised(vertex, N + 1)] = true;
+        }
       }
     }
 
@@ -417,6 +467,65 @@ void peano4::grid::tests::GridControlEventTest::testRotationalSymmetryOfRefineme
   }
 }
 
+void peano4::grid::tests::GridControlEventTest::testIsolationIsJudgedPerMeshLevel() {
+  const tarch::la::Vector<Dimensions, double> domainOffset(-3.0);
+  const tarch::la::Vector<Dimensions, double> domainWidth(9.0);
+
+  const GridControlEvent coarse(
+    GridControlEvent::RefinementControl::Refine,
+    tarch::la::Vector<Dimensions, double>(0.0),
+    tarch::la::Vector<Dimensions, double>(1.0),
+    tarch::la::Vector<Dimensions, double>(1.0 / 3.0),
+    tarch::la::Vector<Dimensions, double>(1.0)
+  );
+  const GridControlEvent fine(
+    GridControlEvent::RefinementControl::Refine,
+    tarch::la::Vector<Dimensions, double>(1.0 / 3.0),
+    tarch::la::Vector<Dimensions, double>(1.0 / 3.0),
+    tarch::la::Vector<Dimensions, double>(1.0 / 9.0),
+    tarch::la::Vector<Dimensions, double>(1.0 / 3.0)
+  );
+
+  auto widthOfFineBox = [&](const std::vector<GridControlEvent>& requests) {
+    double result = 0.0;
+    for (auto event : postprocessMergedRefinementBoxes(merge(requests), domainOffset, domainWidth)) {
+      if (event.getH(0) < 0.2) {
+        result = event.getWidth(0);
+      }
+    }
+    return result;
+  };
+
+  validateNumericalEquals(widthOfFineBox({fine}), 1.1 / 3.0);
+  validateNumericalEquals(widthOfFineBox({coarse, fine}), 1.1 / 3.0);
+}
+
+void peano4::grid::tests::GridControlEventTest::testMergeOfSeveralLevelsIsIndependentOfInputOrder() {
+  // Two adjacent fine cells and a coarse cell elsewhere, whose offset lies
+  // between theirs
+  auto request = [](double x0, double x1, double size) {
+    tarch::la::Vector<Dimensions, double> offset(x1);
+    offset(0) = x0;
+    return GridControlEvent(
+      GridControlEvent::RefinementControl::Refine,
+      offset,
+      tarch::la::Vector<Dimensions, double>(size),
+      tarch::la::Vector<Dimensions, double>(size / 3.0),
+      tarch::la::Vector<Dimensions, double>(size)
+    );
+  };
+
+  const std::vector<GridControlEvent> events = {
+    request(0.0, 0.0, 1.0 / 3.0), request(1.0 / 3.0, 0.0, 1.0 / 3.0), request(0.1, 4.0, 1.0)
+  };
+
+  int order[] = {0, 1, 2};
+  do {
+    const std::vector<GridControlEvent> result = merge({events[order[0]], events[order[1]], events[order[2]]});
+    validateEqualsWithParams1(static_cast<int>(result.size()), 2, toString(result));
+  } while (std::next_permutation(order, order + 3));
+}
+
 void peano4::grid::tests::GridControlEventTest::run() {
   testMethod(testMerge1);
   testMethod(testMerge2);
@@ -424,7 +533,10 @@ void peano4::grid::tests::GridControlEventTest::run() {
   testMethod(testSortWithinMerge);
   testMethod(testMergeDoesNotFillGaps);
   testMethod(testPostprocessMergedRefinementBoxes);
+  testMethod(testRefinedCellsOfRequests);
   testMethod(testRotationalSymmetryOfRefinementPattern);
+  testMethod(testIsolationIsJudgedPerMeshLevel);
+  testMethod(testMergeOfSeveralLevelsIsIndependentOfInputOrder);
 }
 
 #ifdef UseTestSpecificCompilerSettings

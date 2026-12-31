@@ -33,21 +33,26 @@ RENDERING = os.path.join(
 # Cells per axis of the sketched mesh
 CELLS = 7
 REQUESTING = "#d62728"
-TOUCHED = "#ff9f40"
 NEIGHBOUR = "#a6cee3"
-VERTEX = "black"
 
 
-def draw_mesh(axes, title, requesting, touched, box=None, vertices=False, fine=False):
+def draw_mesh(axes, title, requesting, margin=None, vertices=False, fine=False):
     """! Draw one 2d sketch
 
-    requesting, touched: sets of (column, row) of cells. touched holds the
-    cells which overlap or touch the box. box: (lower left, width) of the
-    refinement box in cell units. vertices: mark the vertices of all touched
-    cells. fine: split all cells adjacent to these vertices into 3x3.
+    requesting: set of (column, row) of the cells which ask for refinement,
+    which is a square block. margin: draw the refinement box, i.e. the outline
+    of this block with each face moved inwards by margin. vertices: mark the
+    vertices within the box, which are the inner vertices of the block if the
+    block has any, and all of its vertices otherwise. fine: split all cells
+    adjacent to these vertices into 3x3.
     """
+    lower = min(requesting)
+    width = max(requesting)[0] - lower[0] + 1
+    inner = 1 if width > 1 else 0
     corners = {
-        (i + di, j + dj) for i, j in touched for di in (0, 1) for dj in (0, 1)
+        (i, j)
+        for i in range(lower[0] + inner, lower[0] + width - inner + 1)
+        for j in range(lower[1] + inner, lower[1] + width - inner + 1)
     }
     refined = {
         (i - di, j - dj) for i, j in corners for di in (0, 1) for dj in (0, 1)
@@ -57,8 +62,6 @@ def draw_mesh(axes, title, requesting, touched, box=None, vertices=False, fine=F
             colour = "white"
             if (i, j) in requesting:
                 colour = REQUESTING
-            elif (i, j) in touched:
-                colour = TOUCHED
             elif fine and (i, j) in refined:
                 colour = NEIGHBOUR
             axes.add_patch(
@@ -68,15 +71,19 @@ def draw_mesh(axes, title, requesting, touched, box=None, vertices=False, fine=F
                 for k in (1, 2):
                     axes.plot([i + k / 3, i + k / 3], [j, j + 1], "k", lw=0.4)
                     axes.plot([i, i + 1], [j + k / 3, j + k / 3], "k", lw=0.4)
-    if box is not None:
-        offset, width = box
+    if margin is not None:
         axes.add_patch(
             Rectangle(
-                (offset, offset), width, width, fill=False, lw=2.5, linestyle="--"
+                (lower[0] + margin, lower[1] + margin),
+                width - 2 * margin,
+                width - 2 * margin,
+                fill=False,
+                lw=2.5,
+                linestyle="--",
             )
         )
     if vertices:
-        axes.plot(*zip(*corners), "o", color=VERTEX, markersize=5)
+        axes.plot(*zip(*corners), "o", color="black", markersize=5)
     axes.set_title(title, fontsize=10)
     axes.set_xlim(-0.1, CELLS + 0.1)
     axes.set_ylim(-0.1, CELLS + 0.1)
@@ -89,69 +96,53 @@ def block(first, last):
 
 
 def draw_footprint():
-    figure, rows = plt.subplots(2, 4, figsize=(13, 7.4))
+    """! Draw the steps from requests to refined cells
 
-    centre = block(3, 3)
-    ring = block(2, 4)
-    draw_mesh(rows[0][0], "isolated request:\n1. one cell asks", centre, set())
-    draw_mesh(
-        rows[0][1],
-        "2. its box grows by 5% per face\nand overlaps the neighbours",
-        centre,
-        ring,
-        box=(2.95, 1.1),
-    )
-    draw_mesh(
-        rows[0][2],
-        "3. all vertices of all these\ncells are marked",
-        centre,
-        ring,
-        vertices=True,
-    )
-    draw_mesh(
-        rows[0][3],
-        "4. every cell next to a marked\nvertex is refined: 5x5",
-        centre,
-        ring,
-        fine=True,
-    )
+    The shrink and expansion of the box are exaggerated, as the actual 1% and
+    5% of a cell would be hardly visible.
+    """
+    figure, rows = plt.subplots(2, 5, figsize=(16, 7.4))
 
-    cluster = block(2, 4)
-    draw_mesh(rows[1][0], "cluster of requests:\n1. 3x3 cells ask", cluster, set())
-    draw_mesh(
-        rows[1][1],
-        "2. the merged box shrinks by 1%\nand stays within these cells",
-        cluster,
-        cluster,
-        box=(2.05, 2.9),
-    )
-    draw_mesh(
-        rows[1][2],
-        "3. their vertices are marked",
-        cluster,
-        cluster,
-        vertices=True,
-    )
-    draw_mesh(
-        rows[1][3],
-        "4. one extra layer only: 5x5",
-        cluster,
-        cluster,
-        fine=True,
-    )
+    for row, requesting, name, cells, margin, change in (
+        (rows[0], block(3, 3), "one request", "one cell asks", -0.2, "expanded"),
+        (rows[1], block(2, 4), "cluster of requests", "3x3 cells ask", 0.2, "shrunk"),
+    ):
+        draw_mesh(row[0], f"{name}:\n1. {cells}", requesting)
+        draw_mesh(
+            row[1], "2. the box is the union\nof these cells", requesting, margin=0.0
+        )
+        draw_mesh(
+            row[2],
+            f"3. the box is {change}\n(exaggerated)",
+            requesting,
+            margin=margin,
+        )
+        draw_mesh(
+            row[3],
+            "4. the vertices within\nthe box are marked",
+            requesting,
+            margin=margin,
+            vertices=True,
+        )
+        draw_mesh(
+            row[4],
+            "5. every cell next to a marked\nvertex is refined: 3x3",
+            requesting,
+            vertices=True,
+            fine=True,
+        )
 
     figure.legend(
         handles=[
             Patch(color=REQUESTING, label="asks for refinement"),
-            Patch(color=TOUCHED, label="overlaps the box"),
             Patch(color=NEIGHBOUR, label="refined through a vertex"),
         ],
         loc="lower center",
-        ncol=3,
+        ncol=2,
         frameon=False,
     )
     figure.tight_layout(rect=(0, 0.04, 1, 1), h_pad=3.0)
-    figure.savefig(os.path.join(DIRECTORY, "RefinementControl_footprint.png"), dpi=110)
+    figure.savefig(os.path.join(DIRECTORY, "RefinementControl_footprint.png"), dpi=100)
     plt.close(figure)
 
 
@@ -159,18 +150,19 @@ def draw_single_black_hole():
     """! Annotate the zoomed lapse of the rendering with the refinement levels
 
     The bottom left quarter of the rendering shows the plane x=0 within 16 of
-    the puncture. The crop and the position of the puncture are pixel
-    coordinates of the rendering.
+    the puncture, i.e. the puncture is at its centre (850, 2240) and one unit
+    are 1400/32 pixels. We cut out the area within 12 of the puncture.
     """
-    left, top, right, bottom = 153, 1539, 1545, 2937
-    centre = (849 - left, 2236 - top)
-    pixels_per_unit = (1545 - 153) / (2 * 15.93)
+    pixels_per_unit = 1400 / 32
+    half = round(12 * pixels_per_unit)
+    left, top, right, bottom = 850 - half, 2240 - half, 850 + half, 2240 + half
+    centre = (half, half)
 
     figure, axes = plt.subplots(figsize=(7, 7))
     axes.imshow(Image.open(RENDERING).crop((left, top, right, bottom)))
     for half_width, colour, label in (
-        (15.93, "black", "level 1: 5x5x5 cells of width 6.37"),
-        (5.31, REQUESTING, "level 2: 5x5x5 cells of width 2.12"),
+        (9.56, "black", "level 1: 3x3x3 cells of width 6.37"),
+        (3.19, REQUESTING, "level 2: 3x3x3 cells of width 2.12"),
     ):
         size = 2 * half_width * pixels_per_unit
         axes.add_patch(

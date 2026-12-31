@@ -131,9 +131,8 @@ void exahype2::RefinementControl::addCommand(
       {
         tarch::la::Vector<Dimensions,double> refinedMeshSize = (1.0+_Tolerance) * 1.0/3.0 * h;
 
-        // The box is the cell itself, without any scaling. merge() and
-        // peano4::grid::postprocessMergedRefinementBoxes() take care of the
-        // floating point robustness and of the final size of the boxes.
+        // The box is the cell itself, without any scaling, i.e. its vertices
+        // lie on the boundary of the box and are hence refined.
         peano4::grid::GridControlEvent newEvent(
           peano4::grid::GridControlEvent::RefinementControl::Refine,
           x-0.5*h,
