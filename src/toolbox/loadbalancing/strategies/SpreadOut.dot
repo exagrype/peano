@@ -1,0 +1,28 @@
+// Behaviour of toolbox::loadbalancing::strategies::SpreadOut::finishStep()
+// Regenerate the picture via: dot -Tpng -Gdpi=110 SpreadOut.dot -o SpreadOut.png
+digraph SpreadOut {
+  rankdir=TB; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+
+  sweep  [label="End of mesh sweep\n(finishStep)", fillcolor="#f6dcdc"];
+  state  [label="State is InterRankDistribution?\n(rank 0 only; all other ranks\nswitch to Stagnation immediately)", shape=diamond, fillcolor="#ffffff"];
+  stable [label="Mesh stable?\nNo vertex refining, no refinement triggered\n(global statistics)", shape=diamond, fillcolor="#ffffff"];
+  big    [label="Mesh has at least\nminTreeSize x (threads x ranks) cells?", shape=diamond, fillcolor="#ffffff"];
+  n1     [label="trees per rank =\ncells / minTreeSize / ranks", fillcolor="#dde6f3"];
+  n2     [label="trees per rank =\nmin(maxTreesPerRank, threads)", fillcolor="#dde6f3"];
+  split  [label="Tree 0 forks off ranks x trees per rank - 1 trees\nwith (cells / (ranks x trees per rank)) cells each\n(remainder spread over the first trees)\nAll splits go out in this one sweep", fillcolor="#dde9dd"];
+  stag   [label="State := Stagnation\nStrategy never splits again", fillcolor="#dde9dd"];
+  wait   [label="Do nothing, wait for next sweep", fillcolor="#fbeed5"];
+
+  sweep -> state;
+  state -> stable [label=" yes"];
+  state -> wait   [label=" no"];
+  stable -> n1    [label=" yes"];
+  stable -> big   [label=" no"];
+  big -> n2       [label=" yes"];
+  big -> wait     [label=" no"];
+  n1 -> split; n2 -> split;
+  split -> stag;
+  wait -> sweep   [label=" next sweep"];
+}

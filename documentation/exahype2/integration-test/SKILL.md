@@ -179,7 +179,7 @@ All four scripts repeat their study with all compilers of the registry in
 `src/peano4/api/taskgraph/compiler/Compilers.py`, and each compiler has to pass with the
 same criteria. `fusion` is the default of the benchmarks. The `producer-consumer*` compilers
 spawn cell tasks as background tasks (`CellTaskProducerConsumer`); mind that
-`producer-consumer` is the sequential variant, whereas `producer-consumer-chains` fuses.
+`producer-consumer-sequential` is the sequential variant, whereas `producer-consumer-chains-fusion` fuses.
 The `assembly*` compilers (`TaskGraphAssembly`) spawn the touch events as tasks and assemble
 the task graph while they traverse the mesh; with `concatenation`, task dependencies replace
 consumers, i.e. the task graph spans several mesh traversals.

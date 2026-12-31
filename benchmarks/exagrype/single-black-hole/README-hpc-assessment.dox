@@ -48,7 +48,7 @@ What we learn from this:
 </div>
 
 The runs do not write checkpoints. To compare solution profiles in addition (lapse over radius), pass
-`--extra-arguments "--checkpoint-interval 1"` and extract the profiles with probe-single-black-hole.py.
+`--extra-arguments "--plot-interval 1"` and extract the profiles with probe-single-black-hole.py.
 
 Fourth-order Finite Differences with AMR will be added to this study once the corresponding
 branch is merged.
@@ -173,8 +173,8 @@ Sorted by expected benefit per effort; we did not change any code in Peano.
    the 8% by the new share.
 4. **Reduce what the kernels compute.** `ncp` (24%) and `source` (12%) are evaluated three times (once per face direction) on averaged states, and `maxEigenvalue` is evaluated six times per volume
    (three times on the halo extent for the Rusanov flux and three times on the result for the next time step). The latter is a cheap
-   routine for CCZ4, but the former two are the most expensive in the profile. Check if their arithmetic vectorises (use the optimisation report as
-   described in @ref benchmarks_exahype2_ccz4_single_black_hole_implementation); we did not run a micro-architecture analysis.
+   routine for CCZ4, but the former two are the most expensive in the profile. Check if their arithmetic vectorises (use the optimisation report of the
+   compiler); we did not run a micro-architecture analysis.
 5. **Avoid the data copies.** `memcpy` takes 8% on eight threads for the Finite Volumes and 14% for the Finite Differences, and it is the one item
    that scales worst with the number of threads (it is probably limited by memory bandwidth). The call stacks show that both for the Finite Volumes and for the
    Finite Differences, the copies come from `toolbox::blockstructured::api::ReconstructPatchWithHalo` (its `touchCellFirstTime()`):

@@ -279,7 +279,7 @@ project.solversteps.add_step(perform_time_step)
 #
 # @todo Adopt to your particular system settings
 #
-project.output.makefile.parse_configure_script_outcome( "../../.." )
+project.output.makefile.parse_configure_script_outcome( "../../..", project.directory )
 project.constants.export( "PatchSize", patch_size )
 project.constants.export( "NumberOfUnknownsPerCell", unknowns )
 

@@ -263,6 +263,7 @@ class Step:
         for action_set in self.action_sets:
             if isinstance(action_set, SynchroniseActionSets):
                 continue
+            action_set.construct_kernels(output)
             full_qualified_action_set_name = self.action_set_generator.construct_output(
                 output, action_set
             )

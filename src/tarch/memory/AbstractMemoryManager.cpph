@@ -2,8 +2,15 @@
 // use, please see the copyright notice at www.peano-framework.org
 
 template <class T>
-T* tarch::memory::MemoryManager::allocate(
+T* tarch::memory::AbstractMemoryManager::allocate(
   std::size_t size, AllocationMode mode
 ) {
   return reinterpret_cast<T*>(allocateRawData(size * sizeof(T), mode));
+}
+
+template <class T>
+T* tarch::memory::AbstractMemoryManager::allocate(
+  std::size_t size, DeviceType device, AllocationMode mode
+) {
+  return reinterpret_cast<T*>(allocateRawData(size * sizeof(T), device, mode));
 }

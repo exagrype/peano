@@ -1,0 +1,31 @@
+// Behaviour of toolbox::loadbalancing::strategies::RecursiveBipartition::finishStep()
+// Regenerate the picture via: dot -Tpng -Gdpi=110 RecursiveBipartition.dot -o RecursiveBipartition.png
+digraph RecursiveBipartition {
+  rankdir=TB; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+
+  sweep  [label="End of mesh sweep\n(finishStep)", fillcolor="#f6dcdc"];
+  act    [label="Act according to the state decided\nat the end of the previous sweep", fillcolor="#f6dcdc"];
+  cond   [label="Heaviest local tree exists, is not blacklisted,\nholds more than minTreeSize cells,\nand the split fits into memory?", shape=diamond, fillcolor="#ffffff"];
+  split  [label="Split heaviest tree in two halves:\nnew tree gets max(cells/2, minTreeSize) cells\nInterRankDistribution/InterRankBalancing: onto lightest rank\nIntraRankBalancing: onto this rank", fillcolor="#dde9dd"];
+  skip   [label="No split", fillcolor="#fbeed5"];
+  s1     [label="Some rank has no tree?", shape=diamond, fillcolor="#ffffff"];
+  s2     [label="Inter-rank balance bad and\nit is my round-robin turn?", shape=diamond, fillcolor="#ffffff"];
+  s3     [label="Intra-rank balance bad?", shape=diamond, fillcolor="#ffffff"];
+  st1    [label="next state:\nInterRankDistribution", fillcolor="#dde6f3"];
+  st2    [label="next state:\nInterRankBalancing", fillcolor="#dde6f3"];
+  st3    [label="next state:\nIntraRankBalancing", fillcolor="#dde6f3"];
+  st4    [label="next state:\nWaitForRoundRobinToken\n(pass token to next rank)", fillcolor="#dde6f3"];
+
+  sweep -> act -> cond;
+  cond -> split [label=" yes"];
+  cond -> skip  [label=" no"];
+  split -> s1; skip -> s1;
+  s1 -> st1 [label=" yes"];
+  s1 -> s2  [label=" no"];
+  s2 -> st2 [label=" yes"];
+  s2 -> s3  [label=" no"];
+  s3 -> st3 [label=" yes"];
+  s3 -> st4 [label=" no"];
+}

@@ -587,6 +587,17 @@ class CCZ4SolverBase(exahype2.api.Solver):
         write patch, each cell is updated by one of them, and the task runs
         once per cell after all of them.
 
+        A task which may share a mesh traversal with an anchor (@ref
+        peano4.api.taskgraph.Task.Task.may_share_traversal_with()) may share
+        it with the new task, too, so the enforcement costs the explicit
+        Finite Volumes no traversal. This relies on what the new task does:
+        it changes cell data only, in touchCellFirstTime(), i.e. it neither
+        uses face data nor runs after the projection of its cell.
+        peano4.api.taskgraph.Graph.insert_after() can not set this mark, as
+        other inserted tasks may read the faces.
+
+        ## Arguments:
+
         @param time_step: peano4.api.taskgraph.Graph
           The time stepping task graph which holds the anchors.
 
@@ -620,6 +631,9 @@ class CCZ4SolverBase(exahype2.api.Solver):
             )
         )
         time_step.insert_after(anchors, task)
+        for other in time_step.tasks:
+            if any(anchor in other.fusable_predecessors for anchor in anchors):
+                other.may_share_traversal_with(task)
 
     def _enforcement_implementation(self) -> str:
         """!

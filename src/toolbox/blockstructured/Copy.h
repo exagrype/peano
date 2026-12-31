@@ -2,6 +2,9 @@
 // use, please see the copyright notice at www.peano-framework.org
 #pragma once
 
+#include "peano4/datamanagement/FaceMarker.h"
+#include "peano4/grid/TraversalObserver.h"
+
 
 namespace toolbox {
   namespace blockstructured {
@@ -60,7 +63,34 @@ namespace toolbox {
       int                                destUnknowns,
       int                                destHalo
     );
+
+
+    /**
+     * Merge the face overlap which a neighbouring rank or a periodic boundary
+     * sends
+     *
+     * The neighbour holds valid data in the half of the overlap on its side of
+     * the face, i.e. on the side of the outer normal of the marker. We copy
+     * this half into the local overlap. Only boundary exchanges and periodic
+     * boundary swaps are supported.
+     *
+     * @param numberOfDoFsPerAxisInPatch Entries per axis tangential to the face.
+     * @param overlap Half of the number of entries along the normal.
+     * @param unknowns Values per entry.
+     * @param neighbour Overlap received.
+     * @param value Local overlap, which is updated.
+     */
+    template <typename T>
+    void mergeFaceOverlap(
+      peano4::grid::TraversalObserver::SendReceiveContext context,
+      const peano4::datamanagement::FaceMarker&           marker,
+      int                                                 numberOfDoFsPerAxisInPatch,
+      int                                                 overlap,
+      int                                                 unknowns,
+      const T*                                            neighbour,
+      T*                                                  value
+    );
   }
 }
 
-
+#include "Copy.cpph"

@@ -1,9 +1,0 @@
-// This file is part of the Peano project. For conditions of distribution and
-// use, please see the copyright notice at www.peano-framework.org
-
-template <class T>
-T* tarch::accelerator::GPUMemoryManager::allocate(
-  std::size_t size, DeviceType device, tarch::memory::AllocationMode mode
-) {
-  return reinterpret_cast<T*>(allocateRawData(size * sizeof(T), device, mode));
-}

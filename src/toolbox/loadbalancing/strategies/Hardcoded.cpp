@@ -159,7 +159,7 @@ void toolbox::loadbalancing::strategies::Hardcoded::finishStep() {
     issueSplits();
 
     if (_splits.empty()) {
-      logInfo(
+      logDebug(
         "finishStep()",
         "all split instructions have been handed out, so shutdown hardcoded load balancing now"
       );

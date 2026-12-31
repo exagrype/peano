@@ -521,7 +521,7 @@ def neighbour_balancing_pictures():
     """
     mesh = os.path.join(
         Here,
-        "../../../benchmarks/exagrype/single-black-hole/meshes/mesh-amr1.peano-patch-file",
+        "../../../benchmarks/exagrype/single-black-hole/illustrations/mesh-amr1.peano-patch-file",
     )
     number_of_trees = 8
     def balanced_multiscale_splitting(tree, number_of_subtrees):

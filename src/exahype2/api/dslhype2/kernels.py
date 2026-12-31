@@ -37,9 +37,15 @@ def translate_dslhype_function(
     memory_layout: MemoryLayout = MemoryLayout.AoS_AllNested,
     function_name: str | None = None,
     output_directory: str = ".",
-    generate_timed_version: bool = True
+    generate_timed_version: bool = True,
+    namespace: list[str] | None = None,
 ):
     """!
+    namespace: list[str] | None
+      C++ namespace of the kernel. Defaults to the kernel namespace of the
+      solver's numerical scheme. Kernels which belong to no solver pass
+      their namespace in, and None as solver.
+
     function_name: str
       Name of the generated C++ function. Defaults to the name of the
       Python DSL function passed in as function.
@@ -101,7 +107,9 @@ def translate_dslhype_function(
     if not stateless and output_language == OutputLanguage.CPP:
         function_arguments.extend(reduced_functor_parameters)
 
-    function_namespace = solver.numerical_scheme.kernel_namespace + generate_namespace(output_language, target, memory_layout)
+    if namespace is None:
+        namespace = solver.numerical_scheme.kernel_namespace
+    function_namespace = namespace + generate_namespace(output_language, target, memory_layout)
     
     parser = dslhype.Parser()
     function = parser.parse(function, dimensions, function_id=function_name + ("Stateless" if stateless else ""), function_namespace=function_namespace, function_arguments=function_arguments, function_map=function_map, external_variables=external_variables, enabled_pde_terms=pde_terms, stateless=stateless)

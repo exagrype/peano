@@ -1082,5 +1082,30 @@ namespace toolbox {
       typedef std::map<CellInterpolationOperatorKey, tarch::la::DynamicMatrix*>
         CellInterpolationMap;
     } // namespace internal
+
+    /**
+     * Fill a patch with the (tri)linear interpolant of another patch of the
+     * same cell
+     *
+     * Both patches hold the same entries per volume in AoS ordering, but they
+     * may resolve the cell with a different number of volumes per axis. The
+     * values sit in the centres of the volumes, and we evaluate the interpolant
+     * of the source at the centres of the target volumes. We do not look into
+     * neighbouring cells, i.e. targets in the outermost half source volume are
+     * extrapolated linearly. The result is second-order accurate for smooth
+     * data, but it is neither conservative nor continuous across cell
+     * boundaries. If both patches have the same size, the data is copied.
+     *
+     * @param sourceSize Volumes per axis of the source, at least two.
+     * @param targetSize Volumes per axis of the target.
+     * @param entries Values per volume.
+     */
+    void resamplePatchWithLinearInterpolation(
+      int                        sourceSize,
+      int                        targetSize,
+      int                        entries,
+      const double* __restrict__ source,
+      double* __restrict__       target
+    );
   }   // namespace blockstructured
 } // namespace toolbox

@@ -8,6 +8,8 @@ import peano4.api.solversteps
 
 import exahype2.api
 import toolbox.blockstructured.api
+from peano4.api.taskgraph.compiler import FuseSteps
+from toolbox.blockstructured.api.ClearFaceProjections import add_clearing_action_sets
 
 Task = peano4.api.taskgraph.Task
 
@@ -100,6 +102,16 @@ def test_find_tasks_with_several_tags():
 def _postprocessed_time_step(
     scheme_factory, grid_construction_factory, enforce, tmp_path
 ):
+    """! Solver and tasks by name, see _postprocessed_time_step_graph()"""
+    solver, graph = _postprocessed_time_step_graph(
+        scheme_factory, grid_construction_factory, enforce, tmp_path
+    )
+    return solver, {task.name: task for task in graph.tasks}
+
+
+def _postprocessed_time_step_graph(
+    scheme_factory, grid_construction_factory, enforce, tmp_path
+):
     """! Time step graph of a CCZ4 solver with the given constraint enforcement"""
     import exagrype.api
 
@@ -122,7 +134,7 @@ def _postprocessed_time_step(
     peano_project = peano4.api.Project(["probe"], "probe", str(tmp_path))
     graphs = [peano4.api.taskgraph.Graph() for _ in range(4)]
     solver.generate_solver_realisation(exahype2_project, peano_project, *graphs)
-    return solver, {task.name: task for task in graphs[1].tasks}
+    return solver, graphs[1]
 
 
 def _enforcements(tasks):
@@ -249,6 +261,39 @@ def test_constraint_enforcement_after_plain_finite_volumes(tmp_path):
     assert tasks["Probe_Compute max eigenvalue"].dependencies == [clip]
 
 
+def test_constraint_enforcement_costs_explicit_finite_volumes_no_traversal(tmp_path):
+    """!
+    The enforcement sits between the cell update and the projection onto the
+    faces, and the projection may share a mesh traversal with it, too. With the
+    clearing of the faces, which exahype2.api.Project adds, FuseSteps would
+    otherwise put the projection into a second traversal.
+    """
+    import exagrype.api
+
+    _, graph = _postprocessed_time_step_graph(
+        lambda solver: exahype2.api.fv.RusanovWithExplicitEuler(solver, 4),
+        _fv_grid,
+        exagrype.api.FOCCZ4Solver.EnforceCCZ4Constraint.OnlyFinalSolution,
+        tmp_path,
+    )
+    add_clearing_action_sets(graph)
+
+    [step] = FuseSteps.translate(graph, "S", None, None)
+
+    # Whatever reads the solution of a cell follows its enforcement
+    names = [type(action_set).__name__ for action_set in step.action_sets]
+    positions = [
+        names.index(name)
+        for name in [
+            "UpdateCell",
+            "ApplyPointWiselyToPatch",
+            "ComputeMaxEigenvalue",
+            "ProjectPatchOntoFaces",
+        ]
+    ]
+    assert positions == sorted(positions), names
+
+
 def test_constraint_enforcement_rejects_unknown_scheme(tmp_path):
     import exagrype.api
 
@@ -315,3 +360,39 @@ def test_remove_redundant_edges_removes_shortcuts_only():
     assert b1.dependencies == [a]
     assert d.dependencies == [a]
     assert graph.remove_redundant_edges() == 0
+
+
+@pytest.mark.parametrize(
+    "scheme_factory, grid_construction_factory, anchor",
+    [
+        (
+            lambda solver: exahype2.api.fv.RusanovWithExplicitEuler(solver, patch_size=6),
+            _fv_grid,
+            "Update cell",
+        ),
+        (_runge_kutta, _runge_kutta_grid, "Complete time step"),
+    ],
+)
+def test_refinement_follows_the_constraint_enforcement(
+    scheme_factory, grid_construction_factory, anchor, tmp_path
+):
+    """!
+    The refinement criterion waits for the last update of the cell data. If
+    the constraint enforcement is inserted behind it, the enforcement is the
+    last update, i.e. the refinement is a successor of the enforcement and not
+    of the raw update.
+    """
+    import exagrype.api
+
+    _, tasks = _postprocessed_time_step(
+        scheme_factory,
+        grid_construction_factory,
+        exagrype.api.FOCCZ4Solver.EnforceCCZ4Constraint.OnlyFinalSolution,
+        tmp_path,
+    )
+    clip = tasks[f"Probe_Enforce CCZ4 constraints after {anchor}"]
+    refinement = tasks[
+        f"Probe_{exahype2.api.Solver.NumericalScheme.DYNAMIC_MESH_REFINEMENT_TASK_NAME}"
+    ]
+    assert clip.dependencies == [tasks[f"Probe_{anchor}"]]
+    assert refinement.dependencies == [clip]

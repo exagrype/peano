@@ -131,9 +131,17 @@ class Solver(abc.ABC):
               (DYNAMIC_MESH_REFINEMENT_TASK_NAME), a cell task: evaluates the
               adaptivity criterion if the solver has one, i.e. it collects the
               refine and erase requests for the mesh adaptation phase.
-              It waits for all tasks of the graph that
-              nothing else waits for. Global tasks do not count: The
-              task runs last in the step, so no other task may wait for it.
+              It waits for the tasks of this solver that write the new
+              solution, i.e. which carry Solver.SolutionUpdateTaskTag. Every
+              scheme eventually updates the cell data, and the criterion
+              reads exactly these data, so it does not wait for follow-up
+              tasks such as the projection onto the faces or the computation of
+              the time step size. Postprocessing which is inserted behind the
+              tagged tasks later on (Graph.insert_after()) takes the
+              refinement along, i.e. the criterion sees the postprocessed
+              solution. If the graph holds no tagged task of the solver, the
+              refinement waits for all tasks of the graph that nothing else
+              waits for, global tasks excluded.
             - {SolverName}_Enable load balancing
               (ENABLE_LOAD_BALANCING_TASK_NAME), a GLOBAL_END_OF_STEP task which
               depends on the refinement: switches the load balancing on again
@@ -181,6 +189,12 @@ class Solver(abc.ABC):
                 )
             ]
 
+            updates = [
+                task
+                for task in time_step.find_tasks(Solver.SolutionUpdateTaskTag)
+                if task.name.startswith(solver.name + "_")
+            ]
+
             disable_task = peano4.api.taskgraph.Task(
                 name=f"{solver.name}_{self.DISABLE_LOAD_BALANCING_TASK_NAME}",
                 entity=Entity.GLOBAL_START_OF_STEP,
@@ -212,8 +226,8 @@ class Solver(abc.ABC):
             if dynamic_mesh_refinement is not None:
                 refinement_task.use_cell(solver._patch, Access.READ_AND_WRITE)
                 refinement_task.add_action_set(dynamic_mesh_refinement)
-            for sink in sinks:
-                refinement_task.add_dependency(sink)
+            for predecessor in updates if updates else sinks:
+                refinement_task.add_dependency(predecessor)
             time_step.add_task(refinement_task)
 
             enable_task = peano4.api.taskgraph.Task(
@@ -911,6 +925,8 @@ class Solver(abc.ABC):
 
 #include "peano4/utils/Globals.h"
 #include "peano4/utils/Loop.h"
+
+#include "exahype2/Interleave.h"
 
 #include "repositories/SolverRepository.h"
 """

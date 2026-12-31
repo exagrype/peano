@@ -171,6 +171,16 @@ def test_stage_combinations_are_tagged_as_solution_updates(tmp_path):
         )
 
 
+def test_refinement_waits_for_the_last_update_only(tmp_path):
+    # The criterion reads the new solution. It does not wait for the projection
+    # onto the faces, the eigenvalue, or the time step size
+    tasks = _construct_time_step(_solver(rk_order=3), tmp_path)
+    refinement = tasks[
+        f"Probe_{exahype2.api.Solver.NumericalScheme.DYNAMIC_MESH_REFINEMENT_TASK_NAME}"
+    ]
+    assert refinement.dependencies == [tasks["Probe_Complete time step"]]
+
+
 def test_boundary_values_use_stage_time_stamp(tmp_path):
     tasks = _construct_time_step(_solver(rk_order=3), tmp_path)
     [action_set] = tasks["Probe_Apply Dirichlet BCs stage 2"].action_sets

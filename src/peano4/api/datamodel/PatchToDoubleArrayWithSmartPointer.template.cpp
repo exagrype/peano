@@ -2,7 +2,7 @@
 
 #include "tarch/accelerator/accelerator.h"
 #if not defined(GPUOffloadingOff)
-#include "tarch/accelerator/GPUMemoryManager.h"
+#include "tarch/memory/MemoryManager.h"
 #endif
 
 #include <algorithm>
@@ -42,9 +42,9 @@
 #if not defined(GPUOffloadingOff)
 void {{NAMESPACE | join("::")}}::{{CLASSNAME}}::reallocateOnDevice(int deviceNumber) {
   _dataSmartPointer = std::shared_ptr<double[]>(
-    tarch::accelerator::GPUMemoryManager::getInstance().allocate<double>(Cardinality, deviceNumber), 
+    tarch::memory::MemoryManager::getInstance().allocate<double>(Cardinality, deviceNumber), 
     [deviceNumber] (auto p) { 
-      tarch::accelerator::GPUMemoryManager::getInstance().free(p, deviceNumber); 
+      tarch::memory::MemoryManager::getInstance().free(p, deviceNumber); 
     }
   );
   value = _dataSmartPointer.get();

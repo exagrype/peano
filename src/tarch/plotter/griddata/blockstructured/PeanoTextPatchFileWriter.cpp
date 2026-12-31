@@ -8,6 +8,7 @@
 #include "tarch/Assertions.h"
 #include "tarch/mpi/Lock.h"
 #include "tarch/mpi/Rank.h"
+#include "tarch/plotter/Helper.h"
 
 tarch::logging::Log tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::_log("tarch::plotter::"
                                                                                               "griddata::"
@@ -101,7 +102,7 @@ void tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::addNew
   }
 
 
-  const std::string newEntry = "  include \"" + filename + "\"";
+  const std::string newEntry = "  include \"" + tarch::plotter::nameRelativeToIndexFile(filename, _indexFile) + "\"";
   lines[lines.size() - 1]    = newEntry;
   lines.push_back(Token_EndDataSet);
   std::ofstream indexFileOut;
@@ -142,8 +143,8 @@ tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::PeanoTextPa
   double             timeStamp,
   int                precision
 ):
-  _fileName(fileName),
-  _indexFile(indexFileName),
+  _fileName(tarch::plotter::prepareOutputFile(fileName)),
+  _indexFile(tarch::plotter::prepareOutputFile(indexFileName)),
   _writtenToFile(false),
   _dimensions(dimension) {
 
@@ -253,7 +254,9 @@ tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::PeanoTextPa
 
 tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::~PeanoTextPatchFileWriter() {}
 
-int tarch::plotter::griddata::blockstructured::restartPreprocess(const std::string fileName, double restartTime){
+int tarch::plotter::griddata::blockstructured::restartPreprocess(const std::string requestedFileName, double restartTime){
+  const std::string fileName = tarch::plotter::prepareOutputFile(requestedFileName);
+
   //todo, remove the snapshot recording at and after the restart time, also return the counter
   std::ifstream infile(fileName+".peano-patch-file");
   std::string line;
@@ -261,6 +264,7 @@ int tarch::plotter::griddata::blockstructured::restartPreprocess(const std::stri
   int currentLine = 0;
   std::string tempNumber="0";
   int maxFileCount=0;
+  const std::string baseName = std::filesystem::path(fileName).filename().string();
 
   while (std::getline(infile, line)){
     std::istringstream iss(line);
@@ -274,8 +278,8 @@ int tarch::plotter::griddata::blockstructured::restartPreprocess(const std::stri
       tempNumber="";
 
       //std::cout<<token<<std::endl;
-      int pos=token.find(fileName);
-      token.erase(pos, fileName.length());
+      // The entry is relative to the index file, i.e. skip up to the base name
+      token.erase(0, token.rfind(baseName) + baseName.length());
       for (char ch:token){
         if (std::isdigit(ch)){tempNumber+=ch; inNumber=true;}
         else if (inNumber){break;}

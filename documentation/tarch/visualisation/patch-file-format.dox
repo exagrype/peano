@@ -19,58 +19,57 @@ In this case, the block format obviously can yield a significant overhead.
 # A minimal ASCII example file
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
-#
-# Peano output file
-# Version 0.1
-#
-format ascii
-dimensions 3
-patch-size 6 6 6
+# 
+# Peano patch file 
+# Version 0.2 
+# 
+format ASCII
+dimensions 2
 
-begin vertex-metadata "identifier A"
-  number-of-unknowns 58
-  meta-data "This is some fancy meta data"  
-end vertex-values
-
-begin vertex-metadata "time"
-  number-of-unknowns 1
-  meta-data "This is some fancy meta data"  
-end vertex-values
+begin cell-metadata "solution"
+  number-of-unknowns 2
+  number-of-dofs-per-axis 2
+  description rho, E
+  begin meta-data
+    some free text
+  end meta-data
+end cell-metadata
 
 begin patch
-  offset 0.0 0.0 0.0
-  size   0.5 0.5 0.5
-  begin vertex-values "identifier A"
-    18.0 123.0 ...
-  end vertex-values
-  begin vertex-values "time"
-    1.0 1.0 ...
-  end vertex-values
-end patch 
+  offset 0.0 0.0
+  size 0.5 0.5
+  begin cell-values "solution"
+    1.0 2.5 1.1 2.6 1.2 2.7 1.3 2.8
+  end cell-values
+end patch
 
 begin patch
-  offset 0.5 0.0 0.0
-  size   0.25 0.25 0.25
-  ...
-end patch 
+  offset 0.5 0.0
+  size 0.25 0.25
+  begin cell-values "solution"
+    1.4 2.9 1.5 3.0 1.6 3.1 1.7 3.2
+  end cell-values
+end patch
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 
-This spec file specifies a simple grid that
+This file specifies a simple grid:
 
-- The actual grid plotted consists of two patches (boxes discretised with a small regular grid).
-- Both small grids consist of @f$ 6 \times 6 \times 6 @f$ cells. They all have
-  the same size, i.e. are equally spaced. 
-- Each vertex holds two sets of unknowns. The first set is called
-  `identifier A` and each entry (per vertex) comprises 58 double
-  unknowns. The second set of unknowns per vertex is called `time` and is
-  a scalar quantity.
-- The data per cube is ordered lexicographically, i.e. we run along the
-  x-axis first, then along the y-axis, and finally along the z-axis. 
-- All data is held as SoA, i.e. we first give all the 58 unknowns of the
-  first vertex within the cube, then the 58 unknowns of the right neighbour
-  vertex, and so forth.
-- All output data is ASCII.
+- The header describes the data sets. There is one, called `solution`. It is
+  associated with the cells of a patch (`cell-metadata`); data associated with
+  vertices use `vertex-metadata` and `vertex-values` instead.
+- A patch holds `number-of-dofs-per-axis` cells (or vertices) along each axis,
+  i.e. @f$ 2 \times 2 @f$ cells here.
+- Each cell holds `number-of-unknowns` doubles. The `description` is a single
+  line of text; if it lists one name per unknown, the Python tools use these as
+  names of the unknowns.
+- The `meta-data` block is optional free text without any prescribed meaning.
+- The grid consists of two patches of different size. Each one is defined by its
+  lower corner (`offset`) and its edge lengths (`size`).
+- The data of a patch are ordered lexicographically, i.e. we run along the
+  x-axis first, then along the y-axis, and finally along the z-axis.
+- The data are held as AoS, i.e. we first give all the unknowns of the first
+  cell, then all unknowns of its right neighbour, and so forth.
 - Patches may overlap in both space and time.
 
 
@@ -115,29 +114,56 @@ Python scripts in tarch.plotter.api, e.g. render.py, probe.py and
 
 
 
+# Mappings
+
+Without further information, the data of a patch are equidistant: The patch is
+cut into a regular grid of @f$ k @f$ cells per axis for cell data, or its
+@f$ k @f$ vertices per axis are equally spaced, including the faces of the
+patch. Here, @f$ k @f$ is `number-of-dofs-per-axis`.
+
+A data set can prescribe other positions through a mapping, e.g. to plot data
+in Gauss-Legendre or Gauss-Lobatto points. The mapping is a single line within
+the metadata block of the data set:
+
+~~~~~~~~~~~~~~~~~~~~
+begin cell-metadata "solution"
+  number-of-unknowns 2
+  number-of-dofs-per-axis 2
+  description rho, E
+  mapping  0.211325 0.211325 0.788675 0.211325 0.211325 0.788675 0.788675 0.788675
+end cell-metadata
+~~~~~~~~~~~~~~~~~~~~
+
+- The line starts with `mapping`, followed by all coordinates. It must not be
+  split over several lines.
+- There is one point per data point, i.e. @f$ k^d @f$ points with @f$ d @f$
+  coordinates each, where @f$ d @f$ is the dimension. The points are ordered
+  like the data, i.e. x runs fastest.
+- Coordinates are relative to the unit square or cube: A coordinate @f$ \xi @f$
+  denotes the position @f$ \mbox{offset} + \xi \cdot \mbox{size} @f$ within
+  each patch. One mapping hence serves all patches.
+- For <b>cell data</b>, a point is the centre of a cell. The equidistant default
+  corresponds to the centres @f$ (i+\frac{1}{2})/k @f$ with
+  @f$ i=0,\ldots,k-1 @f$ along each axis.
+- For <b>vertex data</b>, a point is the position of a vertex. The equidistant
+  default corresponds to @f$ i/(k-1) @f$.
+
+In the example above, the cell centres are the two Gauss-Legendre points per
+axis, i.e. they differ from the default centres 0.25 and 0.75.
+
+The C++ plotters accept a mapping as argument of
+tarch::plotter::griddata::blockstructured::PatchWriter::createCellDataWriter()
+and createVertexDataWriter().
+
+@note The Python tools do not yet support mappings of cell data throughout.
+probe.py rejects a cell data mapping which differs from the default. The VTU
+export of render.py interprets the entries as the corners of the cells rather
+than their centres, i.e. it expects @f$ (k+1)^d @f$ points.
+
+
+
 # More sophiciated dumps
 
-- The file format supports `cell-values`.
-
-- Each `vertex-values` or `cell-values` section in the
-  header of the file, i.e. not embedded into a patch, may have a section
-
-~~~~~~~~~~~~~~~~~~~~
-   begin mapping
-     0.0 0.0 0.0
-     0.1 0.1 0.1
-     0.4 0.4 0.4
-     ...
-   end mapping
-~~~~~~~~~~~~~~~~~~~~
-
-  If no mapping is present, our code dumps a regular subgrid (patch) per
-  `patch` region. If a mapping is present, the mapping has exactly @f$ (6+1)
-  \cdot (6+1) \cdot (6+1) @f$ entries in the example from the previous section.
-  Each entry is a 3d coordinate relative to the unit cube and specifies how the
-  topologially regular grid prescribed within a patch is to be mapped. You might
-  for example plot points of the topologically regular grid with 
-  Gauss-Legendre spacing.
 - The plotter by default always creates two types of files: The actual
   data files as described above and one meta file. The meta file solely links to
   the actual data:
@@ -159,6 +185,11 @@ end dataset
   Per snapshot (typically time step), the plotter adds on `dataset`
   entry. Each data set holds one data file per active rank. Each rank writes its
   actual data into a separate file. 
+
+  The meta file refers to the data files relative to its own directory, not to
+  the directory the code has been run from. You can hence move the outputs or
+  read them from anywhere, as long as they keep their positions relative to
+  each other.
 
 
     

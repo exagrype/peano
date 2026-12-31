@@ -8,7 +8,10 @@ tarch::logging::Log peano4::DefaultStepReport::_log("peano4::DefaultStepReport")
 void peano4::DefaultStepReport::reportStep(const RunMultipleSteps& step) {
   const auto stats = peano4::parallel::SpacetreeSet::getInstance().getGridStatistics();
 
-  logInfo( "reportStep(RunMultipleSteps)", "step " << step.getName() << ": " << step.getRuntimeMeasurements().getValue() << "s" );
+  logInfo( "reportStep(RunMultipleSteps)", "================================" );
+  logInfo( "reportStep(RunMultipleSteps)", "step " << step.getName() << ": " );
+  logInfo( "reportStep(RunMultipleSteps)", "================================" );
+  logInfo( "reportStep(RunMultipleSteps)", "runtime=" << step.getRuntimeMeasurements().getValue() << "s" );
 
   logInfo(
     "reportStep(RunMultipleSteps)",

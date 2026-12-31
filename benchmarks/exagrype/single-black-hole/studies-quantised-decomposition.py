@@ -21,8 +21,8 @@ after the other). Each run is limited by a memory cap and a timeout.
     python3 studies-quantised-decomposition.py --work-directory studies-decomposition \\
         --meshes amr0 amr1 --trees 12 --threads 4 --repetitions 3
 
-Without --meshes, both meshes are used. The mesh files of AMR 1 are meshes/mesh-amr1.peano-patch-file.
-They have to match the run (--amr-levels 1 --amr-radius 1, domain 172, volume size 1.2).
+Without --meshes, both meshes are used. The mesh files of AMR 1 are illustrations/mesh-amr1.peano-patch-file.
+They have to match the run (--amr-levels 1, domain 172, volume size 1.2).
 
 """
 
@@ -53,7 +53,7 @@ def mesh_arguments(arguments, mesh):
     if mesh == "amr0":
         return f"--amr-levels 0 {common}"
     return (
-        f"--amr-levels 1 --amr-radius {arguments.amr_radius} {common} --mesh-file "
+        f"--amr-levels 1 {common} --mesh-file "
         + os.path.join(arguments.mesh_directory, "mesh-amr1.peano-patch-file")
     )
 
@@ -91,11 +91,8 @@ def parse_arguments():
         help="Volume size of all runs. The default of single-black-hole.py yields 162 volumes per axis, which needs more than 9 GB",
     )
     parser.add_argument(
-        "--amr-radius", type=float, default=1.0, help="Radius of the AMR 1 refinement"
-    )
-    parser.add_argument(
         "--mesh-directory",
-        default=os.path.join(HERE, "meshes"),
+        default=os.path.join(HERE, "illustrations"),
         help="Directory with mesh-amr1.peano-patch-file (single-black-hole.py --plot-mesh), which has to match the mesh of the run",
     )
     parser.add_argument(

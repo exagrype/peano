@@ -37,6 +37,40 @@ def unknown_names_from_description(description, unknowns):
     return None
 
 
+def print_progress(label, current, total):
+    """!
+
+    Render current/total as an in-place, single-line percentage/bar
+
+    The line is \\r-terminated, so nothing else may write to stdout until
+    current equals total, when we close the line. We only redraw when the
+    displayed (one-decimal) percentage changes, i.e. callers may invoke the
+    function for each of hundreds of thousands of items.
+
+    ## Arguments:
+
+    @param label: str
+      Text in front of the bar.
+
+    @param current: int
+      Number of items processed so far, counting from 1.
+
+    @param total: int
+      Number of items.
+
+    """
+    permille = (current * 1000) // total
+    if current > 1 and current < total and permille == (current - 1) * 1000 // total:
+        return
+    filled = (30 * current) // total
+    bar = "#" * filled + "-" * (30 - filled)
+    print(
+        f"\r{label}: [{bar}] {100 * current / total:5.1f}% ({current}/{total})",
+        end="\n" if current == total else "",
+        flush=True,
+    )
+
+
 class UnknownAttributes:
     """!
       Helper class to capture all of the attributes we need for each
@@ -256,7 +290,7 @@ class PatchFileParser:
         show_progress: Boolean
           Print a single-line, in-place progress bar (percentage plus
           patch count) to the terminal while parse_file() works through
-          this file's patches - @see __count_patches()/__print_progress().
+          this file's patches - @see __count_patches()/print_progress().
           Off by default: it writes \\r-terminated lines, so it only
           produces clean output when nothing else concurrently writes to
           the same terminal - the caller (Visualiser.show_progress) is
@@ -498,24 +532,6 @@ class PatchFileParser:
                     count += 1
         return count
 
-    def __print_progress(self, current, total):
-        """!
-
-        Render current/total as an in-place, single-line percentage/bar
-        on the terminal (\\r-terminated, so nothing else may write to
-        stdout while this runs - @see show_progress).
-
-        """
-        fraction = current / total if total > 0 else 1.0
-        bar_length = 30
-        filled = int(bar_length * fraction)
-        bar = "#" * filled + "-" * (bar_length - filled)
-        print(
-            f"\rParsing {self.file_path}: [{bar}] {fraction * 100:5.1f}% ({current}/{total} cells)",
-            end="",
-            flush=True,
-        )
-
     def parse_file(self):
         """!
         Read file and return cell data, dimensions, number of degrees of freedom and number of unknowns
@@ -532,11 +548,6 @@ class PatchFileParser:
         current_line = ""
         total_patches = self.__count_patches() if self.show_progress else 0
         patches_parsed = 0
-        # Redraw only when the displayed (one-decimal) percentage actually
-        # changes, not on every single patch - flush()ing a print for
-        # every one of a file's potentially hundreds of thousands of
-        # patches measurably slows parsing down otherwise.
-        last_printed_permille = -1
         try:
             with _PatchFile(self.file_path) as data_file:
                 current_line = data_file.readline()
@@ -556,7 +567,9 @@ class PatchFileParser:
                         assert self.file_format in [
                             "ASCII",
                             "Binary",
-                        ], "Unknown patch file format " + self.file_format
+                        ], (
+                            "Unknown patch file format " + self.file_format
+                        )
 
                     if stripped_line.startswith("dimensions"):
                         self.dimensions = int(stripped_line.strip().split()[1])
@@ -607,17 +620,17 @@ class PatchFileParser:
                         )
                         if self.show_progress:
                             patches_parsed += 1
-                            permille = (patches_parsed * 1000) // total_patches
-                            if (
-                                permille != last_printed_permille
-                                or patches_parsed == total_patches
-                            ):
-                                last_printed_permille = permille
-                                self.__print_progress(patches_parsed, total_patches)
+                            print_progress(
+                                f"Parsing {self.file_path}",
+                                patches_parsed,
+                                total_patches,
+                            )
 
                 # self._initialise_default_mapping_if_no_mapping_specified() # handled in meta data reader
                 self.parsed = True
         except Exception as e:
+            if 0 < patches_parsed < total_patches:
+                print()  # leave the unfinished progress line
             print(
                 "Error: was not able to read "
                 + self.file_path
@@ -627,12 +640,6 @@ class PatchFileParser:
                 + current_line
             )
             self.parsed = False
-        finally:
-            if self.show_progress and total_patches > 0:
-                # Move past the \r-updated progress line so subsequent
-                # output (errors, the next file's own progress bar, ...)
-                # starts on a fresh line.
-                print()
 
         # COMMENTING OUT DEBUG STATEMENTS
         # print("finished parsing the file.")

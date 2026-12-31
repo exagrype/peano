@@ -2592,3 +2592,43 @@ void toolbox::blockstructured::interpolateCell_AoS_third_order(
 ) {
   assertion(false);
 }
+
+
+void toolbox::blockstructured::resamplePatchWithLinearInterpolation(
+  int                        sourceSize,
+  int                        targetSize,
+  int                        entries,
+  const double* __restrict__ source,
+  double* __restrict__       target
+) {
+  assertion2(sourceSize >= 2, sourceSize, targetSize);
+
+  // Index of the lower source volume and the weight of the upper one. The weight
+  // is outside [0,1] for the outermost target volumes (linear extrapolation).
+  auto locate = [=](int targetIndex, int& lower, double& upperWeight) -> void {
+    const double position = (targetIndex + 0.5) * sourceSize / targetSize - 0.5;
+    lower                 = std::min(std::max(static_cast<int>(std::floor(position)), 0), sourceSize - 2);
+    upperWeight           = position - lower;
+  };
+
+  dfor(targetVolume, targetSize) {
+    tarch::la::Vector<Dimensions, int>    lower;
+    tarch::la::Vector<Dimensions, double> upperWeight;
+    for (int d = 0; d < Dimensions; d++) {
+      locate(targetVolume(d), lower(d), upperWeight(d));
+    }
+
+    const int targetIndex = peano4::utils::dLinearised(targetVolume, targetSize);
+    for (int entry = 0; entry < entries; entry++) {
+      double value = 0.0;
+      dfor2(corner)
+        double weight = 1.0;
+        for (int d = 0; d < Dimensions; d++) {
+          weight *= corner(d) == 0 ? 1.0 - upperWeight(d) : upperWeight(d);
+        }
+        value += weight * source[peano4::utils::dLinearised(lower + corner, sourceSize) * entries + entry];
+      enddforx
+      target[targetIndex * entries + entry] = value;
+    }
+  }
+}

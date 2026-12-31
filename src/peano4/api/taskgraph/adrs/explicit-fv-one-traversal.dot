@@ -1,0 +1,18 @@
+// Illustration of ADR 0005. Regenerate with
+// dot -Tpng -Gdpi=110 explicit-fv-one-traversal.dot -o explicit-fv-one-traversal.png
+digraph ExplicitFiniteVolumes {
+  label="Face F between the cells A and B within one mesh traversal.\nF holds its old values until both cells have read them.";
+  labelloc=t;
+  fontname="Helvetica";
+  fontsize=12;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, width=3.2, fillcolor="#eeeeee"];
+
+  clear  [label="touchFaceFirstTime(F)\nclear the update of F"];
+  aFirst [label="touchCellFirstTime(A)\nreconstruct reads F, update A", fillcolor="#d4ecd4"];
+  aLast  [label="touchCellLastTime(A)\nproject writes the update of F"];
+  bFirst [label="touchCellFirstTime(B)\nreconstruct reads F, update B", fillcolor="#d4ecd4"];
+  bLast  [label="touchCellLastTime(B)\nproject writes the update of F"];
+  roll   [label="touchFaceLastTime(F)\nroll over writes F", fillcolor="#f4d0d0"];
+
+  clear -> aFirst -> aLast -> bFirst -> bLast -> roll;
+}

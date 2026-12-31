@@ -2,6 +2,8 @@
 # use, please see the copyright notice at www.peano-framework.org
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .PatchKernels import PatchKernel
+
 
 class ReconstructPatchWithHalo(ActionSet):
   """!
@@ -14,7 +16,8 @@ class ReconstructPatchWithHalo(ActionSet):
   interprets these face-associated data as overlap with the patch, hooks
   into touchCellFirstTime, and gathers the cell patch and its face-associated
   overlaps into reconstructed_patch - a real, separately-declared cell
-  submodel of shape (N+2M)x(N+2M)x(N+2M) (@see ProjectPatchOntoFaces for the
+  submodel of shape (N+2M)x(N+2M)x(N+2M)
+  (@ref api.ProjectPatchOntoFaces.ProjectPatchOntoFaces "ProjectPatchOntoFaces" is the
   counterpart that fills the face-associated overlap patches in the first
   place).
 
@@ -25,8 +28,11 @@ class ReconstructPatchWithHalo(ActionSet):
   allocate memory for it: it simply writes into reconstructed_patch's own
   accessor.
 
-  @see ReconstructPatchAndApplyFunctor, which extends this with an
-  additional functor invoked once the reconstruction is done.
+  The copy is done by a generated kernel
+  (@ref api.PatchKernels.PatchKernel "toolbox.blockstructured.api.PatchKernels").
+
+  @ref api.ReconstructPatchAndApplyFunctor.ReconstructPatchAndApplyFunctor "ReconstructPatchAndApplyFunctor" extends
+  this with a functor which is invoked once the reconstruction is done.
 
   """
 
@@ -34,27 +40,34 @@ class ReconstructPatchWithHalo(ActionSet):
                patch,
                patch_overlap,
                reconstructed_patch,
-               solver_name: str,
                guard="true",
                add_assertions_to_halo_exchange = True,
                additional_includes = ""
                ):
     """!
 
-  patch: peano4.api.datamodel.Patch
-    Patch which is to be used
+  ## Arguments:
 
-  patch_overlap: peano4.api.datamodel.Patch
+  @param patch: peano4.api.datamodel.Patch
+    Patch which is to be used.
+
+  @param patch_overlap: peano4.api.datamodel.Patch
     Consult remark above about how the dimensions of this overlap
-    patch have to match
+    patch have to match.
 
-  reconstructed_patch: peano4.api.datamodel.Patch
+  @param reconstructed_patch: peano4.api.datamodel.Patch
     Where to write the reconstructed patch-plus-halo to - has to already be
     declared (use_cell()) on the surrounding Task/Step, just like patch and
     patch_overlap, and its dimensions have to be patch's plus twice
     patch_overlap's overlap width, per axis.
 
-  additional_includes: str
+  @param guard: str
+    C++ boolean expression, evaluated per cell.
+
+  @param add_assertions_to_halo_exchange: bool
+    Whether debug builds check the halo for NaNs, too.
+
+  @param additional_includes: str
     Further includes this action set's generated code needs - e.g. a
     solver's own default and user includes.
 
@@ -88,7 +101,7 @@ class ReconstructPatchWithHalo(ActionSet):
     self.overlap_name   = patch_overlap.name
     self.patch_name     = patch.name
     self.reconstructed_patch_name = reconstructed_patch.name
-    self.solver_name    = solver_name
+    self.kernel         = PatchKernel(PatchKernel.RECONSTRUCT, self.no_of_unknowns, self.dofs_per_axis, int(self.total_overlap/2))
 
     self.add_assertions_to_halo_exchange = add_assertions_to_halo_exchange
     self.additional_includes = additional_includes
@@ -122,7 +135,8 @@ class ReconstructPatchWithHalo(ActionSet):
     d[ "NUMBER_OF_DOUBLE_VALUES_IN_RECONSTRUCTED_PATCH_3D" ] = str(self.no_of_unknowns * (self.total_overlap + self.dofs_per_axis) * (self.total_overlap + self.dofs_per_axis) * (self.total_overlap + self.dofs_per_axis))
     d[ "FACES_ACCESSOR" ]     = "fineGridFaces"  + self.overlap_name
     d[ "CELL_ACCESSOR" ]      = "fineGridCell" + self.patch_name
-    d[ "SOLVER_NAME"]         = self.solver_name
+    d[ "KERNEL_2D" ]          = self.kernel.call_name(2)
+    d[ "KERNEL_3D" ]          = self.kernel.call_name(3)
     d[ "RECONSTRUCTED_PATCH_ACCESSOR" ] = "fineGridCell" + self.reconstructed_patch_name
 
     d[ "ASSERTION_WITH_1_ARGUMENTS" ] = "assertion1"
@@ -139,6 +153,11 @@ class ReconstructPatchWithHalo(ActionSet):
       d[ "ASSERTION_PREFIX_FOR_HALO" ] = "true"
 
 
+  def construct_kernels(self, output):
+    self.kernel.accelerator = self.persistent_gpu_data_enabled
+    PatchKernel.register(output, self.kernel)
+
+
   def get_constructor_body(self):
     return ""
 
@@ -152,131 +171,71 @@ class ReconstructPatchWithHalo(ActionSet):
 
 
   _Template_TouchCellFirstTime_Preamble = """
-  auto serialisePatchIndex = [](tarch::la::Vector<Dimensions,int> overlapCell, int normal) {{
-    int base   = 1;
-    int result = 0;
-    for (int d=0; d<Dimensions; d++) {{
-      result += overlapCell(d) * base;
-      if (d==normal) {{
-        base *= {OVERLAP}*2;
-      }}
-      else {{
-        base *= {DOFS_PER_AXIS};
-      }}
-    }}
-    return result;
-  }};
-
     logTraceInWith1Argument( "touchCellFirstTime(...)", marker.toString() );
 
     double* oldQWithHalo = {RECONSTRUCTED_PATCH_ACCESSOR}.value;
 """
 
 
-  _Template_TouchCellFirstTime_Fill_Reconstruct_Patch_DSL_persistent_data = """
+  _Template_TouchCellFirstTime_Reconstruct_persistent_data = """
     #if Dimensions==2
     constexpr int faceSize = {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
     #else
     constexpr int faceSize = {DOFS_PER_AXIS} * {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
     #endif
-    if (QWithHaloDevice == 0){{
-      assert(QDevice == 0);
-      double* faceDataCPU = new double[Dimensions * 2 * faceSize];
-      double* faceDataGPU = tarch::accelerator::GPUMemoryManager::getInstance().allocate<double>(Dimensions * 2 * faceSize, 0);
-      for (int i = 0; i < Dimensions * 2; i++){{
-        std::memcpy(&faceDataCPU[i * faceSize], {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize);
+    if (QWithHaloDeviceNumber >= 0) {{
+      // The patch is on the device, the faces are on the host
+      assertion2( QDeviceNumber==QWithHaloDeviceNumber, QDeviceNumber, QWithHaloDeviceNumber );
+      tarch::memory::MemoryManager& memoryManager = tarch::memory::MemoryManager::getInstance();
+      double* faces = memoryManager.allocate<double>(2 * Dimensions * faceSize, QWithHaloDeviceNumber);
+      for (int i = 0; i < 2 * Dimensions; i++) {{
+        memoryManager.copyData(faces + i * faceSize, {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize, QWithHaloDeviceNumber, -1);
       }}
-        tarch::accelerator::GPUMemoryManager::copyData(&faceDataGPU, faceDataCPU, sizeof(double) * faceSize * Dimensions * 2, 0, -1);
-      }}
-      cpp::cell_data_nested_temporaries_flattened::{SOLVER_NAME}_reconstructPatch(0, {RECONSTRUCTED_PATCH_ACCESSOR}.value, {CELL_ACCESSOR}.value, faceData);
-    }} else {{
-      double* faceData = new double[2 * Dimensions * faceSize];
-      for (int i = 0; i < Dimensions * 2; i++){{
-        std::memcpy(&faceData[i * faceSize], {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize);
-        //faceData[i] = {FACES_ACCESSOR}(i).value;
-      }}
-      cpp::cell_data_nested_temporaries_flattened::{SOLVER_NAME}_reconstructPatch({RECONSTRUCTED_PATCH_ACCESSOR}.value, {CELL_ACCESSOR}.value, faceData);
-    }}
+      #if Dimensions==2
+      {KERNEL_2D}(QWithHaloDeviceNumber, oldQWithHalo, {CELL_ACCESSOR}.value, faces, faces + faceSize, faces + 2 * faceSize, faces + 3 * faceSize);
+      #else
+      {KERNEL_3D}(QWithHaloDeviceNumber, oldQWithHalo, {CELL_ACCESSOR}.value, faces, faces + faceSize, faces + 2 * faceSize, faces + 3 * faceSize, faces + 4 * faceSize, faces + 5 * faceSize);
+      #endif
+      memoryManager.free(faces, QWithHaloDeviceNumber);
+    }} else
 """
 
-  _Template_TouchCellFirstTime_Fill_Reconstruct_Patch_DSL = """
-    //::exahype2::CellData patchData({CELL_ACCESSOR}.value, marker.x(), marker.h(), 0.0, 0.0, {RECONSTRUCTED_PATCH_ACCESSOR}.value);
-    //double** faceData = new double*[Dimensions * 2];
-    #if Dimensions==2
-    constexpr int faceSize = {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
-    #else
-    constexpr int faceSize = {DOFS_PER_AXIS} * {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
-    #endif
-    double* faceData = new double[2 * Dimensions * faceSize];
-    for (int i = 0; i < Dimensions * 2; i++){{
-      std::memcpy(&faceData[i * faceSize], {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize);
-      //faceData[i] = {FACES_ACCESSOR}(i).value;
-    }}
-    cpp::cell_data_nested_temporaries_flattened::{SOLVER_NAME}_reconstructPatch({RECONSTRUCTED_PATCH_ACCESSOR}.value, {CELL_ACCESSOR}.value, faceData);
-"""
-  _Template_TouchCellFirstTime_Fill_Patch_CPU = """
-    //
-    // Loop over original patch (k) and copy stuff over.
-    //
-    dfor(sourceCell,{DOFS_PER_AXIS}) {{
-      tarch::la::Vector<Dimensions,int> destinationCell = sourceCell + tarch::la::Vector<Dimensions,int>({OVERLAP});
-      int sourceCellSerialised       = peano4::utils::dLinearised(sourceCell,{DOFS_PER_AXIS});
-      int destinationCellSerialised  = peano4::utils::dLinearised(destinationCell,{DOFS_PER_AXIS} + 2*{OVERLAP});
-      for (int j=0; j<{UNKNOWNS}; j++) {{
-        oldQWithHalo[destinationCellSerialised*{UNKNOWNS}+j] = {CELL_ACCESSOR}.value[ sourceCellSerialised*{UNKNOWNS}+j ];
-        {ASSERTION_WITH_4_ARGUMENTS}( oldQWithHalo[destinationCellSerialised*{UNKNOWNS}+j]==oldQWithHalo[destinationCellSerialised*{UNKNOWNS}+j], sourceCell, j, "Unknown Tree Number", marker.toString() );
-      }}
+
+  _Template_TouchCellFirstTime_Reconstruct = """
+    {{
+      #if Dimensions==2
+      {KERNEL_2D}(oldQWithHalo, {CELL_ACCESSOR}.value, {FACES_ACCESSOR}(0).value, {FACES_ACCESSOR}(1).value, {FACES_ACCESSOR}(2).value, {FACES_ACCESSOR}(3).value);
+      #else
+      {KERNEL_3D}(oldQWithHalo, {CELL_ACCESSOR}.value, {FACES_ACCESSOR}(0).value, {FACES_ACCESSOR}(1).value, {FACES_ACCESSOR}(2).value, {FACES_ACCESSOR}(3).value, {FACES_ACCESSOR}(4).value, {FACES_ACCESSOR}(5).value);
+      #endif
     }}
 """
 
 
-  _Template_TouchCellFirstTime_Fill_Halos_CPU = """
-    //
-    // Bring in the auxiliary patches, i.e. befill halo
-    //
-    for(int d=0; d<Dimensions; d++) {{
-      logTraceInWith1Argument( "touchCellFirstTime(...)::loopOverFace", d );
-      //
-      // d-loop over all dimensions except d. The vector k's entry d is set
-      // to 0. We start with the left/bottom face, i.e. the one closer to the
-      // coordinate system's origin.
-      //
-      dfore(k,{DOFS_PER_AXIS},d,0) {{
-        for (int i=0; i<{OVERLAP}; i++) {{
-          tarch::la::Vector<Dimensions,int> destinationCell = k + tarch::la::Vector<Dimensions,int>({OVERLAP});
-          tarch::la::Vector<Dimensions,int> sourceCell      = k;
-          destinationCell(d) = i;
-          sourceCell(d)      = i;
-
-          int destinationCellSerialised   = peano4::utils::dLinearised(destinationCell,{DOFS_PER_AXIS} + 2*{OVERLAP});
-          int sourceCellSerialised        = serialisePatchIndex(sourceCell,d);
-
+  ## Check the volumes of the reconstructed patch which the kernel has
+  ## written: the interior and, if requested, the halo behind the faces. The
+  ## halo's edges and corners are not defined.
+  _Template_TouchCellFirstTime_Validate = """
+    #if PeanoDebug>0
+    dfor(volume,{DOFS_PER_AXIS} + 2*{OVERLAP}) {{
+      int haloAxes = 0;
+      for (int d=0; d<Dimensions; d++) {{
+        if (volume(d)<{OVERLAP} or volume(d)>={OVERLAP}+{DOFS_PER_AXIS}) haloAxes++;
+      }}
+      if (haloAxes==0 or (haloAxes==1 and not {ASSERTION_PREFIX_FOR_HALO})) {{
+        const int serialised = peano4::utils::dLinearised(volume,{DOFS_PER_AXIS} + 2*{OVERLAP});
+        // The patch might be on a device
+        if ({HOST_GUARD}) {{
           for (int j=0; j<{UNKNOWNS}; j++) {{
-            oldQWithHalo[ destinationCellSerialised*{UNKNOWNS}+j ] = {FACES_ACCESSOR}(d).value[ sourceCellSerialised*{UNKNOWNS}+j ];
-            {ASSERTION_WITH_7_ARGUMENTS}(
-              {ASSERTION_PREFIX_FOR_HALO} or
-              oldQWithHalo[ destinationCellSerialised*{UNKNOWNS}+j ]==oldQWithHalo[ destinationCellSerialised*{UNKNOWNS}+j ],
-              sourceCell, destinationCell, j, d, marker.toString(), "Unknown Tree Number", marker.toString()
-            );
-          }}
-
-          destinationCell(d) = i+{DOFS_PER_AXIS}+{OVERLAP};
-          sourceCell(d)      = i+{OVERLAP};
-
-          destinationCellSerialised   = peano4::utils::dLinearised(destinationCell,{DOFS_PER_AXIS} + 2*{OVERLAP});
-          sourceCellSerialised        = serialisePatchIndex(sourceCell,d);
-          for (int j=0; j<{UNKNOWNS}; j++) {{
-            oldQWithHalo[ destinationCellSerialised*{UNKNOWNS}+j ] = {FACES_ACCESSOR}(d+Dimensions).value[ sourceCellSerialised*{UNKNOWNS}+j ];
-            {ASSERTION_WITH_7_ARGUMENTS}(
-              {ASSERTION_PREFIX_FOR_HALO} or
-              oldQWithHalo[ destinationCellSerialised*{UNKNOWNS}+j ]==oldQWithHalo[ destinationCellSerialised*{UNKNOWNS}+j ],
-              sourceCell, destinationCell, j, d, marker.toString(), "Unknown Tree Number", marker.toString()
+            {ASSERTION_WITH_3_ARGUMENTS}(
+              oldQWithHalo[serialised*{UNKNOWNS}+j]==oldQWithHalo[serialised*{UNKNOWNS}+j],
+              volume, j, marker.toString()
             );
           }}
         }}
       }}
-      logTraceOut( "touchCellFirstTime(...)::loopOverFace" );
     }}
+    #endif
 """
 
 
@@ -285,20 +244,28 @@ class ReconstructPatchWithHalo(ActionSet):
 """
 
 
+  def _reconstruction_code(self, d):
+    """!
+
+    Code which declares oldQWithHalo and fills it through the kernel
+
+    """
+    d[ "HOST_GUARD" ] = "QWithHaloDeviceNumber < 0" if self.persistent_gpu_data_enabled else "true"
+    result = self._Template_TouchCellFirstTime_Preamble.format(**d)
+    if self.persistent_gpu_data_enabled:
+      result += self._Template_TouchCellFirstTime_Reconstruct_persistent_data.format(**d)
+    result += self._Template_TouchCellFirstTime_Reconstruct.format(**d)
+    result += self._Template_TouchCellFirstTime_Validate.format(**d)
+    return result
+
+
   def get_body_of_operation(self,operation_name):
     result = "\n"
     if operation_name==ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
       d = {}
       self._add_action_set_entries_to_dictionary(d)
-      if self.persistent_gpu_data_enabled:
-        result = self._Template_TouchCellFirstTime_Fill_Reconstruct_Patch_DSL_persistent_data.format(**d)
-      else:
-        result = self._Template_TouchCellFirstTime_Fill_Reconstruct_Patch_DSL.format(**d)
-        #result  = self._Template_TouchCellFirstTime_Preamble.format(**d)
-        #result += self._Template_TouchCellFirstTime_Fill_Patch_CPU.format(**d)
-        #result += self._Template_TouchCellFirstTime_Fill_Halos_CPU.format(**d)
+      result  = self._reconstruction_code(d)
       result += self._Template_TouchCellFirstTime_Epilogue.format(**d)
-      pass
     return result
 
 
@@ -313,8 +280,10 @@ class ReconstructPatchWithHalo(ActionSet):
 
 
   def get_includes(self):
-    return """
+    return f"""
 #include <functional>
 #include "peano4/utils/Loop.h"
+#include "tarch/memory/MemoryManager.h"
 #include "tarch/multicore/Core.h"
+#include "{self.kernel.header}"
 """ + self.additional_includes

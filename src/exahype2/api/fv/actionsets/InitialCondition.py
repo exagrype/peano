@@ -78,6 +78,7 @@ class InitialCondition(AbstractFVActionSet):
         return __name__.replace(".py", "").replace(".", "_")
 
     TemplateInitialCondition = """
+  logTraceIn( "touchCellFirstTime(...)---InitialCondition" );
   #if defined (OMPUnifiedSharedMemory)
     if (device != tarch::accelerator::Device::HostDevice){
       cpp::flattened::{{SOLVER_NAME}}_initialiseCentreOfPatchStateless<Abstract{{SOLVER_NAME}}>(device, fineGridCell{{UNKNOWN_IDENTIFIER}}.value, marker.x());

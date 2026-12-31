@@ -74,7 +74,7 @@ class UpdateCellGPU(AbstractFVActionSet):
     // Reallocate on device 0
     double* originalQWithHaloPointer = {kernel_in};
     fineGridCell{solver._patch_with_halo.name}.reallocateOnDevice(0);
-    tarch::accelerator::GPUMemoryManager::copyData({kernel_in}, originalQWithHaloPointer, inputStride * sizeof(double), 0, QWithHaloDeviceNumber);
+    tarch::memory::MemoryManager::getInstance().copyData({kernel_in}, originalQWithHaloPointer, inputStride * sizeof(double), 0, QWithHaloDeviceNumber);
     QWithHaloDeviceNumber = 0;
   }}
   ::exahype2::CellData patchData({kernel_in}, marker.x(), marker.h(), timeStamp, timeStepSize, {kernel_out});

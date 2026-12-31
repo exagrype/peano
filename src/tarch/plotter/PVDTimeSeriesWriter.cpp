@@ -3,6 +3,7 @@
 #include "PVDTimeSeriesWriter.h"
 #include "tarch/mpi/Rank.h"
 #include "tarch/la/ScalarOperations.h"
+#include "tarch/plotter/Helper.h"
 #include "tarch/Assertions.h"
 
 namespace {
@@ -14,6 +15,7 @@ namespace {
 }
 
 double tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile( std::string  dataFile ) {
+  dataFile = tarch::plotter::prepareOutputFile(dataFile);
   if ( dataFile.find( ".pvd" )==std::string::npos ) {
     dataFile += ".pvd";
   }
@@ -25,7 +27,7 @@ double tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile( std::s
 }
 
 void tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile( const std::string& snapshotFileName ) {
-  const std::string filename = snapshotFileName + ".pvd";
+  const std::string filename = tarch::plotter::prepareOutputFile(snapshotFileName) + ".pvd";
 
   std::vector<std::string> lines;
 
@@ -114,7 +116,7 @@ std::string tarch::plotter::PVDTimeSeriesWriter::createFileEntry( const std::str
 }
 
 void tarch::plotter::PVDTimeSeriesWriter::appendNewData(const std::string& snapshotFileName, const std::string& dataFile, double timeStamp) {
-  const std::string filename = snapshotFileName + ".pvd";
+  const std::string filename = tarch::plotter::prepareOutputFile(snapshotFileName) + ".pvd";
 
   auto file = parseFile( filename );
 
@@ -124,11 +126,13 @@ void tarch::plotter::PVDTimeSeriesWriter::appendNewData(const std::string& snaps
 
   removeFileTail(lines);
 
+  const std::string link = tarch::plotter::nameRelativeToIndexFile(dataFile, filename);
+
   if ( tarch::la::equals(latestTimeStep,timeStamp,TimeStampPrecision) ) {
-    lines.push_back( createFileEntry(dataFile, timeStamp, part+1) );
+    lines.push_back( createFileEntry(link, timeStamp, part+1) );
   }
   else {
-    lines.push_back( createFileEntry(dataFile, timeStamp, 0) );
+    lines.push_back( createFileEntry(link, timeStamp, 0) );
   }
 
   logDebug( "appendNewDataSet(...)", "no of lines=" << lines.size() );

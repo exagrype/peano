@@ -1,14 +1,169 @@
 # This file is part of the Peano project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
 from .Visualiser import Visualiser
-from ..input.PatchFileParser import unknown_names_from_description
+from ..input.PatchFileParser import unknown_names_from_description, print_progress
 
+import itertools
+import numpy as np
+import os
 import re
 import vtk
 import time
 import traceback
 import multiprocessing
-from concurrent.futures import ProcessPoolExecutor
+from vtk.util.numpy_support import vtk_to_numpy
+from concurrent.futures import ProcessPoolExecutor, as_completed
+
+
+def build_unstructured_grid(
+    cell_type,
+    cell_data,
+    dimensions,
+    dofs_in_patch_per_axis,
+    unknowns,
+    depth_scaling,
+    description,
+    is_data_associated_to_cell,
+    mapping,
+    show_progress,
+    release_values,
+):
+    """!
+
+    Turn a list of patches into an unstructured grid
+
+    Each patch gets vertices of its own, i.e. patches share no points. We
+    allocate the VTK arrays for all patches and then fill them through NumPy
+    views, as setting points, cells and values one by one from Python is slow.
+
+    ## Arguments:
+
+    @param cell_type: int
+      vtk.VTK_PIXEL or vtk.VTK_VOXEL.
+
+    @param cell_data: list
+      Patches with the file data.
+
+    @param dimensions: int
+      Two or three.
+
+    @param dofs_in_patch_per_axis: int
+      Number of cells per patch and axis.
+
+    @param unknowns: int
+      Number of unknowns per degree of freedom. We add the subdomain number.
+
+    @param depth_scaling: float
+      2d only: The z coordinate of a patch is its width times this factor.
+
+    @param description: str
+      Description of the unknowns, which becomes part of the array name.
+
+    @param is_data_associated_to_cell: bool
+      Whether the data is cell data or vertex data.
+
+    @param mapping: list
+      Relative coordinates of the vertices within a patch, one d-tuple per
+      vertex.
+
+    @param show_progress: bool
+      Print a progress bar.
+
+    @param release_values: bool
+      Set the values of each patch to None once they are in the grid. The
+      patches are unusable afterwards, but the memory footprint is lower.
+      Dropping the whole list once the grid has been built does not work: In
+      our measurements, the process then held on to the memory while the file
+      was written.
+
+    ## Returns:
+
+    The vtk.vtkUnstructuredGrid.
+
+    """
+    vertices_per_axis = dofs_in_patch_per_axis + 1
+    points_per_patch = vertices_per_axis**dimensions
+    cells_per_patch = dofs_in_patch_per_axis**dimensions
+    values_per_patch = (
+        cells_per_patch if is_data_associated_to_cell else points_per_patch
+    )
+    corners_per_cell = 2**dimensions
+
+    points = vtk.vtkPoints()
+    points.SetNumberOfPoints(len(cell_data) * points_per_patch)
+    point_view = vtk_to_numpy(points.GetData())
+
+    data = vtk.vtkDoubleArray()
+    data.SetNumberOfComponents(unknowns + 1)
+    data.SetNumberOfTuples(len(cell_data) * values_per_patch)
+    if description != "":
+        data.SetName("Unknowns (" + description + ", subdomain)")
+    else:
+        data.SetName("Unknowns (..., subdomain)")
+    data_view = vtk_to_numpy(data)
+
+    relative_points = np.asarray(mapping, dtype=float)[
+        : points_per_patch * dimensions
+    ].reshape(points_per_patch, dimensions)
+
+    for p, patch in enumerate(cell_data):
+        first_point = p * points_per_patch
+        patch_points = point_view[first_point : first_point + points_per_patch]
+        patch_points[:, :dimensions] = np.asarray(patch.offset) + (
+            relative_points * np.asarray(patch.size)
+        )
+        if dimensions == 2:
+            patch_points[:, 2] = patch.size[0] * depth_scaling
+
+        first_value = p * values_per_patch
+        patch_values = data_view[first_value : first_value + values_per_patch]
+        patch_values[:, :unknowns] = np.asarray(
+            patch.values[: values_per_patch * unknowns], dtype=float
+        ).reshape(values_per_patch, unknowns)
+        patch_values[:, unknowns] = patch.subdomain_number
+        if release_values:
+            patch.values = None
+
+        if show_progress:
+            print_progress("Building grid", p + 1, len(cell_data))
+
+    # Point indices of the corners of all cells of the first patch. The other
+    # patches follow by shifting these indices.
+    index = np.arange(points_per_patch).reshape((vertices_per_axis,) * dimensions)
+    first_patch = np.stack(
+        [
+            index[tuple(slice(i, i + dofs_in_patch_per_axis) for i in corner)].ravel()
+            for corner in itertools.product((0, 1), repeat=dimensions)
+        ],
+        axis=1,
+    )
+
+    number_of_cells = len(cell_data) * cells_per_patch
+    connectivity = vtk.vtkIdTypeArray()
+    connectivity.SetNumberOfValues(number_of_cells * corners_per_cell)
+    connectivity_view = vtk_to_numpy(connectivity).reshape(
+        len(cell_data), cells_per_patch, corners_per_cell
+    )
+    connectivity_view[:] = first_patch
+    connectivity_view += (np.arange(len(cell_data)) * points_per_patch)[:, None, None]
+
+    cell_offsets = vtk.vtkIdTypeArray()
+    cell_offsets.SetNumberOfValues(number_of_cells + 1)
+    vtk_to_numpy(cell_offsets)[:] = np.arange(number_of_cells + 1) * corners_per_cell
+
+    cells = vtk.vtkCellArray()
+    cells.SetData(cell_offsets, connectivity)
+
+    grid = vtk.vtkUnstructuredGrid()
+    grid.SetPoints(points)
+    grid.SetCells(cell_type, cells)
+
+    if is_data_associated_to_cell:
+        grid.GetCellData().SetScalars(data)
+    else:
+        grid.GetPointData().SetScalars(data)
+
+    return grid
 
 
 def prepare_2D_patches_unstructured_grid(
@@ -19,328 +174,120 @@ def prepare_2D_patches_unstructured_grid(
     description,
     is_data_associated_to_cell,
     mapping,
+    show_progress=False,
+    release_values=False,
 ):
+    """!
+
+    Prepare 2D patches in an unstructured grid for rendering
+
+    ## Arguments:
+
+    @param cell_data: list
+      Patches with the file data.
+
+    @param dof: int
+      Number of degrees of freedom per axis, i.e. of cells or of vertices.
+
+    @param unknowns: int
+      Number of unknowns per degree of freedom.
+
+    @param depth_scaling: float
+      The z coordinate of a patch is its width times this factor.
+
+    @param description: str
+      Description of the unknowns, which becomes part of the array name.
+
+    @param is_data_associated_to_cell: bool
+      Whether the data is cell data or vertex data.
+
+    @param mapping: list
+      Relative coordinates of the vertices within a patch.
+
+    @param show_progress: bool
+      Print a progress bar.
+
+    @param release_values: bool
+      @see build_unstructured_grid()
+
+    ## Returns:
+
+    The vtk.vtkUnstructuredGrid.
+
     """
-    Prepare 2D patches in a unstructured grid for rendering
-
-    Parameters:
-    ----------
-    cell_data: list of patches
-      List of Patches with file data
-
-    dof: Integer
-      Number of degrees of freedom per axis
-
-    unknowns: Integer
-      Number of unknowns per patch volume
-
-    Returns:
-    ----------
-    grid: vtk.vtkUnstructuredGrid
-      Grid cells
-    """
-
-    points = vtk.vtkPoints()
-    cells = vtk.vtkCellArray()
-    grid = vtk.vtkUnstructuredGrid()
-
-    data = vtk.vtkDoubleArray()
-    data.SetNumberOfComponents(unknowns + 1)
-    if description != "":
-        data.SetName("Unknowns (" + description + ", subdomain)")
-    else:
-        data.SetName("Unknowns (..., subdomain)")
-
-    # Adjust dof per axis based on association type
-    dofs_in_patch_per_axis = dof - 1 if not is_data_associated_to_cell else dof
-
-    points.SetNumberOfPoints(len(cell_data) * (dofs_in_patch_per_axis + 1) ** 2)
-    cells.SetNumberOfCells(len(cell_data) * dofs_in_patch_per_axis**2)
-    point_counter = 0
-
-    for p in range(len(cell_data)):
-        patch_x_0, patch_y_0 = cell_data[p].offset
-        patch_width, patch_height = cell_data[p].size
-        z = patch_width * depth_scaling
-
-        mapping_count = 0
-        for k in range(dofs_in_patch_per_axis + 1):
-            for l in range(dofs_in_patch_per_axis + 1):
-                x = patch_x_0 + mapping[mapping_count] * patch_width
-                mapping_count += 1
-                y = patch_y_0 + mapping[mapping_count] * patch_height
-                mapping_count += 1
-                points.SetPoint(point_counter, x, y, z)
-                point_counter += 1
-
-        for k in range(dofs_in_patch_per_axis):
-            for l in range(dofs_in_patch_per_axis):
-                cells.InsertNextCell(4)
-                cells.InsertCellPoint(
-                    p * (dofs_in_patch_per_axis + 1) * (dofs_in_patch_per_axis + 1)
-                    + (k + 0) * (dofs_in_patch_per_axis + 1)
-                    + l
-                    + 0
-                )
-                cells.InsertCellPoint(
-                    p * (dofs_in_patch_per_axis + 1) * (dofs_in_patch_per_axis + 1)
-                    + (k + 0) * (dofs_in_patch_per_axis + 1)
-                    + l
-                    + 1
-                )
-                cells.InsertCellPoint(
-                    p * (dofs_in_patch_per_axis + 1) * (dofs_in_patch_per_axis + 1)
-                    + (k + 1) * (dofs_in_patch_per_axis + 1)
-                    + l
-                    + 0
-                )
-                cells.InsertCellPoint(
-                    p * (dofs_in_patch_per_axis + 1) * (dofs_in_patch_per_axis + 1)
-                    + (k + 1) * (dofs_in_patch_per_axis + 1)
-                    + l
-                    + 1
-                )
-
-        if is_data_associated_to_cell:
-            for k in range(dofs_in_patch_per_axis):
-                for l in range(dofs_in_patch_per_axis):
-                    cell_number = k * dof + l
-                    new_data = [
-                        x
-                        for x in cell_data[p].values[
-                            cell_number * unknowns : cell_number * unknowns + unknowns
-                        ]
-                    ]
-                    new_data.append(cell_data[p].subdomain_number)
-                    data.InsertNextTuple(new_data)
-        else:
-            for k in range(dofs_in_patch_per_axis + 1):
-                for l in range(dofs_in_patch_per_axis + 1):
-                    vertex_number = k * (dofs_in_patch_per_axis + 1) + l
-                    new_data = [
-                        x
-                        for x in cell_data[p].values[
-                            vertex_number * unknowns : vertex_number * unknowns
-                            + unknowns
-                        ]
-                    ]
-                    new_data.append(cell_data[p].subdomain_number)
-                    data.InsertNextTuple(new_data)
-
-    grid.SetPoints(points)
-    grid.SetCells(vtk.VTK_PIXEL, cells)
-
-    if is_data_associated_to_cell:
-        grid.GetCellData().SetScalars(data)
-    else:
-        grid.GetPointData().SetScalars(data)
-
-    return grid
+    return build_unstructured_grid(
+        vtk.VTK_PIXEL,
+        cell_data,
+        2,
+        dof if is_data_associated_to_cell else dof - 1,
+        unknowns,
+        depth_scaling,
+        description,
+        is_data_associated_to_cell,
+        mapping,
+        show_progress,
+        release_values,
+    )
 
 
 def prepare_3D_patches_unstructured_grid(
-    cell_data, dof, unknowns, description, is_data_associated_to_cell, mapping
+    cell_data,
+    dof,
+    unknowns,
+    description,
+    is_data_associated_to_cell,
+    mapping,
+    show_progress=False,
+    release_values=False,
 ):
+    """!
+
+    Prepare 3D patches in an unstructured grid for rendering
+
+    ## Arguments:
+
+    @param cell_data: list
+      Patches with the file data.
+
+    @param dof: int
+      Number of degrees of freedom per axis, i.e. of cells or of vertices.
+
+    @param unknowns: int
+      Number of unknowns per degree of freedom.
+
+    @param description: str
+      Description of the unknowns, which becomes part of the array name.
+
+    @param is_data_associated_to_cell: bool
+      Whether the data is cell data or vertex data.
+
+    @param mapping: list
+      Relative coordinates of the vertices within a patch.
+
+    @param show_progress: bool
+      Print a progress bar.
+
+    @param release_values: bool
+      @see build_unstructured_grid()
+
+    ## Returns:
+
+    The vtk.vtkUnstructuredGrid.
+
     """
-    Prepare 3D patches in a unstructured grid for rendering
-
-    Parameters:
-    ----------
-    cell_data: list of patches
-      List of Patches with file data
-
-    dof: Integer
-      Number of degrees of freedom per axis
-
-    unknowns: Integer
-      Number of unknowns per patch volume
-
-    Returns:
-    ----------
-    grid: vtk.vtkUnstructuredGrid
-      Grid cells
-    """
-    dofs_in_patch_per_axis = dof
-    if not is_data_associated_to_cell:
-        dofs_in_patch_per_axis -= 1
-
-    points = vtk.vtkPoints()
-    cells = vtk.vtkCellArray()
-    grid = vtk.vtkUnstructuredGrid()
-
-    data = vtk.vtkDoubleArray()
-    data.SetNumberOfComponents(unknowns + 1)
-    if description != "":
-        data.SetName("Unknowns (" + description + ", subdomain)")
-    else:
-        data.SetName("Unknowns (..., subdomain)")
-
-    point_counter = 0
-    points.SetNumberOfPoints(len(cell_data) * (dofs_in_patch_per_axis + 1) ** 3)
-
-    for p in range(len(cell_data)):
-        patch_x_0 = cell_data[p].offset[0]
-        patch_y_0 = cell_data[p].offset[1]
-        patch_z_0 = cell_data[p].offset[2]
-
-        mapping_count = 0
-        for k in range(dofs_in_patch_per_axis + 1):
-            for l in range(dofs_in_patch_per_axis + 1):
-                for m in range(dofs_in_patch_per_axis + 1):
-                    x = patch_x_0 + mapping[mapping_count] * cell_data[p].size[0]
-                    mapping_count += 1
-                    y = patch_y_0 + mapping[mapping_count] * cell_data[p].size[1]
-                    mapping_count += 1
-                    z = patch_z_0 + mapping[mapping_count] * cell_data[p].size[2]
-                    mapping_count += 1
-                    points.SetPoint(point_counter, x, y, z)
-                    point_counter += 1
-
-        for k in range(dofs_in_patch_per_axis):
-            for l in range(dofs_in_patch_per_axis):
-                for m in range(dofs_in_patch_per_axis):
-                    cells.InsertNextCell(8)
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 0)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 0) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 0
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 0)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 0) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 1
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 0)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 1) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 0
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 0)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 1) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 1
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 0) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 0
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 0) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 1
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 1) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 0
-                    )
-                    cells.InsertCellPoint(
-                        p
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (k + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        * (dofs_in_patch_per_axis + 1)
-                        + (l + 1) * (dofs_in_patch_per_axis + 1)
-                        + m
-                        + 1
-                    )
-
-        if is_data_associated_to_cell:
-            for k in range(dofs_in_patch_per_axis):
-                for l in range(dofs_in_patch_per_axis):
-                    for m in range(dofs_in_patch_per_axis):
-                        cell_number = k * dof * dof + l * dof + m
-                        new_data = [
-                            x
-                            for x in cell_data[p].values[
-                                cell_number * unknowns : cell_number * unknowns
-                                + unknowns
-                            ]
-                        ]
-                        new_data.append(cell_data[p].subdomain_number)
-                        data.InsertNextTuple(new_data)
-        else:
-            for k in range(dofs_in_patch_per_axis + 1):
-                for l in range(dofs_in_patch_per_axis + 1):
-                    for m in range(dofs_in_patch_per_axis + 1):
-                        vertex_number = (
-                            k
-                            * (dofs_in_patch_per_axis + 1)
-                            * (dofs_in_patch_per_axis + 1)
-                            + l * (dofs_in_patch_per_axis + 1)
-                            + m
-                        )
-                        new_data = [
-                            x
-                            for x in cell_data[p].values[
-                                vertex_number * unknowns : vertex_number * unknowns
-                                + unknowns
-                            ]
-                        ]
-                        new_data.append(cell_data[p].subdomain_number)
-                        data.InsertNextTuple(new_data)
-
-    grid.SetPoints(points)
-    grid.SetCells(vtk.VTK_VOXEL, cells)
-
-    if is_data_associated_to_cell:
-        grid.GetCellData().SetScalars(data)
-    else:
-        grid.GetPointData().SetScalars(data)
-
-    return grid
+    return build_unstructured_grid(
+        vtk.VTK_VOXEL,
+        cell_data,
+        3,
+        dof if is_data_associated_to_cell else dof - 1,
+        unknowns,
+        0.0,
+        description,
+        is_data_associated_to_cell,
+        mapping,
+        show_progress,
+        release_values,
+    )
 
 
 def group_unknown_names(names):
@@ -420,6 +367,17 @@ class VTUUnstructuredGrid(Visualiser):
     Please see documentation of these functions for more info.
     """
 
+    ## Compressors of the VTU files, mapped onto the writer routine which picks them
+    COMPRESSORS = {
+        "none": "SetCompressorTypeToNone",
+        "lz4": "SetCompressorTypeToLZ4",
+        "zlib": "SetCompressorTypeToZLib",
+        "lzma": "SetCompressorTypeToLZMA",
+    }
+
+    ## Writes the fastest, see the documentation of the offline conversion
+    DEFAULT_COMPRESSION = "none"
+
     def __init__(
         self,
         file_name,
@@ -429,15 +387,20 @@ class VTUUnstructuredGrid(Visualiser):
         end=0,
         verbose=False,
         split_unknowns=False,
+        compression=DEFAULT_COMPRESSION,
     ):
         """!
 
-        split_unknowns: Boolean
+        @param split_unknowns: bool
           Write one additional array per (named) variable. @see name_unknowns()
+
+        @param compression: str
+          Compressor of the VTU files, a key of COMPRESSORS.
 
         """
         super(VTUUnstructuredGrid, self).__init__(file_name, start, end, verbose)
         self.split_unknowns = split_unknowns
+        self.compression = compression
         self._tp = None
         self._grid = None
         self.output_directory = output_directory
@@ -482,7 +445,9 @@ class VTUUnstructuredGrid(Visualiser):
 
         For each unknown that we see on each cell/vertex, we
         produce an ordered list of VTUUnstructuredGrid files, and a PVD file
-        to glue them together.
+        to glue them together. We rewrite the PVD files after each snapshot
+        (@ref write_pvd_files), so the output can be inspected while the
+        conversion is still running.
         """
 
         super(VTUUnstructuredGrid, self).display()
@@ -499,17 +464,28 @@ class VTUUnstructuredGrid(Visualiser):
         self.show_progress = max_workers == 1
 
         start_time = time.time()
-        try:
-            filenames = {}
-            total_snapshots = len(self.snapshots)
-            completed_snapshots = 0
+        # Filenames per snapshot index. Parallel workers finish in any order.
+        results = {}
+        total_snapshots = len(self.snapshots)
+        any_relative_path_written = False
 
-            """
-            Here's how this loop works:
-              - call parse_and_render for each dataset
-              - this should write the VTUUnstructuredGrid file and return the filename it wrote
-              - we collect these filenames and then write the PVD files at the end
-            """
+        def add_result(index, result):
+            nonlocal any_relative_path_written
+            results[index] = result
+            filenames = {}
+            for i in sorted(results):
+                timestamp, written_filenames = results[i]
+                for unknown_name, file_name in written_filenames.items():
+                    filenames.setdefault(unknown_name, []).append(
+                        (timestamp, file_name)
+                    )
+            any_relative_path_written = self.write_pvd_files(filenames)
+            progress = (len(results) / total_snapshots) * 100
+            print(
+                f"Progress: {len(results)}/{total_snapshots} snapshots processed ({progress:.2f}%)"
+            )
+
+        try:
             if max_workers == 1:
                 # A process pool with exactly one worker buys no parallelism,
                 # and spinning one up at all touches Python's multiprocessing
@@ -522,10 +498,8 @@ class VTUUnstructuredGrid(Visualiser):
                 # snapshot directly in this process - no subprocess at all.
                 workers_used = 1
                 print("Processing snapshots sequentially (1 worker)")
-                results = [
-                    self.process_snapshot(snapshot, i)
-                    for i, snapshot in enumerate(self.snapshots)
-                ]
+                for i, snapshot in enumerate(self.snapshots):
+                    add_result(i, self.process_snapshot(snapshot, i))
             else:
                 # Explicitly use "spawn" rather than the platform default
                 # ("fork" on Linux): render.py is frequently run through
@@ -550,37 +524,21 @@ class VTUUnstructuredGrid(Visualiser):
                     print(
                         f"Processing snapshots in parallel using {workers_used} workers"
                     )
-                    # Loop over all the snapshots we detected whilst reading metadata
                     # Submit all snapshots to be processed in parallel
-                    futures = [
-                        executor.submit(self.process_snapshot, snapshot, i)
+                    futures = {
+                        executor.submit(self.process_snapshot, snapshot, i): i
                         for i, snapshot in enumerate(self.snapshots)
-                    ]
-                    results = [future.result() for future in futures]
-
-            for timestamp, written_filenames in results:
-                # Update filenames dictionary with the results from each snapshot
-                for unknown_name, file_name in written_filenames.items():
-                    if unknown_name not in filenames.keys():
-                        # Haven't seen the name of this unknown before
-                        filenames[unknown_name] = []
-                    # Add the vtu filename we've written to the list for this unknown
-                    filenames[unknown_name].append(
-                        (timestamp, file_name)
-                    )  # Assuming file_name is not a list
-
-                completed_snapshots += 1
-                progress = (completed_snapshots / total_snapshots) * 100
-                print(
-                    f"Progress: {completed_snapshots}/{total_snapshots} snapshots processed ({progress:.2f}%)"
-                )
+                    }
+                    for future in as_completed(futures):
+                        add_result(futures[future], future.result())
 
         except Exception as e:
             print("Got an exception: " + str(e))
             traceback.print_exc()
             print(
-                "Aborting: not all snapshots were rendered, so no .pvd file(s) will "
-                "be written. Re-run once the underlying problem above is fixed."
+                f"Aborting: only {len(results)} of {total_snapshots} snapshots were "
+                "rendered, and the .pvd file(s) only list these. Re-run once the "
+                "underlying problem above is fixed."
             )
             return
         end_time = time.time()
@@ -588,9 +546,39 @@ class VTUUnstructuredGrid(Visualiser):
         print(
             f"Completed in {end_time - start_time:.2f} seconds with {workers_used} workers"
         )
-        print(f"Dumped {sum([len(v) for _,v in filenames.items()])} datasets")
+        print(f"Dumped {sum(len(v) for _, v in results.values())} datasets")
 
-        # Next, we need to write a pvd "glue" file for each of these data series
+        if any_relative_path_written:
+            print("""
+WARNING: The conversion tool has processed a dataset stored in a different
+directory. If the resulting .pvd file(s)
+contains relative paths, you will have to copy it into the present working
+directory before you load the outcome into ParaView. Otherwise, ParaView
+will not be able to locate your actual data files.
+
+Alternatively, you can rerun the postprocessing and eliminate relative
+paths (see documentation/help of your conversion script).
+""")
+
+    def write_pvd_files(self, filenames):
+        """!
+
+        Write one PVD file per unknown, which glues its VTU files together
+
+        We write into a temporary file first and then rename it, so a reader
+        such as ParaView never sees a half-written PVD file.
+
+        ## Arguments:
+
+        @param filenames: dict
+          Maps each unknown name onto a list of (timestamp, VTU file name),
+          ordered by snapshot.
+
+        ## Returns:
+
+        True if a PVD file refers to a VTU file through a relative path.
+
+        """
         any_relative_path_written = False
         for unknown_name, file_data in filenames.items():
             # Make a copy of self.pvd file
@@ -611,25 +599,14 @@ class VTUUnstructuredGrid(Visualiser):
   </Collection>
 </VTKFile>
 """
-            # Finally, let's write this pvd file.
-            with open(
-                f"{self.output_directory}/{self._file_name}.{unknown_name}.pvd", "w"
-            ) as meta_file:
-                meta_file.write(pvd_file)
-
-        if any_relative_path_written:
-            print(
-                """
-WARNING: The conversion tool has processed a dataset stored in a different
-directory. If the resulting .pvd file(s)
-contains relative paths, you will have to copy it into the present working
-directory before you load the outcome into ParaView. Otherwise, ParaView
-will not be able to locate your actual data files.
-
-Alternatively, you can rerun the postprocessing and eliminate relative
-paths (see documentation/help of your conversion script).
-"""
+            pvd_file_name = (
+                f"{self.output_directory}/{self._file_name}.{unknown_name}.pvd"
             )
+            with open(pvd_file_name + ".tmp", "w") as meta_file:
+                meta_file.write(pvd_file)
+            os.replace(pvd_file_name + ".tmp", pvd_file_name)
+
+        return any_relative_path_written
 
     def display_single_file(self):
         snapshot = super(VTUUnstructuredGrid, self).display_single_file()
@@ -658,9 +635,23 @@ paths (see documentation/help of your conversion script).
         )
 
         writer = vtk.vtkXMLUnstructuredGridWriter()
-        writer.SetDataModeToBinary()
+        # Raw appended data is faster to write and read, and smaller, than the
+        # base64 encoded binary data within the XML elements
+        writer.SetDataModeToAppended()
+        writer.EncodeAppendedDataOff()
+        getattr(writer, self.COMPRESSORS[self.compression])()
         writer.SetFileName(file_name)
         writer.SetInputData(grid_data)
+        if self.show_progress:
+            # VTK reports the fraction written so far while it compresses
+            writer.AddObserver(
+                "ProgressEvent",
+                lambda caller, event: print_progress(
+                    f"Writing {file_name}",
+                    max(1, round(1000 * caller.GetProgress())),
+                    1000,
+                ),
+            )
         writer.Write()
         del writer  # Explicitly destroy object to speed up things
 
@@ -682,9 +673,11 @@ paths (see documentation/help of your conversion script).
         ).parse_and_render_snapshot(snapshot)
 
         written_filenames = {}
-        grid = None
 
-        for unknown_name, unknown_data in data_to_be_rendered.items():
+        # We drop each unknown's patches once they are in its grid, and the grid
+        # once it is written, to keep the memory footprint low
+        for unknown_name in list(data_to_be_rendered):
+            unknown_data = data_to_be_rendered.pop(unknown_name)
             """
             Need to convert all of this data into 2d/3d patches
             """
@@ -698,6 +691,8 @@ paths (see documentation/help of your conversion script).
                         unknown_data._description,
                         unknown_data._is_data_associated_to_cell,
                         unknown_data._mapping,
+                        self.show_progress,
+                        release_values=True,
                     )
                 else:
                     grid = prepare_3D_patches_unstructured_grid(
@@ -707,7 +702,10 @@ paths (see documentation/help of your conversion script).
                         unknown_data._description,
                         unknown_data._is_data_associated_to_cell,
                         unknown_data._mapping,
+                        self.show_progress,
+                        release_values=True,
                     )
+                unknown_data._cell_data = []
                 name_unknowns(
                     grid,
                     unknown_data._description,
@@ -722,5 +720,6 @@ paths (see documentation/help of your conversion script).
                 written_filenames[unknown_name] = self.write_vtu(
                     unknown_name, grid, index
                 )
+                grid = None
 
         return written_filenames

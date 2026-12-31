@@ -2,16 +2,7 @@
 // use, please see the copyright notice at www.peano-framework.org
 #pragma once
 
-#include "tarch/logging/Log.h"
-#include "tarch/memory/AllocationMode.h"
-#include "tarch/multicore/BooleanSemaphore.h"
-
-#include <cstddef>
-#include <cstdint>
-#include <map>
-#include <string>
-#include <unordered_map>
-#include <vector>
+#include "tarch/memory/AbstractMemoryManager.h"
 
 namespace tarch {
   namespace memory {
@@ -20,13 +11,43 @@ namespace tarch {
 } // namespace tarch
 
 /**
- * Singleton that manages persistent memory in main memory
+ * Singleton that manages persistent memory in main memory and on devices
  *
- * The idea is that this is basically a heap rep and that code requiring memory
- * over and over again does not allocate this memory but instead grabs it from
- * here. free() does not return memory to the operating system (or to the C
- * library): The manager keeps the block and hands it out again to the next
- * request of the same size.
+ * ## Convention
+ *
+ * This is the only singleton among the memory managers. All other
+ * implementations of AbstractMemoryManager are ordinary classes, i.e. whoever
+ * wants an instance creates one. The singleton is a dispatcher: it holds no
+ * memory itself, but it owns one manager for the host and, with GPU
+ * offloading, one for the devices, and passes each request on to one of them,
+ * depending on the device. Code outside of this package and its tests uses the
+ * singleton only.
+ *
+ * @dot
+ * digraph MemoryManagerDispatch {
+ *   rankdir=LR;
+ *   node [shape=box, fontsize=10];
+ *   edge [fontsize=9];
+ *   caller [label="caller"];
+ *   facade [label="MemoryManager\n(singleton, dispatcher)", style=bold];
+ *   host   [label="PMRMemoryManager\n(one instance)"];
+ *   device [label="GPUMemoryManager\n(one instance, GPU builds only)"];
+ *   pool   [label="std::pmr::synchronized_pool_resource"];
+ *   pages  [label="DevicePool\n(a LegacyMemoryManager)"];
+ *   caller -> facade [label="getInstance()"];
+ *   facade -> host   [label="owns; no device,\nor device is the host"];
+ *   facade -> device [label="owns; any other device"];
+ *   host   -> pool   [label="holds"];
+ *   device -> pages  [label="holds"];
+ * }
+ * @enddot
+ *
+ * The singleton owns the two managers. Its constructor creates them, and they
+ * are never destroyed, unless you replace one through resetMemoryManager().
+ * Objects with static storage duration can hence free memory while the program
+ * shuts down. They must not allocate before main(): the order in which static
+ * objects are constructed is not defined across translation units, i.e. the
+ * singleton might not exist yet.
  *
  * Peano codes allocate big arrays of only a few different sizes, such as the
  * data of cells and faces, at a high rate, often on one thread, and release them
@@ -42,248 +63,101 @@ namespace tarch {
  * this flag, tarch::allocateMemory() is a plain allocation through the system,
  * i.e. compute kernels decide themselves how they handle their memory.
  *
- * The manager is the base class of tarch::accelerator::GPUMemoryManager. It
- * holds all of the bookkeeping. A subclass only has to specify where new
- * pages (memory blocks) come from and how they are returned, see
- * acquirePage() and releasePage().
- *
- * The syntax is the one of the GPUMemoryManager without the device argument.
- * The bookkeeping distinguishes memory spaces through a DeviceKey, as the
- * subclass has to keep the pages of different devices apart. The routines of
- * this class use tarch::accelerator::Device::HostDevice. A subclass declares
- * its own allocate(), allocateRawData() and free() which accept a device. They
- * hide the ones of this class. Do not call the latter on a subclass through a
- * reference to this class.
- *
- * Each request states a tarch::memory::AllocationMode: Recycle (default) pools
- * the memory, Native passes the request on to the system, which helps to find
- * out whether the pool matters for a code, and lets tools such as valgrind see
- * each allocation.
- *
- * All operations are thread-safe.
- *
- * The path of an allocation through the manager and its subclass:
- *
- * @dot
- * digraph MemoryManager {
- *   rankdir=LR;
- *   node [shape=box, fontsize=10];
- *   central [label="tarch::allocateMemory(...,\nAllocationMode::Recycle)"];
- *   device  [label="GPUMemoryManager::allocate()"];
- *   mode    [label="AllocationMode?"];
- *   grab    [label="grabPage()"];
- *   free    [label="free page of\nthis size?"];
- *   recycle [label="recycle it"];
- *   acquire [label="acquirePage()"];
- *   host    [label="new[]"];
- *   gpu     [label="omp_target_alloc() or\nsycl::malloc_device()"];
- *   central -> mode;
- *   device  -> mode;
- *   mode    -> grab    [label="Recycle"];
- *   mode    -> acquire [label="Native"];
- *   grab    -> free;
- *   free    -> recycle [label="yes"];
- *   free    -> acquire [label="no"];
- *   acquire -> host    [label="MemoryManager"];
- *   acquire -> gpu     [label="GPUMemoryManager"];
- * }
- * @enddot
- *
- * With Recycle, free() only moves a page back into the free pages of its size.
- * With Native, it invokes releasePage(). Why we pool,
- * what we have measured and which tuning we have tried and rejected is recorded
- * in the architecture decision records in src/tarch/memory/adrs.
+ * Why we pool and what we have measured is recorded in the architecture
+ * decision records in src/tarch/memory/adrs.
  */
-class tarch::memory::MemoryManager {
-  protected:
-    /**
-     * Identifies a memory space. For main memory and OpenMP offloading, it is
-     * the device number. The SYCL variant of the GPUMemoryManager uses the
-     * address of the queue.
-     */
-    typedef std::intptr_t DeviceKey;
-
+class tarch::memory::MemoryManager: public tarch::memory::AbstractMemoryManager {
   private:
-    static tarch::logging::Log _log;
+    static MemoryManager _singleton;
 
     /**
-     * Map of free pages (memory blocks) per size.
+     * The managers of main memory and of the devices. Without GPU offloading,
+     * there is no manager of the devices.
      */
-    typedef std::unordered_map<std::size_t, std::vector<void*>> FreePages;
+    AbstractMemoryManager* _hostManager{nullptr};
+    AbstractMemoryManager* _deviceManager{nullptr};
 
     /**
-     * Counterpart of FreePages, i.e. map of memory blocks (addresses) onto
-     * sizes.
+     * Create the managers.
      */
-    typedef std::unordered_map<void*, std::size_t> UsedPages;
-
-    struct DeviceMemory {
-      FreePages freePages;
-      UsedPages usedPages;
-    };
-
-    /**
-     * Map from device onto memory
-     */
-    std::map<DeviceKey, DeviceMemory> _deviceMemory;
-
-    mutable tarch::multicore::BooleanSemaphore _semaphore;
-
-    /**
-     * Bytes which have been acquired and not been released, no matter whether
-     * the corresponding pages are in use or wait for their next use.
-     */
-    std::size_t _allocatedMemory{0};
-
-    /**
-     * Bytes which are in use at the moment.
-     */
-    std::size_t _usedMemory{0};
-
-    std::size_t _maxUsedMemory{0};
-
-  protected:
-    MemoryManager() = default;
-
-    /**
-     * Create a new page through the system's routines. With
-     * AllocationMode::Recycle, the caller holds the manager's semaphore. With
-     * AllocationMode::Native, it does not, i.e. the routine has to be
-     * thread-safe.
-     *
-     * @return Pointer to size bytes, aligned to AlignmentOnHeap in main
-     *   memory. It must not be nullptr.
-     */
-    virtual void* acquirePage(std::size_t size, DeviceKey device);
-
-    /**
-     * Counterpart of acquirePage().
-     */
-    virtual void releasePage(void* page, DeviceKey device);
-
-    /**
-     * Grab a page of a given size, i.e. recycle a free one or invoke
-     * acquirePage(), and bookmark it as used. If a new page has the address
-     * of one which we consider to be in use, someone has released the latter
-     * without free(). We report this, as the manager would otherwise file the
-     * page under a wrong size later on.
-     */
-    void* grabPage(std::size_t size, DeviceKey device);
-
-    /**
-     * Hand a page back to the manager, such that grabPage() can reuse it.
-     */
-    void returnPage(void* page, DeviceKey device);
-
-    /**
-     * Serve a request on a memory space, see allocateRawData(). With Recycle,
-     * this is grabPage(), with Native acquirePage().
-     */
-    void* allocateOnDevice(
-      std::size_t size, DeviceKey device, AllocationMode mode
-    );
-
-    /**
-     * Counterpart of allocateOnDevice(). Passing in a nullptr is fine. In
-     * builds with PeanoDebug>=1, we report a recycled page which is freed as
-     * Native one.
-     */
-    void freeOnDevice(void* pointer, DeviceKey device, AllocationMode mode);
+    MemoryManager();
 
   public:
-    MemoryManager(const MemoryManager& copy)            = delete;
-    MemoryManager& operator=(const MemoryManager& copy) = delete;
-
-    /**
-     * A subclass which overwrites releasePage() has to call clear() within its
-     * own destructor: When we are within the destructor of the base class, the
-     * overwritten routine is not available anymore.
-     */
-    virtual ~MemoryManager();
-
-    /**
-     * The instance is never destroyed. Objects with static storage duration
-     * free memory while the program shuts down, and the order of these
-     * destructions is not defined.
-     */
     static MemoryManager& getInstance();
 
     /**
-     * @param size Count of block, i.e. number of doubles
+     * Replace the manager of the host or of the devices
+     *
+     * For example, this is how you switch main memory to the free lists of
+     * LegacyMemoryManager:
+     *
+     *     tarch::memory::MemoryManager::getInstance().resetMemoryManager(
+     *       new tarch::memory::LegacyMemoryManager(), tarch::accelerator::Device::HostDevice
+     *     );
+     *
+     * The singleton takes over the ownership of the new manager, i.e. you must
+     * not delete it, and it deletes the previous one.
+     *
+     * A block has to be released by the manager which has handed it out. The
+     * previous manager hence must not have any block in use, which we assert,
+     * i.e. best call this routine at the start of the program. Blocks of
+     * AllocationMode::Native are not tracked and hence do not count.
+     *
+     * Not thread-safe. SYCL has no device number of the host, so the host
+     * manager cannot be replaced there.
+     *
+     * @param manager Manager to use from now on, created through new.
+     * @param device  The host or any device, which selects the manager to
+     *   replace. A manager for devices has to implement the routines with a
+     *   device argument for devices.
      */
-    template <class T>
-    T* allocate(
-      std::size_t size, AllocationMode mode = AllocationMode::Recycle
-    );
+    void resetMemoryManager(AbstractMemoryManager* manager, DeviceType device);
 
-    /**
-     * Return a pointer to new data of size bytes.
-     *
-     * This operation is thread-safe. The data is not initialised, and it is
-     * aligned to AlignmentOnHeap.
-     *
-     * With AllocationMode::Native, the data stems from an aligned new[]. The
-     * remainder of this description refers to AllocationMode::Recycle.
-     *
-     * The routine tries to recycle data that has been allocated before. If
-     * this is not successful, it acquires new data and then hands out this new
-     * data.
-     *
-     * In builds with PeanoDebug>=1, we fill the data with ones bit by bit, i.e.
-     * every floating-point value is not a number. Tools such as valgrind do not
-     * recognise that code reads a recycled page before it writes to it, as the
-     * page has been written to before. With the poisoned data, such a bug shows
-     * up. We do this in this routine only, as the pages of a subclass may not
-     * be accessible from the host.
-     *
-     * We round size up to the next multiple of AlignmentOnHeap. We never hand
-     * out a block which is bigger than that: Most Peano codes work with rather
-     * regular chunks of data, and if we used big chunks to host smaller data
-     * footprints, we would run the risk to fragment the memory.
-     *
-     * Before we return the address of the new data, we memorise it as booked
-     * data and store the size corresponding to it. This is important: When we
-     * return the data through free(), we have to look up what the underlying
-     * size is and bucket sort the pointer for reusage appropriately.
-     */
     void* allocateRawData(
       std::size_t size, AllocationMode mode = AllocationMode::Recycle
-    );
+    ) override;
+
+    void* allocateRawData(
+      std::size_t    size,
+      DeviceType     device,
+      AllocationMode mode = AllocationMode::Recycle
+    ) override;
+
+    void free(
+      void* pointer, AllocationMode mode = AllocationMode::Recycle
+    ) override;
+
+    void free(
+      void*          pointer,
+      DeviceType     device,
+      AllocationMode mode = AllocationMode::Recycle
+    ) override;
 
     /**
-     * With AllocationMode::Recycle, free does not actually free data, but
-     * instead hands the memory block back to the singleton, such that the next
-     * allocateRawData() call can reuse the memory region. With
-     * AllocationMode::Native, it releases the data through delete[].
-     *
-     * The pointer has to stem from this manager, and mode has to be the one of
-     * its allocation. It is an error to pass in data which has been created
-     * via new or malloc, and data from this manager must not be released via
-     * delete or std::free(). Passing in a nullptr is fine.
+     * Clear the managers of the host and, with GPU offloading, of the devices.
+     * Not thread-safe, see PMRMemoryManager::clear().
      */
-    void free(void* pointer, AllocationMode mode = AllocationMode::Recycle);
+    void clear() override;
 
     /**
-     * Idempotent function
-     *
-     * Release all pages which are not in use. Pages which are in use remain
-     * valid, and you can still hand them back via free().
+     * @return Sum over host and devices.
      */
-    void clear();
+    std::size_t getAllocatedMemory() const override;
 
+    #if defined(MemoryUsageStatistics)
     /**
-     * @return Bytes held by the manager, i.e. used and free pages.
+     * @return Sum over host and devices.
      */
-    std::size_t getAllocatedMemory() const;
+    std::size_t getUsedMemory() const override;
+    #endif
 
-    /**
-     * @return Bytes which are in use at the moment.
-     */
-    std::size_t getUsedMemory() const;
+    std::string toString() const override;
 
-    std::string toString() const;
-
-    static void copyData(void* destination, void* source, std::size_t length);
+    void copyData(
+      void*       destination,
+      void*       source,
+      std::size_t length,
+      DeviceType  destinationDevice,
+      DeviceType  sourceDevice
+    ) override;
 };
-
-#include "tarch/memory/MemoryManager.cpph"
