@@ -6,6 +6,7 @@ import peano4.api
 import peano4.api.solversteps
 
 from .SpawnCellTaskActionSet import SpawnCellTaskActionSet
+from .SpawnWithinTraversalActionSet import SpawnWithinTraversalActionSet
 from .WaitForCellTaskActionSet import WaitForCellTaskActionSet
 
 
@@ -47,6 +48,12 @@ def report_compiled_step_sequence(
     another one implies has no arrow
     (@ref peano4.api.taskgraph.compiler.WaitForCellTaskActionSet.WaitForCellTaskActionSet.implying_tasks()).
     The text report lists the chains of each step.
+
+    A step can also spawn tasks which it waits for itself in endTraversal()
+    (@ref peano4.api.taskgraph.compiler.SpawnWithinTraversalActionSet.SpawnWithinTraversalActionSet).
+    The flow chart shows them above the step: a dashed arrow from the step into
+    the task, a second one back labelled with endTraversal(), and solid arrows
+    from the tasks it depends on.
 
     Dispatches on peano4.api.Logger().verbosity exactly like
     Graph.log_as_text()/visualise() do: LoggerVerbosity.TEXT logs a plain
@@ -121,6 +128,8 @@ def _action_set_lines(step) -> List[str]:
             line = f"{label} do / {action_set.get_action_set_name()}"
             if isinstance(action_set, SpawnCellTaskActionSet):
                 line += " «spawns task»"
+            elif isinstance(action_set, SpawnWithinTraversalActionSet):
+                line += " «spawns task, awaits it in endTraversal()»"
             elif isinstance(action_set, WaitForCellTaskActionSet):
                 line += " «waits»"
             lines.append(line)
@@ -142,6 +151,34 @@ def _spawned_task_chains(step) -> List[List[SpawnCellTaskActionSet]]:
         if isinstance(action_set, SpawnCellTaskActionSet):
             chains.setdefault(action_set.task_name, []).append(action_set)
     return list(chains.values())
+
+
+def _spawned_within(step) -> List[SpawnWithinTraversalActionSet]:
+    """!
+    The step's action sets which spawn tasks that the step itself waits for.
+
+    ## Arguments:
+
+    @param step: peano4.api.solversteps.Step
+      The compiled step.
+    """
+    return [
+        action_set
+        for action_set in step.action_sets
+        if isinstance(action_set, SpawnWithinTraversalActionSet)
+    ]
+
+
+def _short_name(action_set_name: str) -> str:
+    """!
+    The class name of an action set without its module, to label a task.
+
+    ## Arguments:
+
+    @param action_set_name: str
+      As returned by get_action_set_name().
+    """
+    return action_set_name.split("_")[-1]
 
 
 def _task_nodes(chain: List[SpawnCellTaskActionSet]) -> list:
@@ -179,7 +216,7 @@ def _task_nodes(chain: List[SpawnCellTaskActionSet]) -> list:
             if is_last and action_set._first_task_attribute_name in index_of:
                 dependencies.append(index_of[action_set._first_task_attribute_name])
             previous = index_of[attribute] = len(nodes)
-            name = action_set.get_action_set_name().split("_")[-1]
+            name = _short_name(action_set.get_action_set_name())
             nodes.append((name + suffix, attribute, dependencies))
     return nodes
 
@@ -242,6 +279,12 @@ def _log_compiled_step_sequence_as_text(steps, title: str) -> None:
                 "nobody waits" if index is None else f"awaited by {steps[index].name}"
             )
             lines.append(f"    tasks per cell: {tasks} ({waiting})")
+        for action_set in _spawned_within(step):
+            after = ", ".join(_short_name(name) for name, _ in action_set.dependencies)
+            lines.append(
+                f"    tasks per cell: {_short_name(action_set.get_action_set_name())}"
+                f" after {after} (spawned here, awaited in endTraversal())"
+            )
         if step.has_to_repeat:
             lines.append(f"    repeats while: {step.has_to_repeat}")
 
@@ -314,6 +357,7 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
         )
 
     chains_of_step = {step: _spawned_task_chains(step) for step in steps}
+    within_of_step = {step: _spawned_within(step) for step in steps}
 
     def task_width(name):
         return max(1.4, CHAR_WIDTH * len(name) + 0.4)
@@ -323,8 +367,23 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
     # after chain.
     position_of_step = {}
     row_y_of_tasks = {}
+    row_y_within = {}
+    left_within = {}
     row_y = 0.0
+    previous = None
     for step in steps:
+        if within_of_step[step]:
+            # Right of the tasks of the previous step, whose arrows run downwards
+            left_within[step] = TASK_ROW_X
+            if previous is not None and chains_of_step[previous]:
+                left_within[step] += sum(
+                    task_width(name) + TASK_GAP
+                    for chain in chains_of_step[previous]
+                    for name, _, _ in _task_nodes(chain)
+                )
+            row_y_within[step] = row_y - TASK_ROW_HEIGHT / 2
+            row_y -= TASK_ROW_HEIGHT
+        previous = step
         position_of_step[step] = (0.0, row_y - height_of_step[step] / 2)
         row_y -= height_of_step[step]
         if chains_of_step[step]:
@@ -345,6 +404,15 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
         )
         for step in row_y_of_tasks
     }
+    for step in row_y_within:
+        task_row_width[step, "within"] = (
+            left_within[step]
+            + sum(
+                task_width(_short_name(a.get_action_set_name())) + TASK_GAP
+                for a in within_of_step[step]
+            )
+            + 2.2
+        )
 
     def self_loop_extent(step) -> float:
         if not step.has_to_repeat:
@@ -477,6 +545,29 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
             zorder=3,
         )
 
+    def task_box(left, task_y, width, name):
+        axes.add_patch(
+            FancyBboxPatch(
+                (left, task_y - TASK_HEIGHT / 2),
+                width,
+                TASK_HEIGHT,
+                boxstyle="round,pad=0,rounding_size=0.25",
+                linewidth=1.3,
+                edgecolor=TASK_COLOUR,
+                facecolor="aliceblue",
+                zorder=2,
+            )
+        )
+        axes.annotate(
+            name,
+            (left + width / 2, task_y),
+            ha="center",
+            va="center",
+            fontsize=6.5,
+            zorder=3,
+        )
+
+    node_of_attribute = {}
     for index, step in enumerate(steps):
         if step not in row_y_of_tasks:
             continue
@@ -490,21 +581,8 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
             for name, attribute, dependencies in nodes:
                 width = task_width(name)
                 x = left + width / 2
-                axes.add_patch(
-                    FancyBboxPatch(
-                        (left, task_y - TASK_HEIGHT / 2),
-                        width,
-                        TASK_HEIGHT,
-                        boxstyle="round,pad=0,rounding_size=0.25",
-                        linewidth=1.3,
-                        edgecolor=TASK_COLOUR,
-                        facecolor="aliceblue",
-                        zorder=2,
-                    )
-                )
-                axes.annotate(
-                    name, (x, task_y), ha="center", va="center", fontsize=6.5, zorder=3
-                )
+                task_box(left, task_y, width, name)
+                node_of_attribute[attribute] = (x, task_y)
                 if x < width_of_step[step] / 2 - 0.2:
                     arrow(
                         [(x, step_bottom), (x, task_y + TASK_HEIGHT / 2)],
@@ -583,6 +661,39 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
             color=TASK_COLOUR,
             zorder=3,
         )
+
+    for step, task_y in row_y_within.items():
+        step_top = position_of_step[step][1] + height_of_step[step] / 2
+        half_width = width_of_step[step] / 2
+        left = left_within[step]
+        for action_set in within_of_step[step]:
+            name = _short_name(action_set.get_action_set_name())
+            width = task_width(name) + 0.6
+            task_box(left, task_y, width, name)
+            below = task_y - TASK_HEIGHT / 2
+            for x, up, text in (
+                (left + 0.2 * width, True, "spawn"),
+                (left + 0.6 * width, False, "wait in endTraversal()"),
+            ):
+                if x < half_width - 0.2:
+                    points = [(x, step_top), (x, below)]
+                else:
+                    # The box is too narrow, so we use its side
+                    side_y = position_of_step[step][1]
+                    points = [(half_width, side_y), (x, side_y), (x, below)]
+                arrow(points if up else points[::-1], linestyle="--")
+                arrow_label(x, (step_top + below) / 2, text)
+            for _, attribute in action_set.dependencies:
+                if attribute in node_of_attribute:
+                    from_x, from_y = node_of_attribute[attribute]
+                    arrow(
+                        [
+                            (from_x, from_y - TASK_HEIGHT / 2),
+                            (from_x, task_y),
+                            (left, task_y),
+                        ]
+                    )
+            left += width + TASK_GAP
 
     for step in steps:
         if step.has_to_repeat:

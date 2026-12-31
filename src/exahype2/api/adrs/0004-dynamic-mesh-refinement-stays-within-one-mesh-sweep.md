@@ -27,19 +27,42 @@ The dependency on `_localRefinementControl` ties the refinement analysis to one 
 In the explicit Finite Volume time step, the hosting sweep is the second one, which waits for the
 cell update.
 
+## Realisation
+
+The refinement task carries `Task.may_spawn_tasks_within_traversal`.
+
+- The producer-consumer compilers never split it. Where the sweep which hosts it also waits for
+  the tasks of an action set it depends on, `SpawnWithinTraversalActionSet` replaces the action
+  set and moves in front of this wait: `touchCellFirstTime()` spawns the criterion with a
+  dependency on the cell's task, and `endTraversal()` waits for the numbers it has spawned, before
+  the requests are merged. The criterion depends on the cell update only, i.e. it remains parallel
+  to the maximum eigenvalue, also if both are one chain.
+- The task numbers come from the enumerator of the task labels. The numbers of two
+  `tarch::multicore::TaskEnumerator` instances are not disjoint, although its documentation says
+  so, and dependencies refer to numbers only.
+- The task graph assembly without concatenation does not split the task. With concatenation, the
+  split remains, as the consumer disappears and `SpawnTaskActionSet` waits in `endTraversal()` of
+  the same sweep. It waits for all tasks.
+
 ## Consequences
 
 - The rules of the producer-consumer compilers which keep the refinement from being split or
-  chained are correct and stay: A task with code in `endTraversal()` or `unprepareTraversal()` is
-  not split, and only CELL tasks are merged into chains (the refinement is CELL|GLOBAL).
+  chained stay: A task with code in `endTraversal()` or `unprepareTraversal()` is not split, and
+  only CELL tasks are merged into chains (the refinement is CELL|GLOBAL).
   `may_spawn_background_tasks=True` on the refinement task would override the first rule. Do not
   set it.
-- The producer-consumer compilers do not spawn any AMR task, i.e. the criterion runs within the
-  mesh traversal. Spawning and waiting within that sweep is allowed, but not implemented.
-- The task graph assembly with concatenation conforms: It spawns the criterion and waits in
-  `endTraversal()` of the same sweep, before the wrapped action set merges the requests
-  (`SpawnTaskActionSet`).
-- The task graph assembly without concatenation (`assembly-fusion`) does not conform: It splits
-  the refinement into producer and consumer
-  (`src/peano4/api/taskgraph/adrs/0004-concatenation-realises-data-dependencies-in-one-traversal.md`).
-  This has not been changed along with this decision.
+- The criterion may run as early as the first touch of a cell, not in the last one.
+- Where the hosting sweep waits for nothing the refinement depends on, such as the sequential
+  compilers and the Runge-Kutta scheme (from reading its compiled steps), the criterion runs
+  within the traversal as before.
+
+## How the change was validated
+
+- Euler point source with AMR (2d, two levels, release, one tree and spread-out, 8 threads, 140
+  time steps in which the mesh goes from 6561 to 1697 and back up to 2017 cells): the eleven
+  snapshots of `producer-consumer-fusion`, `producer-consumer-chains-fusion`,
+  `producer-consumer-chains-sequential`, `assembly-fusion` and `assembly-concatenation-fusion` are
+  identical to the ones of `fusion`.
+- Single black hole (finite volumes, 54^3 volumes, end time 1.0): the three snapshots of
+  `producer-consumer-chains-fusion` are identical to the ones of `fusion`.
+- Not run: MPI, 3d refinement, GPUs. The runtimes have not been measured.

@@ -12,7 +12,12 @@ from .ReportCompiledStepSequence import report_compiled_step_sequence
 from .ValidateTaskGraph import validate
 
 
-def translate(graph: Graph, identifier: str, peano_project: "peano4.api.Project") -> List["peano4.api.solversteps.Step"]:
+def translate(
+    graph: Graph,
+    identifier: str,
+    peano_project: "peano4.api.Project",
+    postprocess_steps=None,
+) -> List["peano4.api.solversteps.Step"]:
     """!
 
     Simplest possible task graph compiler
@@ -110,6 +115,9 @@ def translate(graph: Graph, identifier: str, peano_project: "peano4.api.Project"
         steps.append(step)
 
     peano4.api.Logger().new_section(f"Compile task graph '{identifier}'")
+    if postprocess_steps is not None:
+        postprocess_steps(steps)
+
     report_compiled_step_sequence(steps, title=f"Compiled task graph for {identifier}")
 
     return steps

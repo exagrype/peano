@@ -15,6 +15,7 @@ from ..Task import Task
 from . import FuseSteps
 from . import Sequential
 from .SpawnCellTaskActionSet import SpawnCellTaskActionSet
+from .SpawnWithinTraversalActionSet import SpawnWithinTraversalActionSet
 from .ValidateTaskGraph import validate
 from .WaitForCellTaskActionSet import WaitForCellTaskActionSet
 
@@ -175,6 +176,12 @@ def _translate(
     The preamble does not alter the graph passed in. It works on a copy of
     the graph's tasks.
 
+    A task with
+    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal is
+    never split. It may spawn tasks which the traversal hosting it waits for
+    itself
+    (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._spawn_within_traversals()).
+
     ## Spawning tasks
 
     If a peano_project is given, the producer spawns the touchCellFirstTime()
@@ -297,6 +304,7 @@ def _translate(
 
     """
     validate(graph)
+    original_graph = graph
     if chain_tasks:
         graph = _merge_chains(graph)
     producer_consumer_graph, split_tasks = _split_cell_tasks(graph)
@@ -319,12 +327,147 @@ def _translate(
     non_fusable_task_pairs = [
         (producer, consumer) for _, producer, consumer in split_tasks
     ]
+
+    def spawn_within_traversals(steps):
+        if peano_project is not None:
+            _spawn_within_traversals(original_graph, steps)
+
     if use_fusion:
         return FuseSteps.translate(
-            producer_consumer_graph, identifier, peano_project, non_fusable_task_pairs
+            producer_consumer_graph,
+            identifier,
+            peano_project,
+            non_fusable_task_pairs,
+            postprocess_steps=spawn_within_traversals,
         )
     else:
-        return Sequential.translate(producer_consumer_graph, identifier, peano_project)
+        return Sequential.translate(
+            producer_consumer_graph,
+            identifier,
+            peano_project,
+            postprocess_steps=spawn_within_traversals,
+        )
+
+
+def _ancestor_tasks(task: Task) -> List[Task]:
+    """!
+    All tasks which task depends on, directly or through other tasks
+
+    ## Arguments:
+
+    @param task: peano4.api.taskgraph.Task
+
+    """
+    result = []
+    open_tasks = list(task.dependencies)
+    while open_tasks:
+        ancestor = open_tasks.pop()
+        if ancestor not in result:
+            result.append(ancestor)
+            open_tasks += ancestor.dependencies
+    return result
+
+
+def _spawn_within_traversals(graph: Graph, steps):
+    """!
+
+    Let tasks which may spawn within one traversal do so in front of the wait for their dependencies
+
+    A task with
+    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal is
+    never split. Once the steps exist, we search for the step which hosts one
+    of its action sets. If this step waits for tasks of an action set which the
+    task depends on, we replace the action set by a
+    @ref peano4.api.taskgraph.compiler.SpawnWithinTraversalActionSet.SpawnWithinTraversalActionSet
+    and move it in front of the wait, so it can read the task labels before
+    the wait releases them.
+
+    The action set remains as it is, i.e. runs within the traversal, if
+
+    - no such wait is part of the step,
+    - the step also runs an action set of a task that the task depends on
+      which is not spawned, as this might still alter the data,
+    - its cell data is not held via a smart pointer, as the task would capture
+      a copy before the data has been computed, or
+    - it has code in other than the cell events that could run as task.
+
+    ## Arguments:
+
+    @param graph: peano4.api.taskgraph.Graph
+      The task graph as handed over to the compiler.
+
+    @param steps: [peano4.api.solversteps.Step]
+      The compiled steps. Altered by this routine.
+
+    """
+    for task in graph.tasks:
+        if not task.may_spawn_tasks_within_traversal:
+            continue
+        ancestor_action_sets = [
+            action_set
+            for ancestor in _ancestor_tasks(task)
+            for action_set in ancestor.action_sets
+        ]
+        direct_action_sets = [
+            action_set
+            for dependency in task.dependencies
+            for action_set in dependency.action_sets
+        ]
+        for action_set in task.action_sets:
+            if (
+                not action_set.may_run_in_background_task()
+                or not SpawnWithinTraversalActionSet.spawned_operations(action_set)
+            ):
+                continue
+            body = "".join(
+                action_set.get_body_of_operation(operation)
+                for operation in SpawnWithinTraversalActionSet.spawned_operations(
+                    action_set
+                )
+            )
+            if any(
+                f"fineGridCell{submodel.name}" in body
+                and not _is_held_via_smart_pointer(submodel)
+                for submodel in task.cell_data
+            ):
+                continue
+            for step in steps:
+                if action_set not in step.action_sets or any(
+                    other in step.action_sets for other in ancestor_action_sets
+                ):
+                    continue
+                dependencies = []
+                labels_name = None
+                first_wait = None
+                for other in step.action_sets:
+                    if not isinstance(other, WaitForCellTaskActionSet):
+                        continue
+                    for producer in other.producer_action_sets:
+                        if producer.action_set not in direct_action_sets:
+                            continue
+                        first_wait = first_wait or other
+                        labels_name = producer._task_labels_name
+                        name = producer.get_action_set_name()
+                        for operation, attribute in (
+                            (
+                                peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME,
+                                producer._first_task_attribute_name,
+                            ),
+                            (
+                                peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_LAST_TIME,
+                                producer._last_task_attribute_name,
+                            ),
+                        ):
+                            if producer.has_body_of(operation):
+                                dependencies.append((name, attribute))
+                if not dependencies:
+                    continue
+                wrapper = SpawnWithinTraversalActionSet(
+                    action_set, labels_name, dependencies
+                )
+                wrapper.descend_invocation_order = first_wait.descend_invocation_order
+                step.action_sets.remove(action_set)
+                step.action_sets.insert(step.action_sets.index(first_wait), wrapper)
 
 
 def _task_number_attribute_name(task: Task, action_set_index: int) -> str:
@@ -747,6 +890,7 @@ def _split_cell_tasks(graph: Graph):
         producer_of_task[task] = _copy_task(task)
         if (
             task.may_spawn_background_tasks is False
+            or task.may_spawn_tasks_within_traversal
             or not _exclusively_writes_cell_data(task)
         ):
             continue

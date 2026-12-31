@@ -219,13 +219,16 @@ class Solver(abc.ABC):
             # The criterion may run in background tasks: it adds its commands thread-safely
             refinement_task = peano4.api.taskgraph.Task(
                 name=f"{solver.name}_{self.DYNAMIC_MESH_REFINEMENT_TASK_NAME}",
-                entity=Entity.CELL
-                if dynamic_mesh_refinement is not None
-                else Entity.GLOBAL,
+                entity=(
+                    Entity.CELL
+                    if dynamic_mesh_refinement is not None
+                    else Entity.GLOBAL
+                ),
             )
             if dynamic_mesh_refinement is not None:
                 refinement_task.use_cell(solver._patch, Access.READ_AND_WRITE)
                 refinement_task.add_action_set(dynamic_mesh_refinement)
+                refinement_task.may_spawn_tasks_within_traversal = True
             for predecessor in updates if updates else sinks:
                 refinement_task.add_dependency(predecessor)
             time_step.add_task(refinement_task)
@@ -266,9 +269,7 @@ class Solver(abc.ABC):
             at a time.
             """
 
-            def __init__(
-                self, solver: Solver, configurations: KernelConfiguration
-            ):
+            def __init__(self, solver: Solver, configurations: KernelConfiguration):
                 self._solver = solver
                 self._configurations = configurations
                 if KernelFusion.On not in self._configurations:
