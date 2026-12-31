@@ -199,5 +199,48 @@ Over the whole domain, and together with the conformal factor phi, the profiles 
  Therefore, it is important to switch to the production setting, which actually simulates a way wider area and hence is represenative of a ***real*** black hole simulation.
 </div>
 
+# Load balancing
+
+By default, ExaGRyPE builds up the computational mesh first and then splits the 
+mesh up into a fixed number of chunks per MPI rank. This happens before the mesh 
+is populated with data and hence remains affordable - otherwise, we'd have all 
+of the data briefly on rank 0, which would likley not fit. You can control the 
+number of trees (partitions) per rank through 
+
+
+            --trees
+            
+on the command line. However, the arising domain decomposition might not be 
+optimal, notably for strong adaptive mesh refinement: Interpolation and 
+restriction along AMR resolution boundaries are not cheap, and splitting up the
+domain along AMR boundaries once the mesh is already in place is constrained
+in several ways.
+
+
+## Offline load balancing
+
+A better load balancing hence might result from using checkpointing with 
+offline load balancing. Here, the mesh is built up once with an arbitrary 
+(default) load balancing scheme. Once it is in place, we checkpoint it and 
+stop the simulation.
+
+Prior to the next restart, we use the offline load balancing in Python:
+Peano ships a Python script which can read a checkpoint, compute an optimal
+load balancing (for an arbitrary number of trees per rank) and then dumps 
+the arising splitting as a hard-coded string. We can take this string and 
+hand it over into Peano's hardcoded load balancing in return, and this way
+work with an optimal load balancing.
+  
+
+## Manual load balancing
+
+Obviously, nothing stops you from designing your own load balancing code.
+For this, you have to extend the Python script accordingly, but the key is
+to study @ref toolbox::loadbalancing::strategies::Hardcoded 's constructor,
+which can
+be befilled through the Python API with a simple string.
+
+
+
 
 */
