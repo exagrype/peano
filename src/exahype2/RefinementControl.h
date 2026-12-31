@@ -124,9 +124,8 @@ std::string toString( exahype2::RefinementCommand value );
  * @image html RefinementControl_single_black_hole.png "Lapse in the plane x=0 for two levels of adaptive mesh refinement (screenshot of the ParaView rendering with annotations)."
  *
  * To change the region, change which cells ask. A box which lies
- * strictly within a cell contains no vertex and refines nothing. Both pictures are
- * produced by RefinementControl_illustrations.py next to this header. See
- * also @ref page_peano_amr and @ref page_exahype_amr.
+ * strictly within a cell contains no vertex and refines nothing. See also
+ * @ref page_peano_amr and @ref page_exahype_amr.
  *
  */
 class exahype2::RefinementControl {
