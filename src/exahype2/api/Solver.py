@@ -386,6 +386,39 @@ class Solver(abc.ABC):
               phase, so the plotter can add its own tasks into it.
             """
 
+        def create_restore_from_checkpoint(self) -> str:
+            """!
+
+            C++ statements which restore the plotter's own state when the
+            simulation continues from a checkpoint
+
+            They become part of the solver's fromCheckpointMetaData()
+            (@ref exahype2.api.Solver.Solver._add_checkpoint_meta_data_to_solver()),
+            after the solver has restored its time stamps and attributes and
+            before the plotter moves on to its next output, on all ranks. The
+            meta data of the checkpoint are in the std::string metaData.
+            Plotters without state of their own, e.g. those which write VTK
+            files, return an empty string.
+
+            """
+            return ""
+
+        def create_finish_after_restore(self) -> str:
+            """!
+
+            C++ statements which move the plotter on to its next output when
+            the simulation continues from a checkpoint
+
+            They follow the statements of
+            @ref exahype2.api.Solver.Solver.Plotter.create_restore_from_checkpoint()
+            of all plotters in the solver's fromCheckpointMetaData()
+            (@ref exahype2.api.Solver.Solver._add_checkpoint_meta_data_to_solver()).
+            The default calls finish<Name>(). A plotter which can stay active
+            after its plot phase overrides it.
+
+            """
+            return "  finish" + self.name + "();\n"
+
         def output_file_prefix(self) -> str:
             """!
 
@@ -1114,8 +1147,12 @@ class Solver(abc.ABC):
         int are written, with their name without leading underscore as key.
 
         The counterpart override of exahype2::Solver::fromCheckpointMetaData()
-        restores these attributes. Afterwards, it calls finish<Name>() of
-        all plotters: A plotter which has written output at the time of the
+        restores these attributes and runs the statements of the plotters
+        which have state of their own
+        (@ref exahype2.api.Solver.Solver.Plotter.create_restore_from_checkpoint()).
+        Afterwards, it calls finish<Name>() of all plotters
+        (@ref exahype2.api.Solver.Solver.Plotter.create_finish_after_restore()):
+        A plotter which has written output at the time of the
         checkpoint has done so before it has moved on to its next output, as
         it only moves on at the end of the plot phase
         (@ref exahype2.api.Solver.Solver.Plotter). The checkpoint hence holds
@@ -1178,7 +1215,9 @@ class Solver(abc.ABC):
                     "  }\n"
                 )
             for plotter in self._plotters:
-                result += "  finish" + plotter.name + "();\n"
+                result += plotter.create_restore_from_checkpoint()
+            for plotter in self._plotters:
+                result += plotter.create_finish_after_restore()
             return result + "}\n"
 
         self.add_abstract_solver_method(declaration, to_definition)

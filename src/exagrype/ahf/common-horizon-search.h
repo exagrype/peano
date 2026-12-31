@@ -107,8 +107,8 @@ struct AHCommonHorizonSearchOptions {
   AHCommonHorizonTargetOptions commonTargets{};
   AHCommonHorizonValidationOptions validation{};
   /**
-   * Reject an individual surface that encloses another black hole's
-   * physicalPosition; see MakeIndividualHorizonTargets.
+   * Reject an individual surface that encloses a point on the way to another
+   * black hole's physicalPosition; see MakeIndividualHorizonTargets.
    */
   bool individualsExcludeOtherBlackHoles = true;
   int lMax = 2;

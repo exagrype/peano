@@ -91,9 +91,19 @@ void ValidateAHPhysicalBlackHoles(
 
 /**
  * Convert user identities into the existing individual-target representation.
- * With excludeOtherBlackHoles, each target excludes the other black holes'
- * physical positions, so that an individual search cannot settle on a surface
- * around another black hole, such as the common horizon.
+ * With excludeOtherBlackHoles, each target excludes a point on the way to
+ * each other black hole, so that an individual search cannot settle on a
+ * surface around another black hole, such as the common horizon, or on a
+ * surface which passes next to another black hole.
+ *
+ * The excluded point of black hole i lies the fraction
+ * (1 + m_i / (m_i + m_j)) / 2 of the way to black hole j: 3/4 for equal
+ * masses, and 0.9 and 0.6 for mass ratio 4. The heavier black hole's horizon
+ * reaches further, roughly in proportion to its share of the mass. On
+ * Brill-Lindquist binaries of mass ratio 1 to 20, at separations from 0.08 to
+ * 0.8 times the total mass, no individual horizon reached its excluded point,
+ * while every surface passing next to the other black hole did. A black hole
+ * without a physical position excludes the other positions themselves.
  */
 std::vector<AHHorizonTarget> MakeIndividualHorizonTargets(
   const std::vector<AHPhysicalBlackHole>& blackHoles,

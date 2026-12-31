@@ -122,7 +122,16 @@ std::vector<AHHorizonTarget> MakeIndividualHorizonTargets(
     for (const AHPhysicalBlackHole& other : blackHoles) {
       if (excludeOtherBlackHoles && &other != &blackHole &&
           other.physicalPosition.has_value()) {
-        others.push_back(*other.physicalPosition);
+        ReferencePoint point = *other.physicalPosition;
+        if (blackHole.physicalPosition.has_value()) {
+          const ReferencePoint& own = *blackHole.physicalPosition;
+          const double fraction =
+            0.5 * (1.0 + blackHole.mass / (blackHole.mass + other.mass));
+          point = {own.x + fraction * (point.x - own.x),
+                   own.y + fraction * (point.y - own.y),
+                   own.z + fraction * (point.z - own.z)};
+        }
+        others.push_back(point);
       }
     }
     targets.push_back({

@@ -61,6 +61,29 @@ struct SpectralNewtonIterate {
 };
 
 /**
+ * Why the Newton solver stopped, for callers that react to the cause. message
+ * says the same in words.
+ */
+enum class SpectralNewtonStop {
+  Converged,
+  /** SolvePDEforAH: a collocation point of the initial surface lies outside
+   *  the sampled domain, so Newton did not start */
+  InitialGuessOutsideData,
+  /** The residual of the initial surface is not finite */
+  InitialGuessNotEvaluable,
+  /** The linear solve of a Newton step failed */
+  LinearSolveFailed,
+  /** No trial surface of the line search could be evaluated, e.g. because
+   *  the step took it, with the interpolation support, out of the data */
+  NoEvaluableTrialSurface,
+  /** The trial surfaces could be evaluated, but none reduced the residual */
+  NoDescent,
+  /** h left the star-shaped range, see SpectralNewtonOptions::maxRadiusFactor */
+  LeftValidRange,
+  MaxIterations
+};
+
+/**
  * Outcome of the Newton solver.
  */
 struct SpectralNewtonResult {
@@ -69,6 +92,7 @@ struct SpectralNewtonResult {
   int iterations = 0;
   std::vector<double> residualHistory;  ///< ||R||_inf per iteration
   std::string message;
+  SpectralNewtonStop stop = SpectralNewtonStop::MaxIterations;
   /// Per-iteration record; empty unless
   /// SpectralNewtonOptions::recordIterationHistory.
   std::vector<SpectralNewtonIterate> iterationHistory;

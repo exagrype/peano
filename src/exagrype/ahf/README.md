@@ -1,10 +1,10 @@
 # Apparent Horizon Finder Build Notes
 
-This folder contains ExaGRyPE's apparent-horizon-finder (AHF) code. At the moment it is a standalone CMake postprocessing tool for VTK/VTU snapshots, not part of the ExaGRyPE library; on-the-fly use inside a simulation is planned (see below).
+This folder contains ExaGRyPE's apparent-horizon-finder (AHF) code. It builds as a standalone CMake postprocessing tool for VTK/VTU snapshots, and its core is also part of the ExaGRyPE library, so a simulation can run it on the data in memory (see On-The-Fly Use below).
 
 The source split is:
 
-- `peano-input.*`: on-the-fly input from Peano data structures
+- `peano-input.*`: on-the-fly input from the patches of a running Peano simulation
 - `file-input.*`: offline input from files, currently intended for VTK/VTU data
 - `output.*`: shared output helpers for both on-the-fly and offline modes
 - `interpolation.*`, `assemble-matrix.*`, `iteration.*`: shared AHF numerical pipeline pieces
@@ -50,11 +50,11 @@ Run the postprocessor on a snapshot (see [Reading ExaGRyPE Snapshots](#reading-e
 
 It starts from a sphere of each radius around the centre (`--centre x,y,z`, the origin by default) in turn, and stops at the first search that converges to an acceptable surface. It writes the summary `horizon.txt` and, if it found a horizon, the surface `horizon.vtp`. For the horizon it prints, and the summary records, the coordinate radii about the centre, the area $A$, the areal radius $\sqrt{A/4\pi}$ and the irreducible mass $\sqrt{A/16\pi}$; the area uses the physical metric interpolated onto the surface. In the summary, `meanRadius` is the plain average of the radius over the solver's collocation points, which do not sample the sphere evenly, and `meanCoordinateRadius` is its average over solid angle. It selects the fields by component name unless `--mapping exagrype` or `--mapping legacy` is given, and interpolates with radius-weighted cubic polynomials within three times the finest cell spacing unless `--support-radius` is given. `--help` lists every option. The exit status is 0 if a horizon was found, 1 if not, and 2 on an error.
 
-Newton drives the expansion $\Theta$ to zero only through its spectral projection at the collocation points, so from a starting sphere that is too large it can converge to a surface that aliasing makes look like a horizon. Every search (`FindApparentHorizon`, `FindApparentHorizons`) therefore also evaluates $\Theta$ on a grid twice as fine in each direction and rejects a converged surface whose relative expansion error $\max|\Theta|\,R/2$, with $R$ the areal radius, exceeds `SpectralNewtonOptions::maxRelativeExpansionError` (0.3), then tries its next attempt. On analytic horizons with `lMax` of at least 4 the error stayed below 0.13, and on aliased surfaces above 0.55. The summaries record it as `relativeExpansionError` and each rejected attempt's reason as `rejection`. The common-horizon validation (`ValidateCommonHorizon`) applies the same bound (`relativeExpansionTolerance`); its absolute bound on $\Theta$ at the collocation points, `pointwiseExpansionTolerance`, is off unless set, since grid data reaches $10^{-4}$ to $10^{-2}$ there even on correct horizons.
+Newton drives the expansion $\Theta$ to zero only through its spectral projection at the collocation points, so from a starting sphere that is too large it can converge to a surface that aliasing makes look like a horizon. Every search (`FindApparentHorizon`, `FindApparentHorizons`) therefore also evaluates $\Theta$ on a grid twice as fine in each direction and rejects a converged surface whose relative expansion error $\max|\Theta|\,R/2$, with $R$ the areal radius, exceeds `SpectralNewtonOptions::maxRelativeExpansionError` (0.3), then tries its next attempt. An attempt can also set a `minimumArea`, and a converged surface with less area is rejected the same way. The horizon tracker sets it on its starting spheres to three quarters of the area of the previous surface, as a sphere can converge to a surface inside the horizon. On analytic horizons with `lMax` of at least 4 the error stayed below 0.13, and on aliased surfaces above 0.55. The summaries record it as `relativeExpansionError` and each rejected attempt's reason as `rejection`. The common-horizon validation (`ValidateCommonHorizon`) applies the same bound (`relativeExpansionTolerance`); its absolute bound on $\Theta$ at the collocation points, `pointwiseExpansionTolerance`, is off unless set, since grid data reaches $10^{-4}$ to $10^{-2}$ there even on correct horizons.
 
 Near the separation where a common horizon disappears it becomes strongly distorted, and at too low an `lMax` the same bound also rejects it as unresolved; raise `lMax` there.
 
-For several black holes, `FindApparentHorizons` with `AHCommonHorizonSearchOptions` first searches each individual horizon, then plans common searches. A pair is planned when the gap between its individual horizons is at most `searchMargin` plus `searchMarginPerMass` (0.5) times the sum of the two masses given. A common horizon forms while the individual ones are still apart: on equal-mass Brill–Lindquist data it exists up to a separation of $0.766\,M$ ($1.532$ for two unit masses, as published), where the individual horizons are still $0.414\,M$ apart. This margin was calibrated on data at $t = 0$; on evolved data, whose coordinates differ, it has not been measured. An individual search started too large can converge to the common horizon, which passes every other check, so each individual search rejects a surface that encloses another black hole's `physicalPosition` and tries its next attempt (`individualsExcludeOtherBlackHoles`, on by default). `FindBinaryMergerHorizons` plans its common search with the same margin, keeps each component from enclosing the other, and validates its common result (`commonValidation`).
+For several black holes, `FindApparentHorizons` with `AHCommonHorizonSearchOptions` first searches each individual horizon, then plans common searches. A pair is planned when the gap between its individual horizons is at most `searchMargin` plus `searchMarginPerMass` (0.5) times the sum of the two masses given. A common horizon forms while the individual ones are still apart: on equal-mass Brill–Lindquist data it exists up to a separation of $0.766\,M$ ($1.532$ for two unit masses, as published), where the individual horizons are still $0.414\,M$ apart. This margin was calibrated on data at $t = 0$; on evolved data, whose coordinates differ, it has not been measured. An individual search started too large can converge to the common horizon, which passes every other check, so each individual search rejects a surface that encloses another black hole's `physicalPosition` and tries its next attempt (`individualsExcludeOtherBlackHoles`, on by default). From a starting sphere that reaches the other black hole, the search can also converge to a surface that passes next to it, where the data are not resolved, with far too large an area. So the excluded point of black hole $i$ lies the fraction $\frac{1}{2}(1 + m_i/(m_i+m_j))$ of the way to black hole $j$ instead: 3/4 for equal masses, more for the heavier black hole, whose horizon reaches further. On Brill–Lindquist binaries of mass ratio 1 to 20, at separations from $0.08\,M$ to $0.8\,M$, no individual horizon reached its excluded point, and every surface next to the other black hole did. Below about $0.16\,M$, deep inside the common horizon, the search can also converge to other surfaces around a black hole with a few percent more area, which stay short of the excluded point. `FindBinaryMergerHorizons` plans its common search with the same margin, keeps each component from enclosing the other, and validates its common result (`commonValidation`).
 
 For several black holes, give the postprocessor each puncture's position and mass instead of `--radius`:
 
@@ -123,6 +123,7 @@ ahf-io-tests
 ahf-interpolation-tests
 ahf-assemble-matrix-tests
 ahf-iteration-tests
+ahf-peano-input-tests
 ahf-harmonics-tests
 ahf-spectral-solver-tests
 ahf-spacetimes-tests
@@ -139,9 +140,19 @@ They can also be run directly:
 ./build/ahf-iteration-tests
 ```
 
-## On-The-Fly Use (planned)
+## On-The-Fly Use
 
-On-the-fly use inside an ExaGRyPE simulation is not available yet. The `--with-ahf` flag of the old `applications/exahype2/ccz4/ccz4.py` script has been removed, as ExaGRyPE runs are now built through `exagrype.api` (see `benchmarks/exagrype`). The plan is to compile the core into the ExaGRyPE library and add an `exagrype.api` action set that switches the finder on with `-DIncludeApparentHorizonFinder`. The Peano-side input, `peano-input.*` (`ReadGridFromPeano`), is still a stub. The on-the-fly build will not compile `file-input.cpp`, so it will not require VTK.
+`exagrype.api.CollectRegion` runs the finder while an ExaGRyPE simulation runs, without writing snapshots. The collector is a plotter: in the plot phase, it copies the fourteen AHF fields of the cells around the black holes into memory, and `ReadGridFromPeano()` (`peano-input.*`) turns these patches into `GridData`. The coupling itself, i.e. the collection, the tracking of the punctures, MPI and the output, lives in `src/exagrype/horizons`, as it needs the Peano runtime; this folder stays independent of Peano. The ExaGRyPE library compiles the core of this folder, but neither `file-input.cpp` nor `ahf-postprocess.cpp`, so it does not require VTK.
+
+The search and the puncture tracking of `src/exagrype/horizons` (`HorizonSearch.*`, `Punctures.*`) need only this core, so `-DENABLE_CCZ4_AHF_TESTS=ON` builds their tests here as well, without Peano: `horizons-punctures-tests`, `horizons-horizon-search-tests` and `horizons-tracking-tests` (`ctest -L horizons`). The tracking tests run sequences of collections as `HorizonTracker` does, with the functions it decides with, on Brill-Lindquist data and on empty, distant, non-finite and holed regions; ctest runs each of them on its own (`horizons-tracking-head-on-tests`, ...). `HORIZONS_TEST_ITERATIONS=10` runs ten times as many random cases.
+
+The single black hole benchmark shows the use (`benchmarks/exagrype/single-black-hole`, options `--ahf-*`):
+
+```bash
+python3 single-black-hole.py --scheme fv --variant profile --ahf-interval 0.5
+```
+
+The design decisions are written down in `src/exagrype/horizons/adrs`.
 
 ## Cleaning
 
