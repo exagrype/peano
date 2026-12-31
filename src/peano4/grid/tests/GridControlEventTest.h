@@ -153,6 +153,27 @@ peano4::grid::merge(...)  merge two adjacent events ((refinementControl=Refine,o
      * and 3d.
      */
     void testRotationalSymmetryOfRefinementPattern();
+
+    /**
+     * A cluster of requests refines exactly the requesting cells, an isolated
+     * request its cell and the neighbours of this cell.
+     */
+    void testRefinedCellsOfRequests();
+
+    /**
+     * Whether a request is isolated is judged per mesh level
+     *
+     * A request of a coarse cell stays alive for a few sweeps, i.e. it can
+     * meet the request of a cell inside it. The finer box must not depend on
+     * this: it gets the same box with and without the coarse request.
+     */
+    void testIsolationIsJudgedPerMeshLevel();
+
+    /**
+     * The merger must not depend on the order of its input if it holds
+     * requests of several mesh levels
+     */
+    void testMergeOfSeveralLevelsIsIndependentOfInputOrder();
   public:
     GridControlEventTest();
     virtual void run() override;

@@ -2,9 +2,9 @@
 template<int Size, typename Scalar>
 tarch::la::SmartPointerVector<Size,Scalar>::SmartPointerVector():
   _dataSmartPointer(
-    tarch::allocateMemory< Scalar >( Size, tarch::MemoryLocation::Heap ),
+    tarch::allocateMemory< Scalar >( Size),
     [] (auto p) {
-      tarch::freeMemory( p, tarch::MemoryLocation::Heap );
+      tarch::freeMemory( p);
     }
   ) {
   _values = _dataSmartPointer.get();

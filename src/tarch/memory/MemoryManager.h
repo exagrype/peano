@@ -3,6 +3,7 @@
 #pragma once
 
 #include "tarch/memory/AbstractMemoryManager.h"
+#include "tarch/memory/AllocationMode.h"
 
 namespace tarch {
   namespace memory {
@@ -13,151 +14,138 @@ namespace tarch {
 /**
  * Singleton that manages persistent memory in main memory and on devices
  *
- * ## Convention
+ * The singleton is a dispatcher: it holds no memory itself, but it owns up to
+ * four managers and passes each request on to one of them, depending on the
+ * location (host or accelerator) and the AllocationMode:
  *
- * This is the only singleton among the memory managers. All other
- * implementations of AbstractMemoryManager are ordinary classes, i.e. whoever
- * wants an instance creates one. The singleton is a dispatcher: it holds no
- * memory itself, but it owns one manager for the host and, with GPU
- * offloading, one for the devices, and passes each request on to one of them,
- * depending on the device. Code outside of this package and its tests uses the
- * singleton only.
+ * | location | AllocationMode::Native                    | AllocationMode::Recycle              |
+ * |----------|-------------------------------------------|--------------------------------------|
+ * | host     | NativeMemoryManager                       | PMRMemoryManager                     |
+ * | device   | tarch::accelerator::GPUNativeMemoryManager | tarch::accelerator::GPUMemoryManager |
  *
- * @dot
- * digraph MemoryManagerDispatch {
- *   rankdir=LR;
- *   node [shape=box, fontsize=10];
- *   edge [fontsize=9];
- *   caller [label="caller"];
- *   facade [label="MemoryManager\n(singleton, dispatcher)", style=bold];
- *   host   [label="PMRMemoryManager\n(one instance)"];
- *   device [label="GPUMemoryManager\n(one instance, GPU builds only)"];
- *   pool   [label="std::pmr::synchronized_pool_resource"];
- *   pages  [label="DevicePool\n(a LegacyMemoryManager)"];
- *   caller -> facade [label="getInstance()"];
- *   facade -> host   [label="owns; no device,\nor device is the host"];
- *   facade -> device [label="owns; any other device"];
- *   host   -> pool   [label="holds"];
- *   device -> pages  [label="holds"];
- * }
- * @enddot
+ * With the compile flag UseManualMemoryPoolManagerForHost (not set by
+ * default), ManualMemoryPoolManager takes the place of PMRMemoryManager.
+ * Without GPU offloading, there are no device managers. Code outside of this
+ * package and its tests allocates through tarch::allocateMemory() and uses the
+ * singleton for copyData() only. The singleton has no defaults, i.e. each
+ * request states location and mode. The namespace tarch::memory gives an overview.
  *
- * The singleton owns the two managers. Its constructor creates them, and they
- * are never destroyed, unless you replace one through resetMemoryManager().
- * Objects with static storage duration can hence free memory while the program
- * shuts down. They must not allocate before main(): the order in which static
- * objects are constructed is not defined across translation units, i.e. the
- * singleton might not exist yet.
+ * The singleton is constructed in front of all other static objects (with GCC
+ * and Clang compatible compilers), and its managers are never destroyed,
+ * unless you replace one through resetMemoryManager(). Objects with static
+ * storage duration can hence allocate and free memory while the program starts
+ * up and shuts down.
  *
  * Peano codes allocate big arrays of only a few different sizes, such as the
  * data of cells and faces, at a high rate, often on one thread, and release them
  * on another one. With glibc's malloc, such a pattern
  * leaves a lot of free memory stuck within the per-thread arenas, i.e. the
  * memory footprint of a code can be way bigger than the memory it actually
- * uses.
- *
- * The manager serves Peano's data management: the data classes which the
- * Python API generates for cells and faces, the arrays of exahype2::CellData
- * and the exchange buffers of the stacks draw their memory from it. They ask
- * tarch::allocateMemory() for tarch::memory::AllocationMode::Recycle. Without
- * this flag, tarch::allocateMemory() is a plain allocation through the system,
- * i.e. compute kernels decide themselves how they handle their memory.
+ * uses. Hence the pools.
  *
  * Why we pool and what we have measured is recorded in the architecture
  * decision records in src/tarch/memory/adrs.
  */
-class tarch::memory::MemoryManager: public tarch::memory::AbstractMemoryManager {
+class tarch::memory::MemoryManager {
   private:
     static MemoryManager _singleton;
 
+    static constexpr int NumberOfModes = 2;
+
     /**
-     * The managers of main memory and of the devices. Without GPU offloading,
-     * there is no manager of the devices.
+     * The managers of main memory and of the devices, one per AllocationMode.
+     * Without GPU offloading, there are no managers of the devices.
      */
-    AbstractMemoryManager* _hostManager{nullptr};
-    AbstractMemoryManager* _deviceManager{nullptr};
+    AbstractMemoryManager* _hostManagers[NumberOfModes]{nullptr, nullptr};
+    AbstractMemoryManager* _deviceManagers[NumberOfModes]{nullptr, nullptr};
 
     /**
      * Create the managers.
      */
     MemoryManager();
 
+    /**
+     * @return The manager which serves the request. Fails if there is none,
+     *   i.e. for devices in a code without GPU offloading.
+     */
+    AbstractMemoryManager& getManager(MemoryLocation location, AllocationMode mode) const;
+
   public:
+    MemoryManager(const MemoryManager& copy)            = delete;
+    MemoryManager& operator=(const MemoryManager& copy) = delete;
+
     static MemoryManager& getInstance();
 
     /**
-     * Replace the manager of the host or of the devices
+     * Replace one of the managers
      *
-     * For example, this is how you switch main memory to the free lists of
-     * LegacyMemoryManager:
+     * For example, this is how you switch the pool of main memory to the free
+     * lists of ManualMemoryPoolManager:
      *
      *     tarch::memory::MemoryManager::getInstance().resetMemoryManager(
-     *       new tarch::memory::LegacyMemoryManager(), tarch::accelerator::Device::HostDevice
+     *       new tarch::memory::ManualMemoryPoolManager(),
+     *       tarch::accelerator::Device::HostDevice,
+     *       tarch::memory::AllocationMode::Recycle
      *     );
      *
      * The singleton takes over the ownership of the new manager, i.e. you must
      * not delete it, and it deletes the previous one.
      *
      * A block has to be released by the manager which has handed it out. The
-     * previous manager hence must not have any block in use, which we assert,
-     * i.e. best call this routine at the start of the program. Blocks of
-     * AllocationMode::Native are not tracked and hence do not count.
+     * previous manager hence must not have any block in use. We assert this as
+     * far as the manager counts its blocks, i.e. best call this routine at the
+     * start of the program. Not thread-safe.
      *
-     * Not thread-safe. SYCL has no device number of the host, so the host
-     * manager cannot be replaced there.
-     *
-     * @param manager Manager to use from now on, created through new.
-     * @param device  The host or any device, which selects the manager to
-     *   replace. A manager for devices has to implement the routines with a
-     *   device argument for devices.
+     * @param manager  Manager to use from now on, created through new.
+     * @param location The host or any device, which selects whether to replace
+     *   a manager of main memory or one of the devices.
+     * @param mode     The requests which the manager shall serve.
      */
-    void resetMemoryManager(AbstractMemoryManager* manager, DeviceType device);
-
-    void* allocateRawData(
-      std::size_t size, AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void* allocateRawData(
-      std::size_t    size,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void free(
-      void* pointer, AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void free(
-      void*          pointer,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) override;
+    void resetMemoryManager(AbstractMemoryManager* manager, MemoryLocation location, AllocationMode mode);
 
     /**
-     * Clear the managers of the host and, with GPU offloading, of the devices.
-     * Not thread-safe, see PMRMemoryManager::clear().
+     * @param size Count of block, i.e. number of objects of type T
      */
-    void clear() override;
+    template <class T>
+    T* allocate(std::size_t size, MemoryLocation location, AllocationMode mode);
+
+    void* allocateRawData(std::size_t size, MemoryLocation location, AllocationMode mode);
 
     /**
-     * @return Sum over host and devices.
+     * Counterpart of allocateRawData(). location and mode have to be the ones
+     * of the allocation. Passing in a nullptr is fine.
      */
-    std::size_t getAllocatedMemory() const override;
+    void free(void* pointer, MemoryLocation location, AllocationMode mode);
+
+    /**
+     * Clear all managers. Not thread-safe, see PMRMemoryManager::clear().
+     */
+    void clear();
+
+    /**
+     * @return Sum over all managers.
+     */
+    std::size_t getAllocatedMemory() const;
 
     #if defined(MemoryUsageStatistics)
     /**
-     * @return Sum over host and devices.
+     * @return Sum over all managers. Native blocks are not counted.
      */
-    std::size_t getUsedMemory() const override;
+    std::size_t getUsedMemory() const;
     #endif
 
-    std::string toString() const override;
+    std::string toString() const;
 
+    /**
+     * Copy length bytes from sourceLocation to destinationLocation.
+     */
     void copyData(
-      void*       destination,
-      void*       source,
-      std::size_t length,
-      DeviceType  destinationDevice,
-      DeviceType  sourceDevice
-    ) override;
+      void*          destination,
+      void*          source,
+      std::size_t    length,
+      MemoryLocation destinationLocation,
+      MemoryLocation sourceLocation
+    );
 };
+
+#include "tarch/memory/MemoryManager.cpph"

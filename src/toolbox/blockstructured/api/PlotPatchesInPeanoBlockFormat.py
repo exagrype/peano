@@ -176,17 +176,7 @@ class PlotPatchesInPeanoBlockFormat(ActionSet):
 
 
   __Template_EndTraversal = """
-  assertion1( _dataWriter!=nullptr, _treeNumber );
-  assertion1( _writer!=nullptr,     _treeNumber );
-
-  _dataWriter->close();
-  _writer->writeToFile();
-  
-  delete _dataWriter;
-  delete _writer;
-
-  _dataWriter = nullptr;
-  _writer     = nullptr;
+  ::tarch::plotter::griddata::blockstructured::closeSnapshotWriter(_writer, _dataWriter);
 """
 
     
@@ -234,11 +224,9 @@ class PlotPatchesInPeanoBlockFormat(ActionSet):
 """
 
   __Template_BeginTraversal_Generic = """
-  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
-
-  _writer = new tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}(
-    Dimensions, snapshotFileName, "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::IndexFileMode::AppendNewData,
+  _writer = ::tarch::plotter::griddata::blockstructured::createSnapshotWriter<::tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}>(
+    Dimensions, "{{FILENAME}}", counter,
+    ::tarch::plotter::griddata::blockstructured::{{WRITER_CLASS}}::IndexFileMode::AppendNewData,
     {{TIMESTAMP}},
     {{WRITER_PRECISION}}
   );
@@ -341,7 +329,7 @@ class PlotPatchesInPeanoBlockFormat(ActionSet):
     return """
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
 #include "tarch/plotter/griddata/blockstructured/PeanoBinaryPatchFileWriter.h"
-#include "tarch/plotter/SnapshotFileName.h"
+#include "tarch/plotter/griddata/blockstructured/SnapshotWriter.h"
 #include "toolbox/blockstructured/Plot.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"

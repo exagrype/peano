@@ -42,39 +42,27 @@ std::string toString( exahype2::RefinementCommand value );
  * Note: Peano will internally decide to merge many many bounding boxes into
  * fewer, larger ones.
  *
- * @see peano4::grid::merge()
+ * @see @ref peano4::grid::merge()
  *
  *
- * ## Refinement process
+ * ## Refinement process/workflow
  *
- * We have a two stage refinement process in ExaHyPE. These are
- * ExaHyPE-specific stages and they have nothing to do with the fact that we
- * always trigger the refinement and then refine in the subsequent grid sweep,
- * i.e. it has nothing do do with the fact that ExaHyPE needs two grid sweeps
- * to realise (commit) adaptive mesh refinement:
+ * We have a two stage refinement process in ExaHyPE. We first run through 
+ * ExaHyPE-specific phases which construct the refinement and erase 
+ * instructions. Once completed, consolidated and synchronised among all ranks,
+ * these are then passed on to Peano. This all happens after the refinement
+ * sweep from ExaHyPE's point of view.
  *
- * ExaHyPE first collects all refinement requests within this class. These
- * events are called new events. After the sweep, we roll over the refinement
- * requests. We commit them. These committed events then are delivered to the
- * grid traversal automaton. finishStep() does the roll-over, the delivery
- * happens once you call createGridControlEventsForNextTraversal() through the AMR observer.
- *
- * Hence, the overall refinement spawns three grid traversals:
- *
- * - The container collects the refinement requests in the first sweep. Towards
- *   the end of the sweep, the requests are rolled over (committed).
- * - The second sweep grabs the refinement requests from the container and runs
- *   through the mesh. It triggers the refinement for all affected vertices.
- *   Nothing is changed yet.
- * - In the third grid sweep, the mesh is refined actually.
- *
- * Due to the overall three-step mechanism, we make the bookkeeping of the
- * events persistent. Each event can potentially survive a couple of sets
- * within the new events. It is rolled over multiple times until it "expires"
- * within the new events.
- *
- * @see _committedEvents
- *
+ * Peano then itself needs an additional two sweeps to actually do the 
+ * refinement: First, it triggers the mesh alteration, and then it implements
+ * the actual mesh change. This is explained in @ref page_peano_amr.
+ * 
+ * The present discussion is all about the first phase, where the actual
+ * mesh modification is built up. How it is implemented is then subject to 
+ * @ref page_peano_amr. To assemble the mesh construction, this class is 
+ * basically a container, which we can befill via
+ * @ref exahype2::RefinementControl::addCommand() which eventually builds up
+ * information in @ref exahype2::RefinementControlService.
  *
  *
  * ## Multithreading
@@ -92,6 +80,52 @@ std::string toString( exahype2::RefinementCommand value );
  *   commands into this local object.
  * - When we are done, we merge the local copy back.
  *
+ * 
+ * @anchor exahype2_refinement_region
+ * ## Adoption/fine-tuning of refined areas
+ *
+ * The mesh which you get is usually bigger than the area for which your
+ * criterion asks, and its shape can differ, too. A refinement region is built
+ * up in the following steps:
+ *
+ * 1. The criterion is evaluated point-wise, but the request is made per cell:
+ *    If any volume of a patch wants to refine, the whole cell asks for it
+ *    (@ref exahype2.api.blockstructured.DynamicMeshRefinement.DynamicMeshRefinement "DynamicMeshRefinement").
+ * 2. addCommand() turns the request into an event spanning exactly this cell.
+ *    It asks for a third of the cell's size.
+ * 3. @ref peano4::grid::merge() fuses the events of neighbouring cells.
+ * 4. @ref peano4::grid::postprocessMergedRefinementBoxes() shrinks a box
+ *    slightly if it is at least two cells thick along every axis and touches
+ *    no other box asking for the same mesh size. A single cell which touches
+ *    no other such box is expanded. All other boxes stay as they are.
+ * 5. @ref peano4::grid::Spacetree::evaluateGridControlEvents() marks every
+ *    vertex which lies within a box or on its boundary
+ *    (@ref peano4::grid::overlaps()), if the cell is at least as big as the
+ *    event asks for.
+ * 6. A cell is refined as soon as one of its vertices is marked
+ *    (@ref peano4::grid::isSpacetreeNodeRefined()).
+ *
+ * @image html RefinementControl_footprint.png "Footprint of one request (top) and of a cluster of 3x3 requests (bottom) in 2d." width=100%
+ *
+ * A single request refines a block of @f$ 3^d @f$ cells. A shrunk box contains
+ * its inner vertices only, i.e. a cluster of requests which forms a box
+ * refines exactly the requesting cells. Regions of any other shape consist of
+ * several boxes which touch each other, or are one cell thick: They refine the
+ * requesting cells plus one layer around them.
+ *
+ * The consequence is that the refined area has the shape of your criterion
+ * only if this shape spans many cells of the level which is refined. If it
+ * fits into one cell, you get a cube. In the single black hole benchmark
+ * (benchmarks/exagrype/single-black-hole), the criterion refines within a
+ * radius of 1 around the puncture, while the cells are 6.37 wide on the
+ * coarsest and 2.12 wide on the next level. On both levels, only the central
+ * cell asks:
+ *
+ * @image html RefinementControl_single_black_hole.png "Lapse in the plane x=0 for two levels of adaptive mesh refinement (screenshot of the ParaView rendering with annotations)."
+ *
+ * To change the region, change which cells ask. A box which lies
+ * strictly within a cell contains no vertex and refines nothing. See also
+ * @ref page_peano_amr and @ref page_exahype_amr.
  *
  */
 class exahype2::RefinementControl {
@@ -127,9 +161,8 @@ class exahype2::RefinementControl {
      *   refinement events and for the box around erase events. By
      *   default we use one percent. Refinement events carry the
      *   unscaled box of the cell and its size (triggeringCellSize):
-     *   peano4::grid::merge() and
-     *   peano4::grid::postprocessMergedRefinementBoxes() handle the
-     *   floating point robustness and the final size of the boxes.
+     *   peano4::grid::merge() and peano4::grid::overlaps() handle the
+     *   floating point robustness.
      */
     RefinementControl(double tolerance = 0.01);
     virtual ~RefinementControl();

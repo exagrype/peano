@@ -1,9 +1,11 @@
+// This file is part of the Peano project. For conditions of distribution and
+// use, please see the copyright notice at www.peano-framework.org
 #include "tarch/memory/PMRMemoryManager.h"
 
-#include "tarch/accelerator/accelerator.h"
+#include "tarch/memory/memory.h"
 #include "tarch/Assertions.h"
-#include "tarch/compiler/CompilerSpecificSettings.h"
 
+#include <algorithm>
 #include <cstring>
 #include <new>
 #include <sstream>
@@ -38,22 +40,21 @@ bool tarch::memory::PMRMemoryManager::CountingResource::do_is_equal(
   return this == &other;
 }
 
-void* tarch::memory::PMRMemoryManager::allocateRawData(
-  std::size_t size, AllocationMode mode
-) {
+tarch::memory::PMRMemoryManager::PMRMemoryManager(std::size_t alignment):
+  _alignment(std::max(alignment, sizeof(Header))) {
+  assertion1((_alignment & (_alignment - 1)) == 0, alignment);
+}
+
+
+void* tarch::memory::PMRMemoryManager::allocateRawData(std::size_t size, [[maybe_unused]] MemoryLocation location) {
+  assertion1(isHost(location), location);
   assertion(size > 0);
 
-  if (mode == AllocationMode::Native) {
-    return ::operator new[](size, std::align_val_t(AlignmentOnHeap));
-  }
-
-  static_assert(sizeof(Header) <= AlignmentOnHeap);
-
   const std::size_t paddedSize = tarch::padSizeToAlignment(
-    size, AlignmentOnHeap
+    size, _alignment
   );
   char* block = static_cast<char*>(
-    _pool.allocate(paddedSize + AlignmentOnHeap, AlignmentOnHeap)
+    _pool.allocate(paddedSize + _alignment, _alignment)
   );
   *reinterpret_cast<Header*>(block) = Header{Marker, paddedSize};
 
@@ -65,24 +66,20 @@ void* tarch::memory::PMRMemoryManager::allocateRawData(
   }
   #endif
 
-  void* result = block + AlignmentOnHeap;
+  void* result = block + _alignment;
   #if PeanoDebug >= 1
   std::memset(result, 0xFF, paddedSize);
   #endif
   return result;
 }
 
-void tarch::memory::PMRMemoryManager::free(void* pointer, AllocationMode mode) {
+void tarch::memory::PMRMemoryManager::free(void* pointer, [[maybe_unused]] MemoryLocation location) {
+  assertion1(isHost(location), location);
   if (pointer == nullptr) {
     return;
   }
 
-  if (mode == AllocationMode::Native) {
-    ::operator delete[](pointer, std::align_val_t(AlignmentOnHeap));
-    return;
-  }
-
-  char*   block  = static_cast<char*>(pointer) - AlignmentOnHeap;
+  char*   block  = static_cast<char*>(pointer) - _alignment;
   Header* header = reinterpret_cast<Header*>(block);
   if (header->marker != Marker) {
     logError(
@@ -100,21 +97,7 @@ void tarch::memory::PMRMemoryManager::free(void* pointer, AllocationMode mode) {
   #if defined(MemoryUsageStatistics)
   _usedMemory -= size;
   #endif
-  _pool.deallocate(block, size + AlignmentOnHeap, AlignmentOnHeap);
-}
-
-void* tarch::memory::PMRMemoryManager::allocateRawData(
-  std::size_t size, DeviceType device, AllocationMode mode
-) {
-  assertion1(isHost(device), size);
-  return allocateRawData(size, mode);
-}
-
-void tarch::memory::PMRMemoryManager::free(
-  void* pointer, DeviceType device, AllocationMode mode
-) {
-  assertion1(isHost(device), pointer);
-  free(pointer, mode);
+  _pool.deallocate(block, size + _alignment, _alignment);
 }
 
 void tarch::memory::PMRMemoryManager::clear() {
@@ -143,11 +126,4 @@ std::string tarch::memory::PMRMemoryManager::toString() const {
   #endif
   message << ")";
   return message.str();
-}
-
-
-void tarch::memory::PMRMemoryManager::copyData(
-  void* destination, void* source, std::size_t length, DeviceType, DeviceType
-) {
-  std::memcpy(destination, source, length);
 }

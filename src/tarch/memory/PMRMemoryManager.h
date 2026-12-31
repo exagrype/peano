@@ -4,6 +4,7 @@
 
 #include "tarch/logging/Log.h"
 #include "tarch/memory/AbstractMemoryManager.h"
+#include "tarch/memory/Alignment.h"
 
 #include <atomic>
 #include <cstddef>
@@ -18,12 +19,11 @@ namespace tarch {
 } // namespace tarch
 
 /**
- * Manager of main memory on top of the standard library's pool
+ * Pooling manager of main memory on top of the standard library's pool
  *
  * free() does not return memory to the operating system (or to the C
  * library): The manager keeps the block and hands it out again. See
- * AbstractMemoryManager for the interface. It serves main memory only, i.e.
- * the routines with a device argument accept the host only.
+ * AbstractMemoryManager for the interface. It serves main memory only.
  *
  * This is no singleton. MemoryManager owns the instance which serves Peano's
  * requests for main memory.
@@ -41,27 +41,24 @@ namespace tarch {
  *   straightaway;
  * - rounds each request up to one of its block sizes, which are far apart for
  *   big blocks. The footprint can hence be a multiple of the one of
- *   LegacyMemoryManager, see src/tarch/memory/adrs.
+ *   ManualMemoryPoolManager, see src/tarch/memory/adrs.
  *
  * @dot
  * digraph PMRMemoryManager {
  *   rankdir=LR;
  *   node [shape=box, fontsize=10];
  *   request  [label="allocateRawData()"];
- *   mode     [label="AllocationMode?"];
  *   pool     [label="synchronized_pool_resource"];
  *   upstream [label="CountingResource"];
  *   system   [label="new and delete"];
- *   request -> mode;
- *   mode -> pool       [label="Recycle"];
- *   mode -> system     [label="Native"];
+ *   request -> pool;
  *   pool -> upstream   [label="no free block"];
  *   upstream -> system;
  * }
  * @enddot
  *
  * The pool wants to know the size of a block when we release it. We therefore
- * put a header of AlignmentOnHeap bytes in front of each block, which holds the
+ * put a header in front of each block, which is as big as the alignment and holds the
  * size and a marker. The marker detects (most) pointers which do not stem from
  * this manager.
  *
@@ -101,7 +98,7 @@ class tarch::memory::PMRMemoryManager: public tarch::memory::AbstractMemoryManag
     };
 
     /**
-     * Sits in the first bytes of the AlignmentOnHeap bytes in front of each
+     * Sits in the first bytes in front of each
      * pooled block.
      */
     struct Header {
@@ -116,6 +113,11 @@ class tarch::memory::PMRMemoryManager: public tarch::memory::AbstractMemoryManag
      * resource when it is destroyed.
      */
     CountingResource _upstream;
+
+    /**
+     * Alignment of each block and size of its header.
+     */
+    const std::size_t _alignment;
 
     std::pmr::synchronized_pool_resource _pool{
       std::pmr::pool_options{0, std::size_t(1) << 30},
@@ -134,29 +136,19 @@ class tarch::memory::PMRMemoryManager: public tarch::memory::AbstractMemoryManag
     #endif
 
   public:
-    PMRMemoryManager()           = default;
+    /**
+     * @param alignment Of each block, a power of two, or zero for none. The
+     *   header is at least sizeof(Header) big, i.e. smaller alignments are
+     *   rounded up to it.
+     */
+    explicit PMRMemoryManager(std::size_t alignment = DefaultAlignment);
     ~PMRMemoryManager() override = default;
 
-
     void* allocateRawData(
-      std::size_t size, AllocationMode mode = AllocationMode::Recycle
+      std::size_t size, MemoryLocation location = tarch::accelerator::Device::HostDevice
     ) override;
 
-    void* allocateRawData(
-      std::size_t    size,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void free(
-      void* pointer, AllocationMode mode = AllocationMode::Recycle
-    ) override;
-
-    void free(
-      void*          pointer,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) override;
+    void free(void* pointer, MemoryLocation location = tarch::accelerator::Device::HostDevice) override;
 
     void clear() override;
 
@@ -167,12 +159,4 @@ class tarch::memory::PMRMemoryManager: public tarch::memory::AbstractMemoryManag
     #endif
 
     std::string toString() const override;
-
-    void copyData(
-      void*       destination,
-      void*       source,
-      std::size_t length,
-      DeviceType  destinationDevice,
-      DeviceType  sourceDevice
-    ) override;
 };

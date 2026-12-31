@@ -30,7 +30,7 @@ class tarch::memory::tests::MemoryManagerTest: public tarch::tests::TestCase {
     void testCentralAllocationRoutines();
 
     /**
-     * Make a LegacyMemoryManager the host manager, and restore the default.
+     * Make a ManualMemoryPoolManager the host manager, and restore the default.
      */
     void testResetMemoryManager();
 

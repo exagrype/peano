@@ -105,9 +105,9 @@ if the or combination over all vertices yields true.
 
 Consequently, we adhere to the following AMR paradigms:
 
-- All vertices of a cell are set to refine if 
-  1. the cell overlaps with a refine instruction; and
-  2. the cells' size h is bigger than the refine instruction's
+- A vertex is set to refine if and only if
+  1. it lies within a refine instruction or on its boundary; and
+  2. the cell's size h is bigger than the refine instruction's
      mesh size.
 - All vertices of a cell are set to coarsen if
   1. the cell plus all vertex-connected neighbours are completely covered
@@ -116,23 +116,22 @@ Consequently, we adhere to the following AMR paradigms:
      mesh size.
     
 This behaviour is realised within peano4::grid::Spacetree::evaluateGridControlEvents().
+The section
+@ref exahype2_refinement_region "on refined areas in exahype2::RefinementControl"
+illustrates which region a request ends up refining.
 
 
 ### Implication
 
-We study two examples of refinement instructions. In the first example, we 
-start from a regular grid (top) and one refinement instruction specifying 
-that a certain area - in this case not aligned with the grid et al should 
-have a smaller mesh size.
-
-@image html amr-example00.png
-
-Four cells overlap with the refinement instruction. They set their vertices
-to refinement-triggered, i.e. nine vertices in total are set to refine. As
-we have an or-based refinement criterion, this means that all the blueish
-cells are refined plus the orange ones around them. We end up with the mesh
-at the bottom.
-
+We study two examples. The first one is a refinement instruction which covers
+some cells of a regular grid. Only the vertices within the instruction are set
+to refinement-triggered. As we have an or-based refinement criterion, all cells
+which are adjacent to one of these vertices are refined. Peano therefore shrinks
+a merged instruction which is at least two cells thick and stands on its own
+(@ref peano4::grid::postprocessMergedRefinementBoxes()), so it refines exactly
+the cells it covers. Other instructions refine one further layer of cells. The
+pictures in @ref exahype2_refinement_region "exahype2::RefinementControl"
+illustrate this.
 
 In the second example, we have an adaptive mesh where an erase condition is 
 imposed with a target mesh size which is just slightly coarser than the h 
@@ -206,16 +205,14 @@ to reduce information.
    
 ### Refining the mesh
 
-Due to the or-based refinement criterion, refine instructions tend to spread
-through the mesh quite quickly. I therefore recommend that you scale the 
-refine command down, i.e. make it only cover fragments of a cell. At the same
-time, it makes sense to ensure that two cells which trigger a refinement also
-trigger two refinement events which are adjacent, as this allows peano4::grid::merge()
-to merge them into one larger refinenet instructions. So, as a rule of thumb, 
-I usually recommend to make refinement events span a mesh size which is around
-95% of a cell. The peano4::grid::merge() operation, by default, works with 10%
-inaccuracy and then is still able to merge refinement events triggered by 
-adjacent mesh cells.
+A refine instruction should span the whole of the cell which asks for
+refinement, without any scaling: An instruction which lies strictly within a
+cell contains no vertex and hence refines nothing. Refine instructions of
+neighbouring cells are fused by peano4::grid::merge() into fewer, larger ones,
+and peano4::grid::postprocessMergedRefinementBoxes() shrinks or expands them.
+An instruction also does not refine a coarser cell whose vertices it does not
+contain, i.e. a mesh which is to be refined from scratch in a small area needs
+instructions for the coarse levels, too.
 
 
 

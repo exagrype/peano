@@ -92,6 +92,60 @@ namespace toolbox {
       const T*                                     data,
       const std::array<int, N>&                    selection
     );
+
+    /**
+     * Plot the cell data of a whole face, i.e. of the face's overlap
+     *
+     * The face data span volumesAlongNormal volumes along the normal, i.e.
+     * twice the overlap, centred around the face, and volumesPerAxis volumes
+     * along each tangential axis. They are enumerated with x running fastest
+     * (@ref serialiseVoxelIndexInOverlap).
+     *
+     * The patch file format knows patches with the same number of degrees of
+     * freedom along each axis only, which a face is not. We hence write one
+     * patch per volume. This works for any face shape, but the files are
+     * bigger than those of a cell plot with the same number of values.
+     *
+     * @param faceCentre Centre of the face
+     * @param cellSize   Size of the cells adjacent to the face
+     * @param normal     Axis which is orthogonal to the face
+     * @param data       The face data, AoS with unknowns entries per volume
+     * @param selection  Nothing, or a std::array with the indices of the
+     *   unknowns to plot (see plotPatchCellData())
+     */
+    template <typename T, typename Writer, typename DataWriter, typename... Selection>
+    void plotFaceCellData(
+      Writer&                                      writer,
+      DataWriter&                                  dataWriter,
+      const tarch::la::Vector<Dimensions, double>& faceCentre,
+      const tarch::la::Vector<Dimensions, double>& cellSize,
+      int                                          normal,
+      int                                          volumesPerAxis,
+      int                                          volumesAlongNormal,
+      int                                          unknowns,
+      T*                                           data,
+      const Selection&... selection
+    );
+
+    /**
+     * Counterpart of plotFaceCellData() which writes vertex data
+     *
+     * The vertices are the centres of the volumes, i.e. we plot the dual grid
+     * with one patch of two vertices per axis per dual cell.
+     */
+    template <typename T, typename Writer, typename DataWriter, typename... Selection>
+    void plotFaceVertexData(
+      Writer&                                      writer,
+      DataWriter&                                  dataWriter,
+      const tarch::la::Vector<Dimensions, double>& faceCentre,
+      const tarch::la::Vector<Dimensions, double>& cellSize,
+      int                                          normal,
+      int                                          volumesPerAxis,
+      int                                          volumesAlongNormal,
+      int                                          unknowns,
+      T*                                           data,
+      const Selection&... selection
+    );
   } // namespace blockstructured
 } // namespace toolbox
 

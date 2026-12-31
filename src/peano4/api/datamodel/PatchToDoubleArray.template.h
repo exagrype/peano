@@ -63,9 +63,15 @@ struct {{NAMESPACE | join("::")}}::{{CLASSNAME}} {
   #endif
 
   #if Dimensions==2
-  alignas(AlignmentOnHeap) {{FLOAT_TYPE}}                                 value[{{CARDINALITY_2D}}];
+  #if defined(AlignmentOnHeap)
+  alignas(AlignmentOnHeap)
+  #endif
+  {{FLOAT_TYPE}}                                 value[{{CARDINALITY_2D}}];
   #else
-  alignas(AlignmentOnHeap) {{FLOAT_TYPE}}                                 value[{{CARDINALITY_3D}}];
+  #if defined(AlignmentOnHeap)
+  alignas(AlignmentOnHeap)
+  #endif
+  {{FLOAT_TYPE}}                                 value[{{CARDINALITY_3D}}];
   #endif
 
   #if Dimensions==2

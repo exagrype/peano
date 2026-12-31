@@ -55,14 +55,17 @@ namespace exahype2 {
  *
  * ## Reconstructing the mesh
  *
- * Peano refines a cell if it overlaps a refinement event, and if it is at
- * least as big as the event's mesh size. For every cell of the checkpoint on
- * level two or higher, the reader hence yields one event which covers the
- * middle third of the cell's parent, with the parent's size as mesh size.
- * This event refines the parent and all of its ancestors, but none of the
- * parent's neighbours. Cells on level one result from the refinement of the
- * root, which Peano always carries out. Events of cells with the same parent
- * are identical, so the reader yields each one only once.
+ * Peano refines a vertex if it lies within a refinement event and the cell is
+ * at least as big as the event's mesh size, and it refines a cell if one of its
+ * vertices is refined. For every cell of the checkpoint on level two or higher,
+ * the reader hence yields one event which covers the cell's parent, with the
+ * parent's size as mesh size, and one for each further ancestor below the root.
+ * The ancestors need events of their own, as the box of a cell holds no vertex
+ * of a coarser cell, apart from the ones which coincide. The root is always
+ * refined by Peano. Identical events are yielded only once. Peano merges and
+ * shrinks the events (peano4::grid::postprocessMergedRefinementBoxes()): A
+ * group of parents which forms a box is restored exactly, while other shapes
+ * can come back with one further layer of refined cells.
  *
  * ## Parallelisation
  *

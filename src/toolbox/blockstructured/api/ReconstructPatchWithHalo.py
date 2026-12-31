@@ -187,7 +187,7 @@ class ReconstructPatchWithHalo(ActionSet):
       // The patch is on the device, the faces are on the host
       assertion2( QDeviceNumber==QWithHaloDeviceNumber, QDeviceNumber, QWithHaloDeviceNumber );
       tarch::memory::MemoryManager& memoryManager = tarch::memory::MemoryManager::getInstance();
-      double* faces = memoryManager.allocate<double>(2 * Dimensions * faceSize, QWithHaloDeviceNumber);
+      double* faces = tarch::allocateMemory<double>(2 * Dimensions * faceSize, QWithHaloDeviceNumber);
       for (int i = 0; i < 2 * Dimensions; i++) {{
         memoryManager.copyData(faces + i * faceSize, {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize, QWithHaloDeviceNumber, -1);
       }}
@@ -196,7 +196,7 @@ class ReconstructPatchWithHalo(ActionSet):
       #else
       {KERNEL_3D}(QWithHaloDeviceNumber, oldQWithHalo, {CELL_ACCESSOR}.value, faces, faces + faceSize, faces + 2 * faceSize, faces + 3 * faceSize, faces + 4 * faceSize, faces + 5 * faceSize);
       #endif
-      memoryManager.free(faces, QWithHaloDeviceNumber);
+      tarch::freeMemory(faces, QWithHaloDeviceNumber);
     }} else
 """
 

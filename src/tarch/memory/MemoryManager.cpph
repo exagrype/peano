@@ -1,0 +1,7 @@
+// This file is part of the Peano project. For conditions of distribution and
+// use, please see the copyright notice at www.peano-framework.org
+
+template <class T>
+T* tarch::memory::MemoryManager::allocate(std::size_t size, MemoryLocation location, AllocationMode mode) {
+  return reinterpret_cast<T*>(allocateRawData(size * sizeof(T), location, mode));
+}
