@@ -1,0 +1,21 @@
+// Behaviour of toolbox::loadbalancing::strategies::SplitOversizedTree::finishStep()
+// Regenerate the picture via: dot -Tpng -Gdpi=110 SplitOversizedTree.dot -o SplitOversizedTree.png
+digraph SplitOversizedTree {
+  rankdir=TB; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+
+  sweep  [label="End of mesh sweep\n(finishStep)", fillcolor="#f6dcdc"];
+  target [label="target cost = global cost / ranks /\nmin(threads, maxTreesPerRank, local trees)", fillcolor="#dde6f3"];
+  act    [label="Act according to the state decided\nat the end of the previous sweep", fillcolor="#f6dcdc"];
+  cond   [label="Tree costs more than target, is not blacklisted,\nsplit fits into memory, and\nn = min(cost/target - 1, free tree slots) > 0\n(reduced until each part has minTreeSize cells)?", shape=diamond, fillcolor="#ffffff"];
+  split  [label="Fork off n trees of cells/(n+1) cells each\nInterRankDistribution/InterRankBalancing:\n  all onto the lightest rank (only the heaviest tree)\nIntraRankBalancing: onto this rank (every oversized tree)", fillcolor="#dde9dd"];
+  skip   [label="No split", fillcolor="#fbeed5"];
+  next   [label="Choose next state:\nrank without tree -> InterRankDistribution\ninter-rank bad, my turn, local tree oversized -> InterRankBalancing\nintra-rank bad, local tree oversized -> IntraRankBalancing\notherwise -> WaitForRoundRobinToken", fillcolor="#dde6f3"];
+
+  sweep -> target -> act -> cond;
+  cond -> split [label=" yes"];
+  cond -> skip  [label=" no"];
+  split -> next; skip -> next;
+  next -> sweep [label=" next sweep"];
+}

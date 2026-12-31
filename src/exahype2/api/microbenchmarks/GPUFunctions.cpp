@@ -8,7 +8,7 @@
 #include <cuda_runtime.h>
 #include <cuda.h>
 #include "GPUFunctions.h"
-#include "tarch/accelerator/GPUMemoryManager.h"
+#include "tarch/memory/MemoryManager.h"
 
 // *** NOTE: These are the CUDA-based functions that the generated MLIR code call
 //           to setup the streams, load and launch the kernels etc.
@@ -163,7 +163,7 @@ extern "C" {
           }
       } 
       return 0;
-    tarch::accelerator::GPUMemoryManager::getInstance().free(ptr, deviceNumber);
+    tarch::memory::MemoryManager::getInstance().free(ptr, deviceNumber);
     return 0;
   }
 

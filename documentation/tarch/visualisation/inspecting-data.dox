@@ -1,0 +1,130 @@
+/**
+
+@page documentation_tarch_visualisation_inspecting-data Inspect Peano patch files
+
+\tableofcontents
+
+inspect.py tells you what a @ref tarch_patch_file_format "Peano patch file"
+holds before you render, probe or merge it: which data sets there are, how many
+snapshots, how the data are distributed over files and how fine the mesh is. It
+does not look at the quantities themselves, and it does not rely on
+ParaView/pvpython or vtk.
+
+~~~~~~~~~~~~~~~~~~~~~
+python3 -m tarch.plotter.api.inspect solution-Euler.peano-patch-file
+~~~~~~~~~~~~~~~~~~~~~
+
+The argument is either the meta file of a simulation, i.e. the file which links
+to the snapshot files, or a single snapshot file. The script treats the latter
+as one snapshot without a time stamp.
+
+
+
+# An example
+
+~~~~~~~~~~~~~~~~~~~~~
+File                            solution-SWE.peano-patch-file
+Version of the file format      0.2
+Format of the quantities        Binary
+Dimensions                      2
+Number of snapshots             9
+
+Data set "SWEQ"
+  data are associated with      cells
+  unknowns per data point       3
+  data points per patch axis    9
+  description                   h, hu, hv
+  names of the unknowns         h, hu, hv
+  mapping of the data points    none (equidistant)
+
+Snapshot 0, time stamp 0
+  subpartitions (partial files) 1
+  patches (cells)               729
+  offset of the data            -1 x -1
+  maximum extent of the data    2 x 2
+  smallest cell size            0.0740741
+  largest cell size             0.0740741
+  "SWEQ": equidistant, minimum effective mesh size 0.00823045
+
+...
+~~~~~~~~~~~~~~~~~~~~~
+
+
+
+# Information on the whole file
+
+| Entry | Meaning |
+| ----- | ------- |
+| Version of the file format | Version number in the header of the snapshot files. |
+| Format of the quantities | `ASCII` or `Binary`, i.e. whether the quantities are written as text or as raw doubles. |
+| Dimensions | Spatial dimension, 2 or 3. |
+| Number of snapshots | Number of datasets in the meta file, typically one per plotted time step. |
+
+If the snapshot files differ in one of these entries, the script lists all
+values.
+
+
+
+# Data sets
+
+A data set is one collection of quantities which all patches hold, such as the
+unknowns of one solver. The entries stem from the meta data block at the start
+of each snapshot file. A data set shows up more than once if its meta data
+differ between files, e.g. if the free text holds a time stamp.
+
+| Entry | Meaning |
+| ----- | ------- |
+| data are associated with | `cells` or `vertices` of the Cartesian mesh within a patch. |
+| unknowns per data point | Number of doubles which each data point holds. |
+| data points per patch axis | A patch holds this number to the power of the dimension data points. |
+| description | Text which the plotter has stored for the data set. |
+| names of the unknowns | Only shown if the description is a list of exactly one name per unknown. |
+| mapping of the data points | Whether the file prescribes where the data points are within a patch. Without a mapping, they are spaced equidistantly. |
+| meta-data | Free text of the plotter. It has no prescribed meaning. |
+
+
+
+# Snapshots
+
+| Entry | Meaning |
+| ----- | ------- |
+| time stamp | Simulation time of the snapshot, as stored in the meta file. |
+| subpartitions (partial files) | Number of files which make up the snapshot. Each spacetree (on each rank) writes a file of its own, i.e. this usually is the number of trees. After a @ref documentation_tarch_visualisation_merging-data "merge", it is one. |
+| patches (cells) | Number of patches over all subpartitions. A patch is what one mesh cell dumps. |
+| offset of the data | Lower corner of the smallest axis-aligned box which holds all patches, one value per axis. |
+| maximum extent of the data | Edge lengths of this box, one value per axis. Offset plus extent is its upper corner. The box need not be covered by patches completely. |
+| smallest and largest cell size | Edge lengths of the patches. If a patch is not a cube (square), the script shows one value per axis, and takes minimum and maximum per axis. |
+
+A difference between smallest and largest cell size tells you that the mesh is
+adaptive.
+
+The script then adds one line per data set on the mesh width @f$ h @f$ within the
+patches.
+
+- <b>Equidistant data.</b> The data points of a patch are equally spaced along
+  each axis. The script reports the <i>minimum effective mesh size</i>, i.e.
+  the smallest distance between two data points over all patches of the
+  snapshot. For cell data with @f$ k @f$ points per axis in a patch of size
+  @f$ H @f$, this is @f$ h = H/k @f$. For vertex data, it is
+  @f$ h = H/(k-1) @f$, as the outermost points sit on the faces of the patch.
+- <b>Non-equidistant data.</b> The data points follow a mapping, e.g. they are
+  Gauss-Lobatto points. The script reports the smallest and largest distance
+  between neighbouring data points over all patches of the snapshot.
+  Neighbours are points which follow each other along one of the axes of the
+  patch.
+
+In both cases, the script only considers points which belong to the same patch,
+i.e. it does not measure distances across patch faces. A data set with only one
+point per axis has no mesh width, and the script omits the line. It considers
+data as equidistant if the distances along each axis vary by less than 0.1
+per cent, as the files hold the mapping with a few digits only.
+
+
+
+# Warnings
+
+The script reports files which the meta file lists but which do not exist or
+cannot be read. The numbers of the snapshot then only cover the remaining
+files.
+
+ */

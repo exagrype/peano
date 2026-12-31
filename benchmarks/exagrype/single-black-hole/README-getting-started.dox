@@ -1,0 +1,95 @@
+/** 
+
+@page benchmarks_exahype2_ccz4_single_black_hole_getting_started Getting started: Scaling the problem size up and adding AMR
+
+
+An initial run with 
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+yields plenty of output files. A simple
+
+
+                python3 -m tarch.plotter.api.render getting-started/solution-CCZ4.peano-patch-file
+
+
+converts these files into VTK snapshots, so you can open them in Paraview.
+Details on this process are discussed on @ref documentation_tarch_visualisation_offline-conversion.
+@ref benchmarks_exagrype_single_black_hole_correctness_checks points out that
+we don't need the full snapshots to actually create the profiles we are interested
+in. For them, filtered, cut-down dumps along one coordinate axis are totally sufficient.
+
+
+# Profile meshes
+
+## No adaptive mesh refinement
+
+Without any adaptive meshing, i.e. with the setup 
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+from above, a cut through the domain yields a snapshot similar to 
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr0-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.11. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr0-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+
+<div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
+Mastering massive amounts of data quickly becomes tricky for these workloads, and often the postprocessing is as challenging as the simulation run in our day-to-day work.
+For the present experiments, there are at least two tweaks:
+First, you might want to rerun the code with `--plot-along-x-axis` before you extract these data, as the
+   data production - for this simple setup - is cheaper than the postprocessing.
+Second, the cut through the domain here is rendered with a ParaView script, see
+   @ref documentation_tarch_visualisation_scripting "Scripting Paraview".
+   If you want to produce the same vis through a GUI, you need a rather decent workstation and you might quickly run 
+   into out-of-memory situations. So scripting is a way to push the feasibility boundaries.
+</div>
+
+
+## AMR=1 setup
+
+We now add one level of adaptive mesh refinement: 
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+mkdir -p $EXPERIMENT_DIR
+rm $EXPERIMENT_DIR/*
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 --amr-levels 1 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+This time, a cut through the domain yields a snapshot similar to 
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr1-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.11. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+
+Qualitatively, the black hole looks the same, but we immediately spot that adaptive mesh refinement kicks in along the black hole.
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr1-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+and indeed it now is not only smoother, it also clearly doesn't fade away that quickly.
+The numerical experiment is closer to reality although obviously still wrong in the sense that the black hole continues to fade away over time.
+
+
+*/

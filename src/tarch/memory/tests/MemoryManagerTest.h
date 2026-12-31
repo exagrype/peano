@@ -13,55 +13,26 @@ namespace tarch {
 } // namespace tarch
 
 /**
- * Tests the tarch::memory::MemoryManager. The tests work with a subclass of
- * their own instead of the singleton, such that they neither depend on nor
- * affect other users of the manager. The subclass counts how many pages it
- * acquires and releases.
+ * Tests that tarch::memory::MemoryManager delegates. The devices are only
+ * tested with GPU offloading.
  */
 class tarch::memory::tests::MemoryManagerTest: public tarch::tests::TestCase {
   private:
     /**
-     * A page which has been freed serves the next request of its size.
+     * Requests for the host, with and without the host as device, are served
+     * by the host manager which the singleton owns.
      */
-    void testRecyclePages();
-
-    /**
-     * Pages are aligned, and requests whose sizes agree after padding share
-     * pages. In debug builds, a recycled page does not hold its old values.
-     */
-    void testAlignmentAndPadding();
-
-    /**
-     * A page of one device never serves a request for another one.
-     */
-    void testSeparateDevices();
-
-    /**
-     * With AllocationMode::Native, each request reaches the system and the
-     * manager books nothing.
-     */
-    void testNativeMode();
-
-    /**
-     * clear() releases free pages only, and it can be called repeatedly.
-     */
-    void testClearKeepsUsedPages();
-
-    /**
-     * The pages of a subclass are released through the subclass.
-     */
-    void testDestructorOfSubclass();
-
-    /**
-     * One thread allocates, another one frees. This is the pattern of cell and
-     * face data in Peano's task-based traversals.
-     */
-    void testConcurrentUse();
+    void testDelegationToHost();
 
     /**
      * tarch::allocateMemory() uses the pool with AllocationMode::Recycle only.
      */
     void testCentralAllocationRoutines();
+
+    /**
+     * Make a LegacyMemoryManager the host manager, and restore the default.
+     */
+    void testResetMemoryManager();
 
   public:
     MemoryManagerTest();

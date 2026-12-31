@@ -9,7 +9,7 @@ meshes (mesh-amr0.peano-patch-file, mesh-amr1.peano-patch-file, ...). This
 script loads such a mesh and applies the partitioning strategies of the offline
 load balancing to it, without generating or compiling any code of the benchmark:
 
-    python3 inspect-decomposition.py meshes/mesh-amr1.peano-patch-file --trees 12
+    python3 inspect-decomposition.py illustrations/mesh-amr1.peano-patch-file --trees 12
 
 A strategy combines the passes of the offline decomposition (ADRs
 toolbox/loadbalancing/adrs/0003, 0005 and 0007). The leaves are always handed out along the
@@ -76,7 +76,7 @@ def parse_arguments():
     )
     parser.add_argument(
         "mesh_file",
-        help="Index file of a mesh snapshot, e.g. meshes/mesh-amr1.peano-patch-file",
+        help="Index file of a mesh snapshot, e.g. illustrations/mesh-amr1.peano-patch-file",
     )
     parser.add_argument(
         "--mesh-snapshot",

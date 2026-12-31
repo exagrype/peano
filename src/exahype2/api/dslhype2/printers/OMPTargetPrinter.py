@@ -49,13 +49,13 @@ class OMPTargetPrinter(CPPPrinter):
         size_print = memory_allocation.allocation_size.print(self)
 
         if isinstance(memory_allocation.lhs, Variable):
-            return f"""{self.get_indent(indent_level)}{type_print}* {lhs_print} = tarch::accelerator::GPUMemoryManager::getInstance().allocate<{type_print}>({size_print}, deviceNumber);"""
+            return f"""{self.get_indent(indent_level)}{type_print}* {lhs_print} = tarch::memory::MemoryManager::getInstance().allocate<{type_print}>({size_print}, deviceNumber);"""
         else:
             # lhs is either a variable or a subscript, only variables require a type specifier
             # In general a GPU code will always flatten the arrays, so this branch will not be reached
-            return f"""{self.get_indent(indent_level)}{lhs_print} = tarch::accelerator::GPUMemoryManager::getInstance().allocate<{type_print}>({size_print}, deviceNumber);"""
+            return f"""{self.get_indent(indent_level)}{lhs_print} = tarch::memory::MemoryManager::getInstance().allocate<{type_print}>({size_print}, deviceNumber);"""
 
     def print_memory_deallocation(self, memory_deallocation: MemoryDeallocation, indent_level: int = 0) -> str:
         lhs_print = memory_deallocation.lhs.print(self)
-        return f"""tarch::accelerator::GPUMemoryManager::getInstance().free({lhs_print}, deviceNumber);"""
+        return f"""tarch::memory::MemoryManager::getInstance().free({lhs_print}, deviceNumber);"""
     

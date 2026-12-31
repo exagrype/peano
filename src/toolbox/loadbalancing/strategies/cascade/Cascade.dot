@@ -1,0 +1,14 @@
+// Behaviour of toolbox::loadbalancing::strategies::cascade::Cascade
+// Regenerate the picture via: dot -Tpng -Gdpi=110 Cascade.dot -o Cascade.png
+digraph Cascade {
+  rankdir=LR; nodesep=0.4; ranksep=0.5;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+
+  lb0  [label="Strategy 0 active\n(e.g. SpreadOut)\n\nfinishStep() is forwarded\nto strategy 0 only", fillcolor="#dde6f3"];
+  lb1  [label="Strategy 1 active\n(e.g. RecursiveBipartition)\n\nfinishStep() is forwarded\nto strategy 1 only", fillcolor="#dde6f3"];
+  off  [label="Cascade stagnated\nwhen strategy 1 stagnates", fillcolor="#dde9dd"];
+
+  lb0 -> lb1 [label=" strategy 0 has stagnated\nafter its finishStep()"];
+  lb1 -> off;
+}

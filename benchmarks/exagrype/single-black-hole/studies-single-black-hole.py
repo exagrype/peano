@@ -31,11 +31,10 @@ The studies are:
   thread count is set through OMP_NUM_THREADS, i.e. it is meaningful for
   OpenMP builds of Peano. Use --repetitions to see the noise.
 
-The studies write binary checkpoints every 10 time units and visualisation
-snapshots every 1 time unit, as single-black-hole.py does by default. Analyse
-the snapshots with probe-single-black-hole.py afterwards. Pass
---extra-arguments "--checkpoint-interval 0 --plot-interval 0" to switch the
-output off, e.g. for timings.
+The studies write neither checkpoints nor visualisation snapshots, as
+single-black-hole.py switches both off by default. Pass
+--extra-arguments "--plot-interval 1" to get snapshots, and analyse them with
+probe-single-black-hole.py afterwards.
 
 Both studies need a Peano build with GSL, as the initial data comes from
 TwoPunctures. Use --dry-run to only list the configurations.
@@ -63,19 +62,19 @@ Compilers = list(peano4.api.taskgraph.compiler.Compilers.COMPILERS)
 # Name and arguments of single-black-hole.py for each configuration
 SchemeStudy = {
     "fv-regular": "--scheme fv",
-    "fv-amr-1": "--scheme fv --amr-levels 1 --amr-radius 1",
+    "fv-amr-1": "--scheme fv --amr-levels 1",
     "fd4-rk2": "--scheme fd4 --rk-order 2",
     "fd4-rk3": "--scheme fd4 --rk-order 3",
     "fd4-rk4": "--scheme fd4 --rk-order 4",
     "fd4-rk4-lopsided": "--scheme fd4 --rk-order 4 --lopsided",
     "fd4-rk4-lopsided-ko": "--scheme fd4 --rk-order 4 --lopsided --ko-sigma 8.0",
-    "fd4-rk4-amr-1": "--scheme fd4 --rk-order 4 --amr-levels 1 --amr-radius 1",
+    "fd4-rk4-amr-1": "--scheme fd4 --rk-order 4 --amr-levels 1",
 }
 
 PerformanceStudy = {
     f"{mesh}-{compiler}": f"--scheme fv {amr} --compiler {compiler}"
     for compiler in Compilers
-    for mesh, amr in [("regular", ""), ("amr-1", "--amr-levels 1 --amr-radius 1")]
+    for mesh, amr in [("regular", ""), ("amr-1", "--amr-levels 1")]
 }
 
 

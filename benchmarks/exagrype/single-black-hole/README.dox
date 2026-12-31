@@ -6,15 +6,40 @@
 <br/> 
 Illustration from <a href="https://commons.wikimedia.org/wiki/File:BH_LMC.png">Wikimedia Commons</a> shared under Creative Commons Attribution-Share Alike 2.5 Generic license.</a>
 
-<!-- Add this one for href links to subitems -->
-@tableofcontents
+<!--
+Note for Claude: The table of contents below is written by hand on purpose.
+@tableofcontents has no effect on this page: Doxygen (seen with 1.9.7) drops the
+table of contents of any page which another page includes via @subpage, and
+documentation/exagrype/exagrype.dox does so for this one. Whenever you change
+this file, update the list: every heading needs an id and an entry here.
+-->
+<b>Table of contents</b>
+
+- @ref benchmarks_exagrype_single_black_hole_sketch "Benchmark sketch for non-specialists"
+- @ref benchmarks_exagrype_single_black_hole_setup "Setup"
+  - @ref benchmarks_exagrype_single_black_hole_parameters "Benchmark parameters"
+    - @ref benchmarks_exagrype_single_black_hole_time_duration "Time duration"
+    - @ref benchmarks_exagrype_single_black_hole_domain_size "Domain size"
+    - @ref benchmarks_exagrype_single_black_hole_mesh_size "Mesh size"
+    - @ref benchmarks_exagrype_single_black_hole_time_stepping "Time stepping"
+    - @ref benchmarks_exagrype_single_black_hole_boundary_conditions "Boundary conditions"
+  - @ref benchmarks_exagrype_single_black_hole_prepare "Prepare Peano, ExaHyPE and ExaGRyPE"
+  - @ref benchmarks_exagrype_single_black_hole_build_settings "Core build settings"
+  - @ref benchmarks_exagrype_single_black_hole_configure "Configure and build Peano"
+- @ref benchmarks_exagrype_single_black_hole_run "Run the benchmark"
+  - @ref benchmarks_exagrype_single_black_hole_build_variants "Build variants"
+  - @ref benchmarks_exagrype_single_black_hole_amr "Adaptive mesh refinement"
+  - @ref benchmarks_exagrype_single_black_hole_schemes "Numerical schemes"
+- @ref benchmarks_exagrype_single_black_hole_correctness_checks "Correctness checks"
+- @ref benchmarks_exagrype_single_black_hole_studies "Studies"
+- @ref benchmarks_exagrype_single_black_hole_helper_scripts "Helper scripts"
 
 
 This benchmark solves the single black hole (Schwarzschild black hole)
 with ExaGRyPE.
 
 
-## Benchmark sketch for non-specialists
+# Benchmark sketch for non-specialists {#benchmarks_exagrype_single_black_hole_sketch}
 
 
 To understand what is going on here, it might help to read through @ref page_exagrype first.
@@ -51,9 +76,11 @@ Solving a stationary setup with a time-dependent solver is therefore an excellen
 </div>
 
 
-## Benchmark parameters
+# Setup {#benchmarks_exagrype_single_black_hole_setup}
 
-### Time duration
+## Benchmark parameters {#benchmarks_exagrype_single_black_hole_parameters}
+
+### Time duration {#benchmarks_exagrype_single_black_hole_time_duration}
 
 The single black hole benchmark needs some time to burn in and reach a stationary state. 
 After that, we have to evolve it long enough to be reasonably confident that there are no tiny little wiggles in the outcome that eventually could blow up.
@@ -64,7 +91,7 @@ So we have to evolve the whole setup long enough.
 We go beyond what most papers do at ask for t=100.
 
 
-### Domain size
+### Domain size {#benchmarks_exagrype_single_black_hole_domain_size}
 
 If we pick the domain too small, we will almost certainly mess up the boundary conditions.
 This setup employs Sommerfeld conditions, which are designed to absorb outgoing waves and should not reflect them back into the domain.
@@ -73,7 +100,7 @@ There will always be some reflection, and the smaller the domain, the stronger t
 So we pick a @f$ [486,486,486]^3 @f$ domain offset by @f$ [-243,-243,-243] @f$ so its centre is at the origin, which is where the singularity (black hole) is located.
 
 
-### Mesh size
+### Mesh size {#benchmarks_exagrype_single_black_hole_mesh_size}
 
 The maximum mesh size is a mesh spacing (volume size) of 
 
@@ -83,7 +110,7 @@ for Finite Difference and Finite Volume schemes. For DG, you can allow a mesh si
 but at least fourth-order spatial resolution is needed.
 
 
-### Time stepping
+### Time stepping {#benchmarks_exagrype_single_black_hole_time_stepping}
 
 As it is a stationary setup, we don't know what time stepping scheme is mandatory. 
 One would at least expect the order to match the spatial order (so usually 4th order Runge-Kutta),
@@ -91,13 +118,13 @@ but maybe a lower order scheme is sufficient.
 As starting point, we recommend to use the same time stepping scheme as in the gauge wave benchmark, i.e. 4th order Runge-Kutta.
 
 
-### Boundary conditions
+### Boundary conditions {#benchmarks_exagrype_single_black_hole_boundary_conditions}
 
 Sommerfeld boundary conditions are used, which are designed to absorb outgoing waves and should not reflect them back into the domain.
 Besides these boundary conditions, you might have to use Kreiss-Oliger dissipation if you employ a fourth order scheme.
 
 
-## Prepare Peano, ExaHyPE and ExaGRyPE
+## Prepare Peano, ExaHyPE and ExaGRyPE {#benchmarks_exagrype_single_black_hole_prepare}
 
 The settings below resemble content discussed in @ref tutorials_exahype2_exagrype_522_single-black-hole.
 It makes sense to run through this tutorial and the tutorials before that one, before you start benchmarking the single black hole setup
@@ -108,7 +135,7 @@ as discussed here.
 </div>
 
 
-## Core build settings
+## Core build settings {#benchmarks_exagrype_single_black_hole_build_settings}
 
 For this single black hole benchmark, the following Peano toolboxes are mandatory:
   
@@ -178,6 +205,13 @@ Some remarks:
   `--peano-directory <path to Peano>` to `single-black-hole.py` if the script is not run from within
   `benchmarks/exagrype/single-black-hole` (the studies script does this for you).
 
+<div align="center" style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
+<b>Python environments.</b>
+Run the scripts of this benchmark inside Peano's virtual environment (<code>source .venv/bin/activate</code> in the Peano root first),
+and never install packages into your system Python.
+If <code>.venv</code> does not exist yet or <code>activate</code> fails, @ref page_installation_home "set it up first (section Python Configuration of the installation page)".
+</div>
+
 A first test whether everything works:
 
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -186,10 +220,9 @@ python3 single-black-hole.py --scheme fv --variant profile --end-time 0.2 --outp
 cd test && ./single-black-hole
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-builds in about 20 s and finishes after about 4 s on eight cores.
 
 
-# Run the benchmark
+# Run the benchmark {#benchmarks_exagrype_single_black_hole_run}
 
 All experiments are driven by single-black-hole.py. It generates, builds
 and (together with studies-single-black-hole.py) runs the setup.
@@ -197,7 +230,7 @@ The script does not write checkpoints by default, and the studies below do not
 need them.
 
 
-## Build variants
+## Build variants {#benchmarks_exagrype_single_black_hole_build_variants}
 
 The parameters above (domain 486, volume size 0.4, t=100) describe a run with more than three
 billion volumes. This is impossible on a workstation. The script therefore
@@ -214,16 +247,17 @@ override each of them explicitly. Unless you study the numerics of the full doma
 variant.
 
 
-## Adaptive mesh refinement
+## Adaptive mesh refinement {#benchmarks_exagrype_single_black_hole_amr}
 
 The maximum mesh size of the README is a hard bound: the mesh must never be coarser than the regular mesh
 with `--volume-size`. Adaptive mesh refinement (AMR) therefore does not coarsen the far field. It refines the regular mesh further
 around the black hole, where the singularity sits and the solution varies strongest:
 
-    python3 single-black-hole.py --scheme fv --amr-levels 1 --amr-radius 4 --variant profile
+    python3 single-black-hole.py --scheme fv --amr-levels 1 --variant profile
 
 adds one level (factor three, i.e. volumes three times smaller per axis) to every cell within
-distance 4 of the puncture. The criterion depends on the position only and never asks for
+distance 1 of the puncture. The radius is fixed by the variant: 1 for debug and profile, 12 for production.
+The criterion depends on the position only and never asks for
 an erase; the mesh is static. As the time step size of the explicit schemes scales with the
 smallest volume, one level makes the time step three times smaller.
 
@@ -232,12 +266,11 @@ smallest volume, one level makes the time step three times smaller.
   patch that overlaps the radius.
   On the profile mesh (base cells of width 6),
   a radius of 1 therefore already refines a block of 5x5x5 base cells (3375 fine cells next to 604 coarse cells, i.e. a 30 wide
-  cube around the puncture), and a radius of 4 yields 7879 cells on the single rank (729 without AMR).
+  cube around the puncture).
   The cell counts are printed in the step report of every run
   (`min mesh size=..., #local cells=...`). Take them into account when you choose `--amr-levels`: one level
-  costs a factor of 14 (radius 1), 25 (radius 4, one thread) or 40 (default radius 12, eight threads) in runtime on the profile mesh,
+  costs a factor of 14 in runtime on the profile mesh,
   two levels did not fit into the 15 GB of our workstation (11 GB with a single thread, and hours of runtime).
-  The default radius of 12 refines a block that is far too big for the profile variant. Use `--amr-radius 1` or `4` there.
 </div>
 
 
@@ -277,14 +310,16 @@ finder, the asynchronous search, the retry and `--amr-follow` are written down i
 
 ## Study of numerical schemes
 
-The script studies-single-black-hole.py with the argument `schemes` builds and runs
+The black hole benchmark is shipped with many numerical schemes:
 
 | Name | Scheme |
 | ---- | ------ |
-| fv-regular, fv-amr-1 | Finite Volumes (Rusanov, explicit Euler) on the regular mesh and with one additional level (radius 1) |
+| fv | Finite Volumes (Rusanov, explicit Euler) |
 | fd4-rk2, fd4-rk3, fd4-rk4 | Fourth-order Finite Differences with Runge-Kutta of order 2, 3 and 4 |
 | fd4-rk4-lopsided | fd4-rk4 plus lop-sided advection along the shift |
 | fd4-rk4-lopsided-ko | fd4-rk4-lopsided plus Kreiss-Oliger dissipation (sigma=8) |
+
+You find many of those setups in 
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 python3 studies-single-black-hole.py schemes --variant profile --work-directory studies-schemes
@@ -296,8 +331,107 @@ log of every run. As the README explains, the stationary solution is a stress te
 that is not stable ends with a non-zero exit code or aborts early.
 
 
-- @subpage benchmarks_exagrype_single_black_hole_cluster_competition
+# Correctness checks {#benchmarks_exagrype_single_black_hole_correctness_checks}
+
+<div style="background-color: #5fc ; padding: 10px; border: 1px solid green;"> 
+In principle, the black hole should not change over time.
+However, as we solve a time-dependent problem and we cannot impose the precise numerical solution right from the start, 
+we do expect that the black hole kind of burns in over time.
+Long-term, it however should become stationary.
+</div>
+
+
+To track the evolution of the black hole, it makes limited sense to dump snapshots of the whole setup all the time.
+Instead, we can restrict ourselves to a cut a long one axis, as the solution will have rotation symmetry.
+ExaHyPE's plotter offers a filter mechanism through
+@ref exahype2::api::rkfd4::PlotAsVTKFile::PlotAsVTKFile::add_plot_filter "add_plot_filter()" for Finite Differences or
+@ref exahype2::api::fv::PlotAsVTKFile::PlotAsVTKFile::add_plot_filter "its Finite Volume counterpart", respectively.
+For the black hole, fitting filters are hard-coded restricting the snapshots to the patches
+along the x-axis and we can activate them through `--plot-along-x-axis`.
+Besides this, it makes sense to limit the number of snapshots dumped per simulation run:
+
+~~~~~~~~~~~~~~~~~~~~~~~
+mkdir <your directory>
+python3 single-black-hole.py --scheme fv --variant profile \
+  --end-time 1.0 --plot-interval 0.2 --plot-along-x-axis \
+  --output-directory <your directory> --peano-directory ../../../../
+./single-black-hole
+cd ..
+~~~~~~~~~~~~~~~~~~~~~~~
+
+All snapshots are listed in `solution-CCZ4.peano-patch-file`.
+The script plot-profiles-single-black-hole.py samples every snapshot along the x-axis
+with Peano's point probe (@ref tarch::plotter) and plots the lapse and the conformal factor phi:
+
+~~~~~~~~~~~~~~~~~~~~~~~
+python3 plot-profiles-single-black-hole.py --directory <your directory>
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The script reads the extent of the data and the smallest mesh size from the
+snapshots, i.e. it needs no information about the domain or the mesh
+(cmp explanation in @ref documentation_tarch_visualisation_inspecting-data).
+If you need to extract the numbers of one snapshot as a csv file, use
+
+~~~~~~~~~~~~~~~~~~~~~~~
+python3 probe-single-black-hole.py --directory <your directory> --list
+python3 probe-single-black-hole.py --directory <your directory> --snapshot -1 \
+  --start -85.469 0.531 0.531 --end 85.469 0.531 0.531 --samples 162
+~~~~~~~~~~~~~~~~~~~~~~~
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png
+
+
+<div style="background-color: #f5c ; padding: 10px; border: 1px solid green;"> 
+The plots above stem from a Finite Volume setup.
+Here, the initial data (t=0) has its minimum of both quantities at the puncture. Over
+the first time unit, this minimum fills in, while the solution further than
+about three length units from the black hole hardly changes.
+This fill-in is clearly unphysical: 
+The black hole diffuses away.
+This is due to the strong numerical dissipation that's inherently built into our
+black-box Finite Volume scheme with a generic Rusanov solver.
+</div>
+
+
+# Studies {#benchmarks_exagrype_single_black_hole_studies}
+
+- @subpage benchmarks_exahype2_ccz4_single_black_hole_getting_started
 - @subpage benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment
-- @subpage benchmarks_exahype2_ccz4_single_black_hole_implementation
+
+
+# Helper scripts {#benchmarks_exagrype_single_black_hole_helper_scripts}
+
+The directory holds the following scripts. All of them but the shell script
+and `studies-trees-gi001-row.py` print their options with `--help`, and the
+comment on top of each file gives more details.
+
+Generate and run the benchmark:
+
+| Script | Purpose |
+| ------ | ------- |
+| `single-black-hole.py` | The benchmark itself: generates and builds the code for one configuration (numerical scheme, AMR, load balancing, task graph compiler, build variant). The other scripts which run the code drive this one. |
+
+Studies and tests, which build and run many configurations:
+
+| Script | Purpose |
+| ------ | ------- |
+| `studies-single-black-hole.py` | Study `schemes` checks which numerical schemes get through the evolution, study `performance` times the task graph compilers for various thread counts. Results go into a csv file. |
+| `integration-study.py` | Integration test: runs fv and rk4fd4 with all task graph compilers on zero to three AMR levels and checks that the results agree with a reference run. |
+| `studies-quantised-decomposition.py` | Builds and runs each combination of the passes of the offline load balancing, on the regular mesh and with one AMR level, and reports the decomposition and the runtimes. |
+| `studies-load-balancing.py` | Reruns executables which have been built already (one per subdirectory of the given directory) and reports cell counts, imbalance and time step runtimes. It does not build anything. |
+| `studies-trees-gi001.sh` | Finds the best number of trees for the equidistant decomposition on the machine gi001. It stops each run after a few time steps and appends to `results.csv`. |
+| `studies-trees-gi001-row.py` | Helper of the shell script above: turns the log of one run into one csv row. |
+
+Analyse meshes and results:
+
+| Script | Purpose |
+| ------ | ------- |
+| `inspect-decomposition.py` | Applies the offline partitioning strategies to a mesh which `single-black-hole.py --plot-mesh` has stored, and prints (and plots) the decomposition. Nothing is generated or compiled. |
+| `probe-single-black-hole.py` | Samples one snapshot along a line and writes all unknowns into a csv file. With `--list`, it prints the time stamps of the snapshots. |
+| `plot-profiles-single-black-hole.py` | Plots the lapse and the conformal factor along the x-axis for all snapshots into one PNG. |
+
+
+
+
 
 */

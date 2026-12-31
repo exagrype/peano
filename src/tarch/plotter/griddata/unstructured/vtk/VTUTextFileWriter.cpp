@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <stdio.h>
 
+#include "tarch/plotter/Helper.h"
 #include "tarch/mpi/Rank.h"
 #include "../../../PVDTimeSeriesWriter.h"
 
@@ -26,7 +27,9 @@ tarch::plotter::griddata::unstructured::vtk::VTUTextFileWriter::VTUTextFileWrite
   _writtenToFile(false),
   _numberOfVertices(0),
   _numberOfCells(0),
-  _fileName(fileName) {
+  _fileName(tarch::plotter::prepareOutputFile(fileName)) {
+  const std::string outputIndexFileName = tarch::plotter::prepareOutputFile(indexFileName);
+
   if (fileName.rfind(".vtu") != std::string::npos) {
     logWarning(
       "writeToFile()",
@@ -46,33 +49,33 @@ tarch::plotter::griddata::unstructured::vtk::VTUTextFileWriter::VTUTextFileWrite
 
   switch (mode) {
   case tarch::plotter::PVDTimeSeriesWriter::IndexFileMode::CreateNew:
-    tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile(indexFileName);
-    tarch::plotter::PVDTimeSeriesWriter::appendNewData(indexFileName, fileName + ".vtu", timeStamp);
+    tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile(outputIndexFileName);
+    tarch::plotter::PVDTimeSeriesWriter::appendNewData(outputIndexFileName, _fileName + ".vtu", timeStamp);
     break;
   case tarch::plotter::PVDTimeSeriesWriter::IndexFileMode::AppendNewData:
-    if (not std::filesystem::exists(indexFileName + ".pvd")) {
-      logInfo("PeanoTextPatchFileWriter(...)", "no index file " << indexFileName << " found. Create new one");
-      tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile(indexFileName);
+    if (not std::filesystem::exists(outputIndexFileName + ".pvd")) {
+      logInfo("PeanoTextPatchFileWriter(...)", "no index file " << outputIndexFileName << " found. Create new one");
+      tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile(outputIndexFileName);
     } else if (tarch::la::smaller(
                  timeStamp,
-                 tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile(indexFileName),
+                 tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile(outputIndexFileName),
                  tarch::la::relativeEpsNormalisedAgainstValueGreaterOne(
                    timeStamp,
-                   tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile(indexFileName),
+                   tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile(outputIndexFileName),
                    DefaultTimeStampPrecision
                  )
                )) {
       logWarning(
         "PeanoTextPatchFileWriter(...)",
         "there is an index file "
-          << indexFileName << " with data for time stamp "
-          << tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile(indexFileName)
+          << outputIndexFileName << " with data for time stamp "
+          << tarch::plotter::PVDTimeSeriesWriter::getLatestTimeStepInIndexFile(outputIndexFileName)
           << ". Will be overwritten as we dump data for time " << timeStamp
       );
-      tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile(indexFileName);
+      tarch::plotter::PVDTimeSeriesWriter::createEmptyIndexFile(outputIndexFileName);
     }
 
-    tarch::plotter::PVDTimeSeriesWriter::appendNewData(indexFileName, fileName + ".vtu", timeStamp);
+    tarch::plotter::PVDTimeSeriesWriter::appendNewData(outputIndexFileName, _fileName + ".vtu", timeStamp);
     break;
   case tarch::plotter::PVDTimeSeriesWriter::IndexFileMode::NoIndexFile:
     break;
@@ -155,7 +158,7 @@ void tarch::plotter::griddata::unstructured::vtk::VTUTextFileWriter::writeMetaDa
   }
 
   std::ofstream metaOut;
-  metaOut.open((metaDataFilename + ".pvtu").c_str());
+  metaOut.open((tarch::plotter::prepareOutputFile(metaDataFilename) + ".pvtu").c_str());
   if ((!metaOut.fail()) && metaOut.is_open()) {
     logDebug("writeMetaDataFileForParallelSnapshot()", "opened data file " + metaDataFilename);
 

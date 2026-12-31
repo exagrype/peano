@@ -51,7 +51,7 @@ class SetupSimulationOverRegularGrid(Solver.GridConstruction):
     to be part of this very task. It used to sit in a task of its own which
     depended on the refinement. The setup then terminated only if the task
     graph compiler happened to fuse both tasks. With load balancing, the
-    compilers sequential, producer-consumer,
+    compilers sequential, producer-consumer-sequential,
     producer-consumer-chains-sequential, assembly and assembly-concatenation
     kept them apart and repeated the mesh sweep forever. A single tree without
     load balancing does not show the problem.

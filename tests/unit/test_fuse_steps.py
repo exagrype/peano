@@ -281,6 +281,41 @@ def test_face_task_writing_vertex_data_prevents_fusion():
     assert _step_names(graph) == ["S_T0", "S_T1"]
 
 
+def test_marked_predecessor_may_share_traversal_despite_conflicting_face_data():
+    graph, tasks = _chain(CELL, CELL)
+    face_data = _FakeSubmodel("F")
+    tasks[0].use_face(face_data, READ_AND_DISCARD)
+    tasks[1].use_face(face_data, WRITE)
+    assert _step_names(graph) == ["S_T0", "S_T1"]
+    tasks[1].may_share_traversal_with(tasks[0])
+    (step,) = FuseSteps.translate(graph, "S", None)
+    assert step.name == "S_T0__T1"
+    assert step.face_data_access[face_data] == READ_AND_WRITE
+
+
+def test_marked_predecessor_may_share_traversal_despite_the_event_order():
+    graph, tasks = _chain(CELL, FACE)
+    assert _step_names(graph) == ["S_T0", "S_T1"]
+    tasks[1].may_share_traversal_with(tasks[0])
+    assert _step_names(graph) == ["S_T0__T1"]
+
+
+def test_mark_holds_for_the_named_predecessors_only():
+    """t0 reads the faces which t2 writes, but t2 names t1 only"""
+    graph, tasks = _chain(CELL, CELL, CELL)
+    face_data = _FakeSubmodel("F")
+    tasks[0].use_face(face_data, READ_AND_DISCARD)
+    tasks[2].use_face(face_data, WRITE)
+    tasks[2].may_share_traversal_with(tasks[1])
+    assert _step_names(graph) == ["S_T0__T1", "S_T2"]
+
+
+def test_non_fusable_pair_outranks_the_mark():
+    graph, tasks = _chain(CELL, CELL)
+    tasks[1].may_share_traversal_with(tasks[0])
+    assert _step_names(graph, [(tasks[0], tasks[1])]) == ["S_T0", "S_T1"]
+
+
 START = Task.GridEntity.GLOBAL_START_OF_STEP
 END = Task.GridEntity.GLOBAL_END_OF_STEP
 

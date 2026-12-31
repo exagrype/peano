@@ -187,10 +187,9 @@ class WriteCheckpoint(Solver.Plotter):
                 patch=self._solver._patch,
                 patch_overlap=self._solver._patch_overlap_current_time_step,
                 reconstructed_patch=self._solver._patch_with_halo,
-                solver_name=self._solver.name,
                 guard=cell_guard,
                 add_assertions_to_halo_exchange=False,
-                additional_includes=includes + f'#include "kernels/{self._solver.name}_reconstructPatch.h"\n',
+                additional_includes=includes,
             )
         )
         ## On adaptive meshes, interpolate the coarse face data onto the

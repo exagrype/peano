@@ -46,6 +46,12 @@ if __name__ == "__main__":
     )
     parser.add_argument("--dir", default=".", help="Output directory")
     parser.add_argument(
+        "--compression",
+        choices=list(tarch.plotter.api.output.VTUUnstructuredGrid.COMPRESSORS),
+        default=tarch.plotter.api.output.VTUUnstructuredGrid.DEFAULT_COMPRESSION,
+        help="Compression of the vtu files (default: %(default)s, the fastest)",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -99,37 +105,45 @@ if __name__ == "__main__":
             "Specified input file '{}' does not exist, exiting...".format(args.filename)
         )
 
-    total_snapshot_number = 0
-    with open(args.filename, "r") as metafile:
-        for line in metafile.readlines():
-            if "timestamp" in line:
-                total_snapshot_number += 1
+    # A single snapshot file holds no time stamps to count, and it may be binary
+    start_snapshot = 0
+    end_snapshot = 0
+    if not args.single_file:
+        total_snapshot_number = 0
+        with open(args.filename, "r") as metafile:
+            for line in metafile.readlines():
+                if "timestamp" in line:
+                    total_snapshot_number += 1
 
-    if (args.start > args.end and args.end != -1) or args.start < 0 or args.end < -1:
-        raise Exception("Specified snapshot index is wrong, please check.")
-    elif args.end == -1:
-        start_snapshot = args.start
-        end_snapshot = (
-            total_snapshot_number - 1
-        )  # Processing all snapshots if no end snapshot is specified.
-    elif args.end > (total_snapshot_number - 1):
-        start_snapshot = args.start
-        end_snapshot = total_snapshot_number - 1
+        if (
+            (args.start > args.end and args.end != -1)
+            or args.start < 0
+            or args.end < -1
+        ):
+            raise Exception("Specified snapshot index is wrong, please check.")
+        elif args.end == -1:
+            start_snapshot = args.start
+            end_snapshot = (
+                total_snapshot_number - 1
+            )  # Processing all snapshots if no end snapshot is specified.
+        elif args.end > (total_snapshot_number - 1):
+            start_snapshot = args.start
+            end_snapshot = total_snapshot_number - 1
+            print(
+                "Warning: specified end snapshot index exceeds the total number, reset to the last snapshot."
+            )
+        else:
+            start_snapshot = args.start
+            end_snapshot = args.end
+
         print(
-            "Warning: specified end snapshot index exceeds the total number, reset to the last snapshot."
+            "The meta file includes",
+            total_snapshot_number,
+            "snapshots, processing snapshot",
+            start_snapshot,
+            "to",
+            end_snapshot,
         )
-    else:
-        start_snapshot = args.start
-        end_snapshot = args.end
-
-    print(
-        "The meta file includes",
-        total_snapshot_number,
-        "snapshots, processing snapshot",
-        start_snapshot,
-        "to",
-        end_snapshot,
-    )
 
     visualiser = None
     if args.type == "vtu-unstructured":
@@ -140,6 +154,7 @@ if __name__ == "__main__":
             start=start_snapshot,
             end=end_snapshot,
             split_unknowns=args.split_unknowns,
+            compression=args.compression,
         )
 
     #

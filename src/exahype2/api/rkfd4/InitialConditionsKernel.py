@@ -1,6 +1,6 @@
 import exahype2.api
 import exahype2.api.dslhype2 as dslhype
-from exahype2.api import Target, OutputLanguage, MemoryLayout, IncludeMLIRFunctions
+from exahype2.api import Target, OutputLanguage, MemoryLayout, IncludeMLIRFunctions, KernelFusion
 from ..Solver import Solver
 
 import os
@@ -60,7 +60,7 @@ class InitialConditionsGenerator(Solver.NumericalScheme.NumericalSchemeGenerator
 """
         stateless_kernel_generated=False
         non_stateless_kernel_generated=False
-        for (_, stateless, _, _, _) in self._configurations:
+        for (_, stateless, _, _, _) in self._configurations[KernelFusion.Off]:
             if stateless:
                 stateless_kernel_generated = True
             else:
@@ -98,7 +98,7 @@ class InitialConditionsGenerator(Solver.NumericalScheme.NumericalSchemeGenerator
                 dslhype.Name("I"): dslhype.TArray(dslhype.TFloat(), 1)}))
         }
 
-        for (target, stateless, output_language, memory_layout, _) in self._configurations:
+        for (target, stateless, output_language, memory_layout, _) in self._configurations[KernelFusion.Off]:
             dslhype.translate_dslhype_function(
                 solver=self._solver,
                 function = initalise_centre_of_patch,

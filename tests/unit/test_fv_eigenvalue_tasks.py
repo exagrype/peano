@@ -43,7 +43,10 @@ def test_eigenvalue_is_computed_stored_and_reduced_before_the_time_step_size(
     assert cfl.entity == Task.GridEntity.GLOBAL_END_OF_STEP
     assert reduce.dependencies == [compute]
     assert reduce in cfl.dependencies
-    assert tasks[f"Probe_{exahype2.api.Solver.NumericalScheme.DYNAMIC_MESH_REFINEMENT_TASK_NAME}"].dependencies.count(reduce) == 1
+    # The refinement criterion reads the updated cells. It does not wait for
+    # the eigenvalue, nor for the projection onto the faces
+    refinement = tasks[f"Probe_{exahype2.api.Solver.NumericalScheme.DYNAMIC_MESH_REFINEMENT_TASK_NAME}"]
+    assert refinement.dependencies == [tasks["Probe_Update cell"]]
 
 
 def test_time_step_size_is_computed_after_the_roll_over(tmp_path):
@@ -116,16 +119,26 @@ def test_update_eigenvalue_and_reduction_fold_into_one_traversal(scheme, tmp_pat
         if "UpdateCell" in step_names and "ComputeMaxEigenvalue" in step_names
     ]
     assert len(holders) == 1, names
-    # The projection writes the face data which the reconstruction reads at the
-    # beginning of a traversal, i.e. it follows in the next one, together with
-    # the reduction. The time step size acts in the last traversal
-    assert "ProjectPatchOntoFaces" not in holders[0]
-    assert "ReduceMaxEigenvalue" not in holders[0]
-    # The reconstruction interpolates the hanging faces itself, i.e. no
-    # traversal is spent on the interpolation
-    assert len(names) == 2, names
-    assert "ProjectPatchOntoFaces" in names[-1]
-    assert "ReduceMaxEigenvalue" in names[-1]
+    if scheme == "explicit":
+        # The projection may share the traversal of the reconstruction and the
+        # update (Task.may_share_traversal_with()), i.e. one traversal holds
+        # the whole time step. It loads and stores the face data
+        assert len(names) == 1, names
+        assert names[0].index("UpdateCell") < names[0].index("ProjectPatchOntoFaces")
+        assert "RollOverUpdatedFace" in names[0]
+        assert Task.DataAccess.READ_AND_WRITE in steps[0].face_data_access.values()
+    else:
+        # The projection writes the face data which the reconstruction reads at
+        # the beginning of a traversal, i.e. it follows in the next one,
+        # together with the reduction
+        assert "ProjectPatchOntoFaces" not in holders[0]
+        assert "ReduceMaxEigenvalue" not in holders[0]
+        # The reconstruction interpolates the hanging faces itself, i.e. no
+        # traversal is spent on the interpolation
+        assert len(names) == 2, names
+        assert "ProjectPatchOntoFaces" in names[-1]
+        assert "ReduceMaxEigenvalue" in names[-1]
+    # The time step size acts in the last traversal
     assert "ComputeGlobalCFLCondition" in names[-1]
 
 

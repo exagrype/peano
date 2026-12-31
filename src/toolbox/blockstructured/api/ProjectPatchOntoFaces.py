@@ -2,35 +2,56 @@
 # use, please see the copyright notice at www.peano-framework.org
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .PatchKernels import PatchKernel
 
 
 class ProjectPatchOntoFaces(ActionSet):
   """!
-  
-  This class assumes that you have NxNxN patch within your block. It also 
+
+  This class assumes that you have NxNxN patch within your block. It also
   assumes that you have an 2MxNxN patch on your faces. M<N. The code interprets
-  these face-associated data as overlap with the patch, hooks into 
-  touchCellLastTime, and projects the cell's patch data onto the overlap 
-  (simple copy). 
-  
-  And then runs over your grid and maps the patch data on the respective entries of the 
-  face patch which is an auxiliary data structure.
-  
-  
+  these face-associated data as overlap with the patch, hooks into
+  touchCellLastTime, and projects the cell's patch data onto the overlap
+  (simple copy).
+
+  The copy is done by a generated kernel
+  (@ref api.PatchKernels.PatchKernel "toolbox.blockstructured.api.PatchKernels").
+
+
   # Attributes
-  
+
   patch: peano4.api.datamodel.Patch
     This is the input data structure, i.e. the patch from which we extract
     the boundary data.
-    
-  patch_overlap: peano4.api.datamodel.Patch. 
-    Consult remark above about how the dimensions of this overlap patch have 
-    to match. 
-    
+
+  patch_overlap: peano4.api.datamodel.Patch.
+    Consult remark above about how the dimensions of this overlap patch have
+    to match.
+
   """
-  
-  
-  def __init__(self,patch,patch_overlap,guard,solver_name,additional_includes, add_assertions = True):
+
+
+  def __init__(self,patch,patch_overlap,guard,additional_includes, add_assertions = True):
+    """!
+
+    ## Arguments:
+
+    @param patch: peano4.api.datamodel.Patch
+      Cell data which is projected.
+
+    @param patch_overlap: peano4.api.datamodel.Patch
+      Face data into which it is projected.
+
+    @param guard: str
+      C++ boolean expression, evaluated per cell.
+
+    @param additional_includes: str
+      Further includes of the generated code, such as a solver's own ones.
+
+    @param add_assertions: bool
+      Whether debug builds check the projected values for NaNs.
+
+    """
     super(ProjectPatchOntoFaces,self).__init__(descend_invocation_order=1,parallel=False)
     self.d = {}
     if patch_overlap.dim[0] % 2 != 0:
@@ -42,24 +63,26 @@ class ProjectPatchOntoFaces(ActionSet):
     if patch_overlap.dim[1] != patch.dim[0]:
       print( "Error: Patch of overlap and patch of cell have to match" )
       assert( patch_overlap.dim[1] == patch.dim[0] )
-      
+
     assert isinstance(patch.no_of_unknowns,int)
     assert isinstance(patch.dim[0],int)
     assert isinstance(patch_overlap.dim[0],int)
-      
+
+    self.kernel = PatchKernel(PatchKernel.PROJECT, patch.no_of_unknowns, patch.dim[0], int(patch_overlap.dim[0]/2))
+
     self.d[ "UNKNOWNS" ]           = str(patch.no_of_unknowns)
     self.d[ "DOFS_PER_AXIS" ]      = str(patch.dim[0])
     self.d[ "OVERLAP" ]            = str(int(patch_overlap.dim[0]/2))
     self.d[ "FACES_ACCESSOR" ]     = "fineGridFaces"  + patch_overlap.name
     self.d[ "CELL_ACCESSOR" ]      = "fineGridCell" + patch.name
     self.d[ "GUARD" ]              = guard
-    self.d["SOLVER_NAME"]          = solver_name
+    self.d[ "KERNEL_2D" ]          = self.kernel.call_name(2)
+    self.d[ "KERNEL_3D" ]          = self.kernel.call_name(3)
     if add_assertions:
       self.d[ "ASSERTION_PREFIX" ] = "false"
     else:
       self.d[ "ASSERTION_PREFIX" ] = "true"
-      
-    self.solver_name = solver_name
+
     self.additional_includes = additional_includes
     self.persistent_gpu_data_enabled = False
 
@@ -67,21 +90,26 @@ class ProjectPatchOntoFaces(ActionSet):
   @property
   def guard(self):
       return self.d[ "GUARD" ]
-  
+
   @guard.setter
   def guard(self,value):
     self.d[ "GUARD" ]              = value
 
+  def construct_kernels(self, output):
+    self.kernel.accelerator = self.persistent_gpu_data_enabled
+    PatchKernel.register(output, self.kernel)
+
+
   def get_constructor_body(self):
     return ""
 
-  
+
   def get_destructor_body(self):
     return ""
 
 
   def get_body_of_createGridControlEventsForNextTraversal(self):
-    return "  return std::vector< peano4::grid::GridControlEvent >();\n" 
+    return "  return std::vector< peano4::grid::GridControlEvent >();\n"
 
 
   def get_action_set_name(self):
@@ -94,104 +122,51 @@ class ProjectPatchOntoFaces(ActionSet):
 
   __Template_TouchCellLastTime_Preamble = """
     logTraceIn( "touchCellLastTime(...)---ProjectPatchOntoFaces" );
+    #if PeanoDebug>0
+    dfor(patchCell,{DOFS_PER_AXIS}) {{
+      const int serialised = peano4::utils::dLinearised(patchCell,{DOFS_PER_AXIS});
+      for (int j=0; j<{UNKNOWNS}; j++) {{
+        assertion3(
+          {ASSERTION_PREFIX} or {CELL_ACCESSOR}.value[serialised*{UNKNOWNS}+j]=={CELL_ACCESSOR}.value[serialised*{UNKNOWNS}+j],
+          patchCell, j, marker.toString()
+        );
+      }}
+    }}
+    #endif
 """
 
-  __Template_TouchCellLastTime_Core_DSL_persistent_data = """
+  __Template_TouchCellLastTime_Core_persistent_data = """
     #if Dimensions==2
     constexpr int faceSize = {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
     #else
     constexpr int faceSize = {DOFS_PER_AXIS} * {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
     #endif
-    if (QDevicenumber == 0){{
-      // Data on device
-      double* faceDataCPU = new double[Dimensions * 2 * faceSize];
-      double* faceDataGPU = tarch::accelerator::GPUMemoryManager::getInstance().allocate<double>(Dimensions * 2 * faceSize, 0);
-      for (int i = 0; i < Dimensions * 2; i++){{
-        std::memcpy(&faceDataCPU[i * faceSize], {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize);
+    if (QDeviceNumber >= 0) {{
+      // The patch is on the device, the faces are on the host
+      tarch::memory::MemoryManager& memoryManager = tarch::memory::MemoryManager::getInstance();
+      double* faces = memoryManager.allocate<double>(2 * Dimensions * faceSize, QDeviceNumber);
+      for (int i = 0; i < 2 * Dimensions; i++) {{
+        memoryManager.copyData(faces + i * faceSize, {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize, QDeviceNumber, -1);
       }}
-
-      tarch::accelerator::GPUMemoryManager::copyData(faceDataGPU, faceDataCPU, sizeof(double) * faceSize * Dimensions * 2, 0, -1);
-      cpp::cell_data_nested_temporaries_flattened::{SOLVER_NAME}_projectPatch(0, {CELL_ACCESSOR}.value, faceData);
-      tarch::accelerator::GPUMemoryManager::copyData(faceDataCPU, faceDataGPU, sizeof(double) * faceSize * Dimensions * 2, -1, 0);
-
-      for (int i = 0; i < Dimensions * 2; i++){{
-        std::memcpy({FACES_ACCESSOR}(i).value, &faceDataCPU[i * faceSize], sizeof(double) * faceSize);
+      #if Dimensions==2
+      {KERNEL_2D}(QDeviceNumber, {CELL_ACCESSOR}.value, faces, faces + faceSize, faces + 2 * faceSize, faces + 3 * faceSize);
+      #else
+      {KERNEL_3D}(QDeviceNumber, {CELL_ACCESSOR}.value, faces, faces + faceSize, faces + 2 * faceSize, faces + 3 * faceSize, faces + 4 * faceSize, faces + 5 * faceSize);
+      #endif
+      for (int i = 0; i < 2 * Dimensions; i++) {{
+        memoryManager.copyData({FACES_ACCESSOR}(i).value, faces + i * faceSize, sizeof(double) * faceSize, -1, QDeviceNumber);
       }}
-    }} else{{
-      // Data on host
-      double* faceData = new double[Dimensions * 2 * faceSize];
-      for (int i = 0; i < Dimensions * 2; i++){{
-        std::memcpy(&faceData[i * faceSize], {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize);
-      }}
-      cpp::cell_data_nested_temporaries_flattened::{SOLVER_NAME}_projectPatch({CELL_ACCESSOR}.value, faceData);
-      for (int i = 0; i < Dimensions * 2; i++){{
-        std::memcpy({FACES_ACCESSOR}(i).value, &faceData[i * faceSize], sizeof(double) * faceSize);
-      }}
-      delete[] faceData;
-    }}
+      memoryManager.free(faces, QDeviceNumber);
+    }} else
 """
 
-  __Template_TouchCellLastTime_Core_DSL = """
-    #if Dimensions==2
-    constexpr int faceSize = {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
-    #else
-    constexpr int faceSize = {DOFS_PER_AXIS} * {DOFS_PER_AXIS} * {OVERLAP} * {UNKNOWNS} * 2;
-    #endif
-    double* faceData = new double[Dimensions * 2 * faceSize];
-    for (int i = 0; i < Dimensions * 2; i++){{
-      std::memcpy(&faceData[i * faceSize], {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize);
-    }}
-    cpp::cell_data_nested_temporaries_flattened::{SOLVER_NAME}_projectPatch({CELL_ACCESSOR}.value, faceData);
-    for (int i = 0; i < Dimensions * 2; i++){{
-      std::memcpy({FACES_ACCESSOR}(i).value, &faceData[i * faceSize], sizeof(double) * faceSize);
-    }}
-    delete[] faceData;
-"""
   __Template_TouchCellLastTime_Core = """
- // @todo Might want to use routine from Projection.h in toolbox.
-    for(int d=0; d<Dimensions; d++) {{
-      /**
-       * d-loop over all dimensions except d. The vector k's entry d is set
-       * to 0. We start with the left/bottom face, i.e. the one closer to the 
-       * coordinate system's origin.
-       */
-      dfore(k,{DOFS_PER_AXIS},d,0) {{
-        for (int i=0; i<{OVERLAP}; i++) {{
-          tarch::la::Vector<Dimensions,int> patchCell   = k;
-          tarch::la::Vector<Dimensions,int> overlapCell = k;
-          patchCell(d)   = i;
-          overlapCell(d) = i+{OVERLAP};
-          
-          int patchCellSerialised   = peano4::utils::dLinearised(patchCell,{DOFS_PER_AXIS});
-          int overlapCellSerialised = toolbox::blockstructured::serialiseVoxelIndexInOverlap(overlapCell,{DOFS_PER_AXIS},{OVERLAP},d);
-          for (int j=0; j<{UNKNOWNS}; j++) {{
-            assertion7( 
-              {ASSERTION_PREFIX}
-              or
-              {CELL_ACCESSOR}.value[patchCellSerialised*{UNKNOWNS}+j]=={CELL_ACCESSOR}.value[patchCellSerialised*{UNKNOWNS}+j], j,i,k,d, patchCell, overlapCell,
-              marker.toString() 
-            );
-            {FACES_ACCESSOR}(d).value[overlapCellSerialised*{UNKNOWNS}+j] = 
-              {CELL_ACCESSOR}.value[patchCellSerialised*{UNKNOWNS}+j];
-          }}
-  
-          patchCell(d)   = i+{DOFS_PER_AXIS}-{OVERLAP};
-          overlapCell(d) = i;
-          
-          patchCellSerialised   = peano4::utils::dLinearised(patchCell,{DOFS_PER_AXIS});
-          overlapCellSerialised = toolbox::blockstructured::serialiseVoxelIndexInOverlap(overlapCell,{DOFS_PER_AXIS},{OVERLAP},d);
-          for (int j=0; j<{UNKNOWNS}; j++) {{
-            assertion7( 
-              {ASSERTION_PREFIX}
-              or
-              {CELL_ACCESSOR}.value[patchCellSerialised*{UNKNOWNS}+j]=={CELL_ACCESSOR}.value[patchCellSerialised*{UNKNOWNS}+j], j,i,k,d, patchCell, overlapCell, 
-              marker.toString() 
-            );
-            {FACES_ACCESSOR}(d+Dimensions).value[overlapCellSerialised*{UNKNOWNS}+j] = 
-              {CELL_ACCESSOR}.value[patchCellSerialised*{UNKNOWNS}+j];
-          }}
-        }}
-      }}
+    {{
+      #if Dimensions==2
+      {KERNEL_2D}({CELL_ACCESSOR}.value, {FACES_ACCESSOR}(0).value, {FACES_ACCESSOR}(1).value, {FACES_ACCESSOR}(2).value, {FACES_ACCESSOR}(3).value);
+      #else
+      {KERNEL_3D}({CELL_ACCESSOR}.value, {FACES_ACCESSOR}(0).value, {FACES_ACCESSOR}(1).value, {FACES_ACCESSOR}(2).value, {FACES_ACCESSOR}(3).value, {FACES_ACCESSOR}(4).value, {FACES_ACCESSOR}(5).value);
+      #endif
     }}
 """
 
@@ -206,12 +181,9 @@ class ProjectPatchOntoFaces(ActionSet):
     if operation_name==ActionSet.OPERATION_TOUCH_CELL_LAST_TIME:
       result  = self.__Template_TouchCellLastTime_Preamble.format(**self.d)
       if self.persistent_gpu_data_enabled:
-        result += self.__Template_TouchCellLastTime_Core_DSL_persistent_data.format(**self.d)
-      else:
-        result += self.__Template_TouchCellLastTime_Core_DSL.format(**self.d)
-        #result += self.__Template_TouchCellLastTime_Core.format(**self.d)
+        result += self.__Template_TouchCellLastTime_Core_persistent_data.format(**self.d)
+      result += self.__Template_TouchCellLastTime_Core.format(**self.d)
       result += self.__Template_TouchCellLastTime_Epilogue.format(**self.d)
-      pass 
     return result
 
 
@@ -228,6 +200,6 @@ class ProjectPatchOntoFaces(ActionSet):
   def get_includes(self):
     return f"""
 #include "peano4/utils/Loop.h"
-#include "toolbox/blockstructured/Enumeration.h"
-#include "kernels/{self.solver_name}_projectPatch.h"
+#include "tarch/memory/MemoryManager.h"
+#include "{self.kernel.header}"
 """ + self.additional_includes

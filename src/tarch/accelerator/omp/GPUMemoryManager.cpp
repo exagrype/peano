@@ -1,5 +1,7 @@
 #include "tarch/accelerator/GPUMemoryManager.h"
 
+#include "tarch/Assertions.h"
+
 #if defined(GPUOffloadingOMP)
 
 #include <omp.h>
@@ -10,34 +12,16 @@
 #pragma omp requires unified_shared_memory
 #endif
 
-tarch::accelerator::GPUMemoryManager&
-tarch::accelerator::GPUMemoryManager::getInstance() {
-  static tarch::accelerator::GPUMemoryManager singleton;
-  return singleton;
-}
-
-tarch::accelerator::GPUMemoryManager::~GPUMemoryManager() {
+tarch::accelerator::GPUMemoryManager::DevicePool::~DevicePool() {
   clear();
 }
 
-tarch::accelerator::GPUMemoryManager::DeviceKey
+tarch::accelerator::GPUMemoryManager::DevicePool::DeviceKey
 tarch::accelerator::GPUMemoryManager::toKey(DeviceType device) {
   return device;
 }
 
-void* tarch::accelerator::GPUMemoryManager::allocateRawData(
-  std::size_t size, DeviceType device, tarch::memory::AllocationMode mode
-) {
-  return allocateOnDevice(size, toKey(device), mode);
-}
-
-void tarch::accelerator::GPUMemoryManager::free(
-  void* devicePointer, DeviceType device, tarch::memory::AllocationMode mode
-) {
-  freeOnDevice(devicePointer, toKey(device), mode);
-}
-
-void* tarch::accelerator::GPUMemoryManager::acquirePage(
+void* tarch::accelerator::GPUMemoryManager::DevicePool::acquirePage(
   std::size_t size, DeviceKey device
 ) {
   #if defined(OMPUnifiedSharedMemory)
@@ -47,7 +31,7 @@ void* tarch::accelerator::GPUMemoryManager::acquirePage(
   #endif
 }
 
-void tarch::accelerator::GPUMemoryManager::releasePage(
+void tarch::accelerator::GPUMemoryManager::DevicePool::releasePage(
   void* page, DeviceKey device
 ) {
   #if defined(OMPUnifiedSharedMemory)
@@ -57,10 +41,51 @@ void tarch::accelerator::GPUMemoryManager::releasePage(
   #endif
 }
 
+void* tarch::accelerator::GPUMemoryManager::allocateRawData(
+  std::size_t size, tarch::memory::AllocationMode
+) {
+  assertion1(false, size);
+  return nullptr;
+}
+
+void* tarch::accelerator::GPUMemoryManager::allocateRawData(
+  std::size_t size, DeviceType device, tarch::memory::AllocationMode mode
+) {
+  return _devicePool.allocateOnDevice(size, toKey(device), mode);
+}
+
+void tarch::accelerator::GPUMemoryManager::free(
+  void* pointer, tarch::memory::AllocationMode
+) {
+  assertion1(pointer == nullptr, pointer);
+}
+
+void tarch::accelerator::GPUMemoryManager::free(
+  void* devicePointer, DeviceType device, tarch::memory::AllocationMode mode
+) {
+  _devicePool.freeOnDevice(devicePointer, toKey(device), mode);
+}
+
+void tarch::accelerator::GPUMemoryManager::clear() { _devicePool.clear(); }
+
+std::size_t tarch::accelerator::GPUMemoryManager::getAllocatedMemory() const {
+  return _devicePool.getAllocatedMemory();
+}
+
+#if defined(MemoryUsageStatistics)
+std::size_t tarch::accelerator::GPUMemoryManager::getUsedMemory() const {
+  return _devicePool.getUsedMemory();
+}
+#endif
+
+std::string tarch::accelerator::GPUMemoryManager::toString() const {
+  return _devicePool.toString();
+}
+
 void tarch::accelerator::GPUMemoryManager::copyData(
   void*                          destination,
   void*                          source,
-  size_t                         length,
+  std::size_t                    length,
   tarch::accelerator::DeviceType destinationDevice,
   tarch::accelerator::DeviceType sourceDevice
 ) {
