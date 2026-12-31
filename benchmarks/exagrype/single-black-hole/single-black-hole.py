@@ -58,8 +58,8 @@ The script can write two kinds of output into the output directory: binary
 checkpoints (--checkpoint-interval) holding the whole solver state, and
 visualisation snapshots in Peano's patch file format (--plot-interval), i.e.
 solution-CCZ4.peano-patch-file and its companion files. The snapshots
-contain all unknowns. probe-single-black-hole.py extracts profiles from
-them. Both are switched off by default. Pass a time interval to switch either
+contain all unknowns, see tarch.plotter.api for the tools which read them.
+Both are switched off by default. Pass a time interval to switch either
 kind on.
 
 """
