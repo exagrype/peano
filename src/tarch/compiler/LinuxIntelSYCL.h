@@ -18,7 +18,7 @@
 #define UseManualInlining
 #endif
 
-#if !defined(AlignmentOnHeap)
+#if !defined(AlignmentOnHeap) && !defined(noAlignmentOnHeap)
 #define AlignmentOnHeap 64
 #endif
 

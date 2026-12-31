@@ -32,7 +32,6 @@ this file, update the list: every heading needs an id and an entry here.
   - @ref benchmarks_exagrype_single_black_hole_schemes "Numerical schemes"
 - @ref benchmarks_exagrype_single_black_hole_correctness_checks "Correctness checks"
 - @ref benchmarks_exagrype_single_black_hole_studies "Studies"
-- @ref benchmarks_exagrype_single_black_hole_helper_scripts "Helper scripts"
 
 
 This benchmark solves the single black hole (Schwarzschild black hole)
@@ -203,7 +202,7 @@ Some remarks:
   `export PYTHONPATH=<peano>/src`.
 - The scripts of this benchmark generate into their own output directory and call `make` there. Add
   `--peano-directory <path to Peano>` to `single-black-hole.py` if the script is not run from within
-  `benchmarks/exagrype/single-black-hole` (the studies script does this for you).
+  `benchmarks/exagrype/single-black-hole`.
 
 <div align="center" style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
 <b>Python environments.</b>
@@ -224,10 +223,15 @@ cd test && ./single-black-hole
 
 # Run the benchmark {#benchmarks_exagrype_single_black_hole_run}
 
-All experiments are driven by single-black-hole.py. It generates, builds
-and (together with studies-single-black-hole.py) runs the setup.
+All experiments are driven by single-black-hole.py. It generates and builds
+the code for one configuration (numerical scheme, AMR, load balancing, task
+graph compiler, build variant), and `--help` lists all of its options. The
+executable then lands in the `--output-directory`.
 The script does not write checkpoints by default, and the studies below do not
 need them.
+`integration-study.py` is the integration test: it runs fv and rk4fd4 with all task
+graph compilers on zero to three AMR levels and compares the results with a
+reference run.
 
 
 ## Build variants {#benchmarks_exagrype_single_black_hole_build_variants}
@@ -263,14 +267,14 @@ smallest volume, one level makes the time step three times smaller.
 
 <div style="background-color: #ffc ; padding: 10px; border: 1px solid green;"> 
   The refined region is considerably larger than the radius suggests, as the code works with patches and refines any
-  patch that overlaps the radius.
-  On the profile mesh (base cells of width 6),
-  a radius of 1 therefore already refines a block of 5x5x5 base cells (3375 fine cells next to 604 coarse cells, i.e. a 30 wide
-  cube around the puncture).
-  The cell counts are printed in the step report of every run
-  (`min mesh size=..., #local cells=...`). Take them into account when you choose `--amr-levels`: one level
-  costs a factor of 14 in runtime on the profile mesh,
-  two levels did not fit into the 15 GB of our workstation (11 GB with a single thread, and hours of runtime).
+  patch which holds a volume within the radius, plus the patches around it
+  (@ref exahype2_refinement_region "how the refinement region is built up").
+  On the profile mesh (19,683 base cells of width 6.37),
+  a radius of 1 hence refines a block of 3x3x3 base cells, i.e. a 19 wide cube around the puncture.
+  The Finite Volume runs up to t=1 with one, two and three levels hold 20,385, 21,087 and 24,337 cells
+  and need 8.8, 8.9 and 9.8 GB of memory on our workstation. The time step size shrinks by a factor of three
+  with each level. The cell counts are printed in the step report of every run
+  (`min mesh size=..., #local cells=...`).
 </div>
 
 
@@ -312,22 +316,22 @@ finder, the asynchronous search, the retry and `--amr-follow` are written down i
 
 The black hole benchmark is shipped with many numerical schemes:
 
-| Name | Scheme |
-| ---- | ------ |
-| fv | Finite Volumes (Rusanov, explicit Euler) |
-| fd4-rk2, fd4-rk3, fd4-rk4 | Fourth-order Finite Differences with Runge-Kutta of order 2, 3 and 4 |
-| fd4-rk4-lopsided | fd4-rk4 plus lop-sided advection along the shift |
-| fd4-rk4-lopsided-ko | fd4-rk4-lopsided plus Kreiss-Oliger dissipation (sigma=8) |
+| Name | Scheme | Arguments of single-black-hole.py |
+| ---- | ------ | --------------------------------- |
+| fv | Finite Volumes (Rusanov, explicit Euler) | `--scheme fv` |
+| fd4-rk2, fd4-rk3, fd4-rk4 | Fourth-order Finite Differences with Runge-Kutta of order 2, 3 and 4 | `--scheme fd4 --rk-order 2` (3, 4) |
+| fd4-rk4-lopsided | fd4-rk4 plus lop-sided advection along the shift | `--scheme fd4 --rk-order 4 --lopsided` |
+| fd4-rk4-lopsided-ko | fd4-rk4-lopsided plus Kreiss-Oliger dissipation (sigma=8) | `--scheme fd4 --rk-order 4 --lopsided --ko-sigma 8.0` |
 
-You find many of those setups in 
+Build each configuration into its own output directory, for example
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-python3 studies-single-black-hole.py schemes --variant profile --work-directory studies-schemes
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+python3 single-black-hole.py --scheme fd4 --rk-order 4 --variant profile \
+  --output-directory studies-schemes/fd4-rk4 --peano-directory $(realpath ../../..)
+cd studies-schemes/fd4-rk4 && ./single-black-hole > run.log
+~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Each configuration is built into its own subdirectory; the results land in
-`studies-schemes/results-schemes.csv` (exit code and wall time per run) next to the console
-log of every run. As the README explains, the stationary solution is a stress test: a scheme
+As the README explains, the stationary solution is a stress test: a scheme
 that is not stable ends with a non-zero exit code or aborts early.
 
 
@@ -355,41 +359,97 @@ mkdir <your directory>
 python3 single-black-hole.py --scheme fv --variant profile \
   --end-time 1.0 --plot-interval 0.2 --plot-along-x-axis \
   --output-directory <your directory> --peano-directory ../../../../
-./single-black-hole
-cd ..
+<your directory>/single-black-hole
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 All snapshots are listed in `solution-CCZ4.peano-patch-file`.
-The script plot-profiles-single-black-hole.py samples every snapshot along the x-axis
-with Peano's point probe (@ref tarch::plotter) and plots the lapse and the conformal factor phi:
+The picture below samples every snapshot along the x-axis with Peano's point probe
+(@ref tarch::plotter) and plots the lapse, the conformal factor phi and the x-component
+of the shift. The extent of the data and the smallest mesh size stem from the snapshots
+(cmp @ref documentation_tarch_visualisation_inspecting-data), i.e. the script needs no
+information about the domain or the mesh. To follow the unknowns at one point over time,
+`python3 -m tarch.plotter.api.probe --point x y z <meta file>` suffices.
 
-~~~~~~~~~~~~~~~~~~~~~~~
-python3 plot-profiles-single-black-hole.py --directory <your directory>
-~~~~~~~~~~~~~~~~~~~~~~~
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png "Lapse, conformal factor phi and x-component of the shift along the x-axis on the regular mesh." width=100%
 
-The script reads the extent of the data and the smallest mesh size from the
-snapshots, i.e. it needs no information about the domain or the mesh
-(cmp explanation in @ref documentation_tarch_visualisation_inspecting-data).
-If you need to extract the numbers of one snapshot as a csv file, use
+Save the following lines as `profiles.py` outside of the repository and run
+`python3 profiles.py <your directory> profiles.png` with `<peano>/src` in your `PYTHONPATH`:
 
-~~~~~~~~~~~~~~~~~~~~~~~
-python3 probe-single-black-hole.py --directory <your directory> --list
-python3 probe-single-black-hole.py --directory <your directory> --snapshot -1 \
-  --start -85.469 0.531 0.531 --end 85.469 0.531 0.531 --samples 162
-~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+import csv, os, sys
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import tarch.plotter.api.inspect, tarch.plotter.api.output
 
-@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png
+directory, picture = sys.argv[1], os.path.abspath(sys.argv[2])
+os.chdir(directory)
+meta_file = "solution-CCZ4.peano-patch-file"
+
+# Sample along the x-axis, once per volume of the finest mesh. The line is
+# shifted by h/2 in y and z, as the puncture sits on a volume face.
+_, files = tarch.plotter.api.inspect.read_snapshots(meta_file)[0]
+data = tarch.plotter.api.inspect.analyse_snapshot(files)
+h = min(smallest for smallest, _, _ in data["mesh-sizes"].values())
+left, right = data["lower-corner"][0], data["upper-corner"][0]
+x = np.linspace(left + h / 2, right - h / 2, round((right - left) / h))
+
+# One probe per point yields one row per snapshot
+probes = []
+for point in x:
+    tarch.plotter.api.output.PointProbe(
+        meta_file, [point, h / 2, h / 2], "probe.csv", 0, sys.maxsize
+    ).display()
+    with open("probe.csv") as csv_file:
+        probes.append(list(csv.reader(csv_file)))
+
+header = probes[0][0]
+figure, axes = plt.subplots(1, 3, figsize=(15, 4))
+for axis, unknown in zip(axes, ["lapse", "phi", "shift[0]"]):
+    column = header.index(unknown)
+    for snapshot in range(1, len(probes[0])):
+        values = [float(probe[snapshot][column]) for probe in probes]
+        axis.plot(x, values, label=f"t={float(probes[0][snapshot][0]):.1f}")
+    axis.set_xlabel("x")
+    axis.set_ylabel(unknown)
+axes[0].legend()
+figure.tight_layout()
+figure.savefig(picture, dpi=120)
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+We repeat the experiment with one level of adaptive mesh refinement around
+the black hole, i.e. we add `--amr-levels 1` to the run, pick another output
+directory and another name for the picture:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+mkdir <your AMR directory>
+python3 single-black-hole.py --scheme fv --variant profile \
+  --end-time 1.0 --plot-interval 0.2 --plot-along-x-axis --amr-levels 1 \
+  --output-directory <your AMR directory> --peano-directory ../../../../
+<your AMR directory>/single-black-hole
+python3 profiles.py <your AMR directory> profiles-amr1.png
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr1.png "The same quantities with one level of adaptive mesh refinement." width=100%
 
 
 <div style="background-color: #f5c ; padding: 10px; border: 1px solid green;"> 
 The plots above stem from a Finite Volume setup.
-Here, the initial data (t=0) has its minimum of both quantities at the puncture. Over
-the first time unit, this minimum fills in, while the solution further than
-about three length units from the black hole hardly changes.
+Here, the initial data (t=0) has the minimum of the lapse and of phi at the
+puncture. Over the first time unit, this minimum fills in, while the solution
+further than about three length units from the black hole hardly changes.
 This fill-in is clearly unphysical: 
 The black hole diffuses away.
 This is due to the strong numerical dissipation that's inherently built into our
 black-box Finite Volume scheme with a generic Rusanov solver.
+The shift vanishes initially and then builds up antisymmetrically around the
+puncture.
+
+With one level of refinement, the volumes come closer to the puncture, so the
+initial minima are deeper, and the shift grows several times as large.
+The minima of lapse and phi fill in nevertheless.
 </div>
 
 
@@ -397,41 +457,6 @@ black-box Finite Volume scheme with a generic Rusanov solver.
 
 - @subpage benchmarks_exahype2_ccz4_single_black_hole_getting_started
 - @subpage benchmarks_exahype2_ccz4_single_black_hole_hpc_assessment
-
-
-# Helper scripts {#benchmarks_exagrype_single_black_hole_helper_scripts}
-
-The directory holds the following scripts. All of them but the shell script
-and `studies-trees-gi001-row.py` print their options with `--help`, and the
-comment on top of each file gives more details.
-
-Generate and run the benchmark:
-
-| Script | Purpose |
-| ------ | ------- |
-| `single-black-hole.py` | The benchmark itself: generates and builds the code for one configuration (numerical scheme, AMR, load balancing, task graph compiler, build variant). The other scripts which run the code drive this one. |
-
-Studies and tests, which build and run many configurations:
-
-| Script | Purpose |
-| ------ | ------- |
-| `studies-single-black-hole.py` | Study `schemes` checks which numerical schemes get through the evolution, study `performance` times the task graph compilers for various thread counts. Results go into a csv file. |
-| `integration-study.py` | Integration test: runs fv and rk4fd4 with all task graph compilers on zero to three AMR levels and checks that the results agree with a reference run. |
-| `studies-quantised-decomposition.py` | Builds and runs each combination of the passes of the offline load balancing, on the regular mesh and with one AMR level, and reports the decomposition and the runtimes. |
-| `studies-load-balancing.py` | Reruns executables which have been built already (one per subdirectory of the given directory) and reports cell counts, imbalance and time step runtimes. It does not build anything. |
-| `studies-trees-gi001.sh` | Finds the best number of trees for the equidistant decomposition on the machine gi001. It stops each run after a few time steps and appends to `results.csv`. |
-| `studies-trees-gi001-row.py` | Helper of the shell script above: turns the log of one run into one csv row. |
-
-Analyse meshes and results:
-
-| Script | Purpose |
-| ------ | ------- |
-| `inspect-decomposition.py` | Applies the offline partitioning strategies to a mesh which `single-black-hole.py --plot-mesh` has stored, and prints (and plots) the decomposition. Nothing is generated or compiled. |
-| `probe-single-black-hole.py` | Samples one snapshot along a line and writes all unknowns into a csv file. With `--list`, it prints the time stamps of the snapshots. |
-| `plot-profiles-single-black-hole.py` | Plots the lapse and the conformal factor along the x-axis for all snapshots into one PNG. |
-
-
-
 
 
 */

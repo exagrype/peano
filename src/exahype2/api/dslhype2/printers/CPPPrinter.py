@@ -74,14 +74,14 @@ class CPPPrinter(Printer):
         size_print = memory_allocation.allocation_size.print(self)
 
         if isinstance(memory_allocation.lhs, Variable):
-            return f"""{self.get_indent(indent_level)}{type_print}* {lhs_print} = ::tarch::allocateMemory<{type_print}>({size_print}, ::tarch::MemoryLocation::Heap, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"""
+            return f"""{self.get_indent(indent_level)}{type_print}* {lhs_print} = ::tarch::allocateMemory<{type_print}>({size_print}, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"""
         else:
             # lhs is either a variable or a subscript, only variables require a type specifier
-            return f"""{self.get_indent(indent_level)}{lhs_print} = ::tarch::allocateMemory<{type_print}>({size_print}, ::tarch::MemoryLocation::Heap, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"""
+            return f"""{self.get_indent(indent_level)}{lhs_print} = ::tarch::allocateMemory<{type_print}>({size_print}, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"""
 
     def print_memory_deallocation(self, memory_deallocation: MemoryDeallocation, indent_level: int = 0) -> str:
         lhs_print = memory_deallocation.lhs.print(self)
-        return f"""{self.get_indent(indent_level)}::tarch::freeMemory({lhs_print}, ::tarch::MemoryLocation::Heap, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"""
+        return f"""{self.get_indent(indent_level)}::tarch::freeMemory({lhs_print}, ::tarch::accelerator::Device::HostDevice, ::tarch::memory::AllocationMode::Recycle);"""
 
     def print_function_call_statement(self, function_call: FunctionCallStatement, indent_level: int = 0):
         argument_prints = [argument.print(self) for argument in function_call.arguments]

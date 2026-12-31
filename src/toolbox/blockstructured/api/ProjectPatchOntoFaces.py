@@ -144,7 +144,7 @@ class ProjectPatchOntoFaces(ActionSet):
     if (QDeviceNumber >= 0) {{
       // The patch is on the device, the faces are on the host
       tarch::memory::MemoryManager& memoryManager = tarch::memory::MemoryManager::getInstance();
-      double* faces = memoryManager.allocate<double>(2 * Dimensions * faceSize, QDeviceNumber);
+      double* faces = tarch::allocateMemory<double>(2 * Dimensions * faceSize, QDeviceNumber);
       for (int i = 0; i < 2 * Dimensions; i++) {{
         memoryManager.copyData(faces + i * faceSize, {FACES_ACCESSOR}(i).value, sizeof(double) * faceSize, QDeviceNumber, -1);
       }}
@@ -156,7 +156,7 @@ class ProjectPatchOntoFaces(ActionSet):
       for (int i = 0; i < 2 * Dimensions; i++) {{
         memoryManager.copyData({FACES_ACCESSOR}(i).value, faces + i * faceSize, sizeof(double) * faceSize, -1, QDeviceNumber);
       }}
-      memoryManager.free(faces, QDeviceNumber);
+      tarch::freeMemory(faces, QDeviceNumber);
     }} else
 """
 

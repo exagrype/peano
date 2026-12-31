@@ -7,17 +7,17 @@
 namespace tarch {
   namespace memory {
     namespace tests {
-      class LegacyMemoryManagerTest;
+      class ManualMemoryPoolManagerTest;
     }
   } // namespace memory
 } // namespace tarch
 
 /**
- * Tests the tarch::memory::LegacyMemoryManager. The tests work with a subclass of
+ * Tests the tarch::memory::ManualMemoryPoolManager. The tests work with a subclass of
  * their own, such that they can observe the pages. The subclass counts how many pages it
  * acquires and releases.
  */
-class tarch::memory::tests::LegacyMemoryManagerTest: public tarch::tests::TestCase {
+class tarch::memory::tests::ManualMemoryPoolManagerTest: public tarch::tests::TestCase {
   private:
     /**
      * A page which has been freed serves the next request of its size.
@@ -36,12 +36,6 @@ class tarch::memory::tests::LegacyMemoryManagerTest: public tarch::tests::TestCa
     void testSeparateDevices();
 
     /**
-     * With AllocationMode::Native, each request reaches the system and the
-     * manager books nothing.
-     */
-    void testNativeMode();
-
-    /**
      * clear() releases free pages only, and it can be called repeatedly.
      */
     void testClearKeepsUsedPages();
@@ -58,9 +52,9 @@ class tarch::memory::tests::LegacyMemoryManagerTest: public tarch::tests::TestCa
     void testConcurrentUse();
 
   public:
-    LegacyMemoryManagerTest();
+    ManualMemoryPoolManagerTest();
 
-    virtual ~LegacyMemoryManagerTest() {}
+    virtual ~ManualMemoryPoolManagerTest() {}
 
     virtual void run() override;
 

@@ -10,10 +10,9 @@ exahype2::CellData<inType, outType>::CellData(
   double                                       t_,
   double                                       dt_,
   outType*                                     QOut_,
-  tarch::MemoryLocation                        memoryLocation_,
-  int                                          targetDevice_
+  tarch::MemoryLocation                        targetDevice_
 ):
-  CellData(1, memoryLocation_, targetDevice_) {
+  CellData(1, targetDevice_) {
   QIn[0]          = QIn_;
   cellCentre[0]   = cellCentre_;
   cellSize[0]     = cellSize_;
@@ -26,34 +25,35 @@ exahype2::CellData<inType, outType>::CellData(
 template<typename inType, typename outType>
 exahype2::CellData<inType, outType>::CellData(
   int                   numberOfCells_,
-  tarch::MemoryLocation memoryLocation_,
-  int                   targetDevice_
+  tarch::MemoryLocation targetDevice_
 ):
   numberOfCells(numberOfCells_),
-  memoryLocation(memoryLocation_),
   targetDevice(targetDevice_) {
-  const tarch::memory::AllocationMode mode = allocationMode();
-  QIn           = tarch::allocateMemory<inType*>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  cellCentre    = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  cellSize      = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  t             = tarch::allocateMemory<double>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  dt            = tarch::allocateMemory<double>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  id            = tarch::allocateMemory<int>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  QOut          = tarch::allocateMemory<outType*>(numberOfCells_, memoryLocation_, targetDevice_, mode);
-  maxEigenvalue = tarch::allocateMemory<double>(numberOfCells_, memoryLocation_, targetDevice_, mode);
+  // Observers create such objects over and over again, so we use the pool
+  const tarch::MemoryLocation         host = tarch::accelerator::Device::HostDevice;
+  const tarch::memory::AllocationMode mode = tarch::memory::AllocationMode::Recycle;
+  QIn           = tarch::allocateMemory<inType*>(numberOfCells_, host, mode);
+  cellCentre    = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(numberOfCells_, host, mode);
+  cellSize      = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(numberOfCells_, host, mode);
+  t             = tarch::allocateMemory<double>(numberOfCells_, host, mode);
+  dt            = tarch::allocateMemory<double>(numberOfCells_, host, mode);
+  id            = tarch::allocateMemory<int>(numberOfCells_, host, mode);
+  QOut          = tarch::allocateMemory<outType*>(numberOfCells_, host, mode);
+  maxEigenvalue = tarch::allocateMemory<double>(numberOfCells_, host, mode);
 }
 
 template<typename inType, typename outType>
 exahype2::CellData<inType, outType>::~CellData() {
-  const tarch::memory::AllocationMode mode = allocationMode();
-  tarch::freeMemory(QIn, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(cellCentre, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(cellSize, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(t, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(dt, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(QOut, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(id, memoryLocation, targetDevice, mode);
-  tarch::freeMemory(maxEigenvalue, memoryLocation, targetDevice, mode);
+  const tarch::MemoryLocation         host = tarch::accelerator::Device::HostDevice;
+  const tarch::memory::AllocationMode mode = tarch::memory::AllocationMode::Recycle;
+  tarch::freeMemory(QIn, host, mode);
+  tarch::freeMemory(cellCentre, host, mode);
+  tarch::freeMemory(cellSize, host, mode);
+  tarch::freeMemory(t, host, mode);
+  tarch::freeMemory(dt, host, mode);
+  tarch::freeMemory(QOut, host, mode);
+  tarch::freeMemory(id, host, mode);
+  tarch::freeMemory(maxEigenvalue, host, mode);
 }
 
 template<typename inType, typename outType>
@@ -77,19 +77,18 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
   int device
 ):
   numberOfCells(cellData.numberOfCells),
-  memoryLocation(cellData.memoryLocation),
   targetDevice(device),
   QInStride(inputPatchSize),
   QOutStride(outputPatchSize) {
   sycl::queue& queue = tarch::accelerator::getSYCLQueue(targetDevice);
-  QIn           = tarch::memory::MemoryManager::getInstance().allocate<inType>(cellData.numberOfCells * inputPatchSize, queue);
-  QOut          = tarch::memory::MemoryManager::getInstance().allocate<inType>(cellData.numberOfCells * outputPatchSize, queue);
-  cellCentre    = tarch::memory::MemoryManager::getInstance().allocate<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, queue);
-  cellSize      = tarch::memory::MemoryManager::getInstance().allocate<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, queue);
-  t             = tarch::memory::MemoryManager::getInstance().allocate<double>(cellData.numberOfCells, queue);
-  dt            = tarch::memory::MemoryManager::getInstance().allocate<double>(cellData.numberOfCells, queue);
-  id            = tarch::memory::MemoryManager::getInstance().allocate<int>(cellData.numberOfCells, queue);
-  maxEigenvalue = tarch::memory::MemoryManager::getInstance().allocate<double>(cellData.numberOfCells, queue);
+  QIn           = tarch::allocateMemory<inType>(cellData.numberOfCells * inputPatchSize, targetDevice);
+  QOut          = tarch::allocateMemory<inType>(cellData.numberOfCells * outputPatchSize, targetDevice);
+  cellCentre    = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, targetDevice);
+  cellSize      = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, targetDevice);
+  t             = tarch::allocateMemory<double>(cellData.numberOfCells, targetDevice);
+  dt            = tarch::allocateMemory<double>(cellData.numberOfCells, targetDevice);
+  id            = tarch::allocateMemory<int>(cellData.numberOfCells, targetDevice);
+  maxEigenvalue = tarch::allocateMemory<double>(cellData.numberOfCells, targetDevice);
   QInHost = cellData.QIn;
   QOutHost = cellData.QOut;
   maxEigenvalueHost = cellData.maxEigenvalue;
@@ -111,16 +110,14 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
 
 template<typename inType, typename outType>
 void exahype2::CopyCellDataGPU<inType, outType>::destroyWithoutCopy() {
-  auto queue = tarch::accelerator::getSYCLQueue(targetDevice);
-
-  tarch::memory::MemoryManager::getInstance().free(QIn, queue);
-  tarch::memory::MemoryManager::getInstance().free(QOut, queue);
-  tarch::memory::MemoryManager::getInstance().free(cellCentre, queue);
-  tarch::memory::MemoryManager::getInstance().free(cellSize, queue);
-  tarch::memory::MemoryManager::getInstance().free(t, queue);
-  tarch::memory::MemoryManager::getInstance().free(dt, queue);
-  tarch::memory::MemoryManager::getInstance().free(id, queue);
-  tarch::memory::MemoryManager::getInstance().free(maxEigenvalue, queue);
+  tarch::freeMemory(QIn, targetDevice);
+  tarch::freeMemory(QOut, targetDevice);
+  tarch::freeMemory(cellCentre, targetDevice);
+  tarch::freeMemory(cellSize, targetDevice);
+  tarch::freeMemory(t, targetDevice);
+  tarch::freeMemory(dt, targetDevice);
+  tarch::freeMemory(id, targetDevice);
+  tarch::freeMemory(maxEigenvalue, targetDevice);
 }
 
 template<typename inType, typename outType>
@@ -134,14 +131,14 @@ void exahype2::CopyCellDataGPU<inType, outType>::copyBackAndDestroy() {
   copyEvent[numberOfCells] = queue.memcpy(maxEigenvalueHost, maxEigenvalue, numberOfCells * sizeof(double));
   ::sycl::event::wait(copyEvent);
 
-  tarch::memory::MemoryManager::getInstance().free(QIn, queue);
-  tarch::memory::MemoryManager::getInstance().free(QOut, queue);
-  tarch::memory::MemoryManager::getInstance().free(cellCentre, queue);
-  tarch::memory::MemoryManager::getInstance().free(cellSize, queue);
-  tarch::memory::MemoryManager::getInstance().free(t, queue);
-  tarch::memory::MemoryManager::getInstance().free(dt, queue);
-  tarch::memory::MemoryManager::getInstance().free(id, queue);
-  tarch::memory::MemoryManager::getInstance().free(maxEigenvalue, queue);
+  tarch::freeMemory(QIn, targetDevice);
+  tarch::freeMemory(QOut, targetDevice);
+  tarch::freeMemory(cellCentre, targetDevice);
+  tarch::freeMemory(cellSize, targetDevice);
+  tarch::freeMemory(t, targetDevice);
+  tarch::freeMemory(dt, targetDevice);
+  tarch::freeMemory(id, targetDevice);
+  tarch::freeMemory(maxEigenvalue, targetDevice);
 }
 
 #elif defined(GPUOffloadingOMP)
@@ -156,7 +153,6 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
   int currentPatchDevice
 ):
   numberOfCells(cellData.numberOfCells),
-  memoryLocation(cellData.memoryLocation),
   QInStride(inputPatchSize),
   QOutStride(outputPatchSize),
   targetDevice(0)
@@ -167,8 +163,8 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
       QInHost = nullptr;
       QOutHost = nullptr;
     } else{
-      QIn           = tarch::memory::MemoryManager::getInstance().allocate<inType>(cellData.numberOfCells * inputPatchSize, targetDevice);
-      QOut          = tarch::memory::MemoryManager::getInstance().allocate<outType>(cellData.numberOfCells * outputPatchSize, targetDevice);
+      QIn           = tarch::allocateMemory<inType>(cellData.numberOfCells * inputPatchSize, targetDevice);
+      QOut          = tarch::allocateMemory<outType>(cellData.numberOfCells * outputPatchSize, targetDevice);
       QInHost = cellData.QIn;
       QOutHost = cellData.QOut;
 
@@ -181,12 +177,12 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
       }
     }
 
-    cellCentre    = tarch::memory::MemoryManager::getInstance().allocate<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, targetDevice);
-    cellSize      = tarch::memory::MemoryManager::getInstance().allocate<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, targetDevice);
-    t             = tarch::memory::MemoryManager::getInstance().allocate<double>(cellData.numberOfCells, targetDevice);
-    dt            = tarch::memory::MemoryManager::getInstance().allocate<double>(cellData.numberOfCells, targetDevice);
-    id            = tarch::memory::MemoryManager::getInstance().allocate<int>(cellData.numberOfCells, targetDevice);
-    maxEigenvalue = tarch::memory::MemoryManager::getInstance().allocate<double>(cellData.numberOfCells, targetDevice);
+    cellCentre    = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, targetDevice);
+    cellSize      = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, targetDevice);
+    t             = tarch::allocateMemory<double>(cellData.numberOfCells, targetDevice);
+    dt            = tarch::allocateMemory<double>(cellData.numberOfCells, targetDevice);
+    id            = tarch::allocateMemory<int>(cellData.numberOfCells, targetDevice);
+    maxEigenvalue = tarch::allocateMemory<double>(cellData.numberOfCells, targetDevice);
     maxEigenvalueHost = cellData.maxEigenvalue;
 
     tarch::memory::MemoryManager::getInstance().copyData(cellCentre, cellData.cellCentre, numberOfCells * sizeof(tarch::la::Vector<Dimensions, double>), targetDevice, omp_get_initial_device());
@@ -204,26 +200,26 @@ void exahype2::CopyCellDataGPU<inType, outType>::copyBackAndDestroy() {
   }
   tarch::memory::MemoryManager::getInstance().copyData(maxEigenvalueHost, maxEigenvalue, numberOfCells * sizeof(double), omp_get_initial_device(), targetDevice);
 
-  tarch::memory::MemoryManager::getInstance().free(QIn, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(QOut, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(cellCentre, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(cellSize, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(t, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(dt, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(id, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(maxEigenvalue, targetDevice);
+  tarch::freeMemory(QIn, targetDevice);
+  tarch::freeMemory(QOut, targetDevice);
+  tarch::freeMemory(cellCentre, targetDevice);
+  tarch::freeMemory(cellSize, targetDevice);
+  tarch::freeMemory(t, targetDevice);
+  tarch::freeMemory(dt, targetDevice);
+  tarch::freeMemory(id, targetDevice);
+  tarch::freeMemory(maxEigenvalue, targetDevice);
 }
 
 template<typename inType, typename outType>
 void exahype2::CopyCellDataGPU<inType, outType>::destroyWithoutCopy() {
-  tarch::memory::MemoryManager::getInstance().free(QIn, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(QOut, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(cellCentre, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(cellSize, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(t, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(dt, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(id, targetDevice);
-  tarch::memory::MemoryManager::getInstance().free(maxEigenvalue, targetDevice);
+  tarch::freeMemory(QIn, targetDevice);
+  tarch::freeMemory(QOut, targetDevice);
+  tarch::freeMemory(cellCentre, targetDevice);
+  tarch::freeMemory(cellSize, targetDevice);
+  tarch::freeMemory(t, targetDevice);
+  tarch::freeMemory(dt, targetDevice);
+  tarch::freeMemory(id, targetDevice);
+  tarch::freeMemory(maxEigenvalue, targetDevice);
 }
 
 #else
@@ -236,19 +232,18 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
   int currentPatchDevice
 ):
   numberOfCells(cellData.numberOfCells),
-  memoryLocation(cellData.memoryLocation),
   QInStride(inputPatchSize),
   QOutStride(outputPatchSize),
   targetDevice(device == -1 ? cellData.targetDevice : device) 
   {
-  QIn           = tarch::allocateMemory<inType>(cellData.numberOfCells * inputPatchSize, memoryLocation, targetDevice);
-  cellCentre    = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, memoryLocation, targetDevice);
-  cellSize      = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells, memoryLocation, targetDevice);
-  t             = tarch::allocateMemory<double>(cellData.numberOfCells, memoryLocation, targetDevice);
-  dt            = tarch::allocateMemory<double>(cellData.numberOfCells, memoryLocation, targetDevice);
-  id            = tarch::allocateMemory<int>(cellData.numberOfCells, memoryLocation, targetDevice);
-  QOut          = tarch::allocateMemory<outType>(cellData.numberOfCells * outputPatchSize, memoryLocation, targetDevice);
-  maxEigenvalue = tarch::allocateMemory<double>(cellData.numberOfCells, memoryLocation, targetDevice);
+  QIn           = tarch::allocateMemory<inType>(cellData.numberOfCells * inputPatchSize);
+  cellCentre    = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells);
+  cellSize      = tarch::allocateMemory<tarch::la::Vector<Dimensions, double>>(cellData.numberOfCells);
+  t             = tarch::allocateMemory<double>(cellData.numberOfCells);
+  dt            = tarch::allocateMemory<double>(cellData.numberOfCells);
+  id            = tarch::allocateMemory<int>(cellData.numberOfCells);
+  QOut          = tarch::allocateMemory<outType>(cellData.numberOfCells * outputPatchSize);
+  maxEigenvalue = tarch::allocateMemory<double>(cellData.numberOfCells);
   QInHost = cellData.QIn;
   QOutHost = cellData.QOut;
   maxEigenvalueHost = cellData.maxEigenvalue;
@@ -266,14 +261,14 @@ exahype2::CopyCellDataGPU<inType, outType>::CopyCellDataGPU(
 
 template<typename inType, typename outType>
 void exahype2::CopyCellDataGPU<inType, outType>::destroyWithoutCopy() {
-  tarch::freeMemory(QIn, memoryLocation, targetDevice);
-  tarch::freeMemory(cellCentre, memoryLocation, targetDevice);
-  tarch::freeMemory(cellSize, memoryLocation, targetDevice);
-  tarch::freeMemory(t, memoryLocation, targetDevice);
-  tarch::freeMemory(dt, memoryLocation, targetDevice);
-  tarch::freeMemory(QOut, memoryLocation, targetDevice);
-  tarch::freeMemory(id, memoryLocation, targetDevice);
-  tarch::freeMemory(maxEigenvalue, memoryLocation, targetDevice);
+  tarch::freeMemory(QIn);
+  tarch::freeMemory(cellCentre);
+  tarch::freeMemory(cellSize);
+  tarch::freeMemory(t);
+  tarch::freeMemory(dt);
+  tarch::freeMemory(QOut);
+  tarch::freeMemory(id);
+  tarch::freeMemory(maxEigenvalue);
 }
 
 template<typename inType, typename outType>
@@ -282,14 +277,14 @@ void exahype2::CopyCellDataGPU<inType, outType>::copyBackAndDestroy() {
     std::memcpy(QOutHost[i], &QOut[i * QOutStride], QOutStride * sizeof(outType));
   }
 
-  tarch::freeMemory(QIn, memoryLocation, targetDevice);
-  tarch::freeMemory(cellCentre, memoryLocation, targetDevice);
-  tarch::freeMemory(cellSize, memoryLocation, targetDevice);
-  tarch::freeMemory(t, memoryLocation, targetDevice);
-  tarch::freeMemory(dt, memoryLocation, targetDevice);
-  tarch::freeMemory(QOut, memoryLocation, targetDevice);
-  tarch::freeMemory(id, memoryLocation, targetDevice);
-  tarch::freeMemory(maxEigenvalue, memoryLocation, targetDevice);
+  tarch::freeMemory(QIn);
+  tarch::freeMemory(cellCentre);
+  tarch::freeMemory(cellSize);
+  tarch::freeMemory(t);
+  tarch::freeMemory(dt);
+  tarch::freeMemory(QOut);
+  tarch::freeMemory(id);
+  tarch::freeMemory(maxEigenvalue);
 }
 #endif
 

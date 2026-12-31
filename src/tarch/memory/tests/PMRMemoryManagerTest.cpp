@@ -7,8 +7,6 @@
 #include <thread>
 #include <vector>
 
-using tarch::memory::AllocationMode;
-
 namespace {
   using LocalMemoryManager = tarch::memory::PMRMemoryManager;
 } // namespace
@@ -19,7 +17,6 @@ tarch::memory::tests::PMRMemoryManagerTest::PMRMemoryManagerTest():
 void tarch::memory::tests::PMRMemoryManagerTest::run() {
   testMethod(testRecycleBlocks);
   testMethod(testAlignmentAndPadding);
-  testMethod(testNativeMode);
 #if defined(MemoryUsageStatistics)
   // Releasing the pool is safe only if the manager counts what is in use
   testMethod(testClear);
@@ -50,10 +47,14 @@ void tarch::memory::tests::PMRMemoryManagerTest::testAlignmentAndPadding() {
 
   for (std::size_t size : {1, 100, 4097, 800000, 8000000}) {
     unsigned char* data = manager.allocate<unsigned char>(size);
+#if defined(AlignmentOnHeap)
     validate(reinterpret_cast<std::uintptr_t>(data) % AlignmentOnHeap == 0);
+#endif
 #if defined(MemoryUsageStatistics)
     validate(manager.getUsedMemory() >= size);
+#if defined(AlignmentOnHeap)
     validateEquals(manager.getUsedMemory() % AlignmentOnHeap, 0U);
+#endif
 #endif
 #if PeanoDebug >= 1
     validate(data[0] == 0xFF and data[size - 1] == 0xFF);
@@ -65,22 +66,6 @@ void tarch::memory::tests::PMRMemoryManagerTest::testAlignmentAndPadding() {
     validateEquals(manager.getUsedMemory(), static_cast<std::size_t>(0));
 #endif
   }
-}
-
-void tarch::memory::tests::PMRMemoryManagerTest::testNativeMode() {
-  LocalMemoryManager manager;
-  // The pool may hold some bookkeeping of its own from the start
-  const std::size_t allocatedBefore = manager.getAllocatedMemory();
-
-  double* data = manager.allocate<double>(100, AllocationMode::Native);
-  validate(reinterpret_cast<std::uintptr_t>(data) % AlignmentOnHeap == 0);
-  data[99] = 1.0;
-#if defined(MemoryUsageStatistics)
-  validateEquals(manager.getUsedMemory(), static_cast<std::size_t>(0));
-#endif
-  validateEquals(manager.getAllocatedMemory(), allocatedBefore);
-  manager.free(data, AllocationMode::Native);
-  manager.free(nullptr, AllocationMode::Native);
 }
 
 void tarch::memory::tests::PMRMemoryManagerTest::testClear() {

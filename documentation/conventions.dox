@@ -33,6 +33,43 @@ built on top of Peano and let that repository point to the benchmark or
 example it runs. The benchmarks here document which executable has to be
 run with which parameters, but not how a particular cluster submits it.
 
+@anchor page_conventions_helper_scripts
+
+## Helper scripts
+
+Scripts which an AI agent such as Claude writes as a helper, e.g. to submit runs
+to a computer, to drive a parameter study, to analyse an output or to draw an
+illustration, are not added to git. They do not belong to Peano: keep them
+outside of the repository.
+
+The exception is a script which a developer has explicitly asked to be added or
+kept. What counts is this request, not what the script does or how long it is.
+The rules below do not apply to it either.
+
+The review before a commit never decides on its own. For each script which falls
+under this rule, whether the commit adds it or it is in the repository already,
+it prints the recommendation to remove it and asks the developer to confirm the
+removal or to add an exception. An exception is recorded in the list below, so
+the review does not ask again:
+
+- `benchmarks/exagrype/single-black-hole/illustrations/clip.py`
+
+If a script only serves to supplement the documentation:
+
+- Rely predominantly on Peano's existing visualisation tools, such as
+  `tarch.plotter.api.render`, `tarch.plotter.api.inspect`,
+  `tarch.plotter.api.probe` and the classes behind them
+  (@ref documentation_tarch_visualisation_offline-conversion).
+- If what remains is shorter than 60 lines, embed it as plain text into the
+  documentation page, directly next to the picture which it generates, and
+  wrap it into `~~~~~~~~~~~~~~~~~~~~~~~~~~` lines. There is no script file.
+- If it is longer, it does not go into the repository at all. Describe in the
+  text how the picture has been created with Peano's tools.
+
+The rule does not apply to code which is part of Peano itself: the libraries,
+their tools and Python API, the scripts which define a benchmark, tutorial or
+test, and the drivers which the test suites run.
+
 
 Configuring Peano in Eclipse
 ============================
@@ -223,14 +260,12 @@ tarch::allocateMemory(), and release the data with the same flag:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 double* data = tarch::allocateMemory<double>(
-  count, tarch::MemoryLocation::Heap,
-  tarch::accelerator::Device::HostDevice,
+  count, tarch::accelerator::Device::HostDevice,
   tarch::memory::AllocationMode::Recycle
 );
 ...
 tarch::freeMemory(
-  data, tarch::MemoryLocation::Heap,
-  tarch::accelerator::Device::HostDevice,
+  data, tarch::accelerator::Device::HostDevice,
   tarch::memory::AllocationMode::Recycle
 );
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -238,8 +273,9 @@ tarch::freeMemory(
 __Compute kernels__ (patch and DG kernels, Riemann solvers, reconstruction,
 interpolation and restriction, linear algebra, and what the DSLs generate for them)
 decide themselves how they handle their memory. Without a flag,
-tarch::allocateMemory() allocates through the system. The host kernels which
-Peano's DSLs generate have decided to use the pool for their temporaries.
+tarch::allocateMemory() draws from the pool, too. Pass
+tarch::memory::AllocationMode::Native to get data from the system. The host
+kernels which Peano's DSLs generate use the pool for their temporaries.
 
  - A pointer is released with the mode of its allocation. Releasing pooled data
    through `delete[]`, `std::free()` or tarch::freeMemory() without the flag corrupts
@@ -250,9 +286,9 @@ Peano's DSLs generate have decided to use the pool for their temporaries.
    keep `new`.
  - Single objects, standard containers, one-off setup code and memory of third-party
    libraries are not covered.
- - The pool serves tarch::MemoryLocation::Heap only. Device memory comes from
-   tarch::memory::MemoryManager, too, through its routines with a device
-   argument. Do not call tarch::accelerator::GPUMemoryManager directly.
+ - Device memory comes from the same routines: pass the number of the
+   accelerator as tarch::MemoryLocation. Do not call the managers of
+   tarch::accelerator directly. See the namespace tarch::memory for an overview.
  - The pool keeps blocks and reuses them for requests of a similar size. Check
    tarch::memory::MemoryManager::getAllocatedMemory() if the size of your
    arrays changes from call to call.

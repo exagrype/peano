@@ -6,7 +6,7 @@
 
 
 {{NAMESPACE | join("::")}}::{{CLASSNAME}}::{{CLASSNAME}}():
-  value( tarch::allocateMemory< {{FLOAT_TYPE}} >( Cardinality, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle ) ) {
+  value( tarch::allocateMemory< {{FLOAT_TYPE}} >( Cardinality, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle ) ) {
 }
 
 
@@ -23,7 +23,7 @@
 
 {{NAMESPACE | join("::")}}::{{CLASSNAME}}::~{{CLASSNAME}}() {
   if (value!=nullptr) {
-    tarch::freeMemory( value, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
+    tarch::freeMemory( value, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
   }
 }
 
@@ -35,7 +35,7 @@ void {{NAMESPACE | join("::")}}::{{CLASSNAME}}::clone(const {{CLASSNAME}}& other
   #endif
 
   if (value!=nullptr) {
-    tarch::freeMemory( value, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
+    tarch::freeMemory( value, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
     value = nullptr;
   }
 
@@ -44,7 +44,7 @@ void {{NAMESPACE | join("::")}}::{{CLASSNAME}}::clone(const {{CLASSNAME}}& other
   }
   else {
     if (value==nullptr) {
-      value = tarch::allocateMemory< {{FLOAT_TYPE}} >( Cardinality, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
+      value = tarch::allocateMemory< {{FLOAT_TYPE}} >( Cardinality, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle );
     }
     assertion(other.value!=nullptr);
     assertion(value!=nullptr);

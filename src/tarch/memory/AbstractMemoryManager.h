@@ -3,15 +3,10 @@
 #pragma once
 
 #include "tarch/accelerator/Device.h"
-#include "tarch/memory/AllocationMode.h"
-#include "tarch/multicore/multicore.h"
+#include "tarch/memory/MemoryLocation.h"
 
 #include <cstddef>
 #include <string>
-
-#if defined(GPUOffloadingSYCL)
-#include <sycl/sycl.hpp>
-#endif
 
 /**
  * Memory managers track how many bytes are in use at the moment only if this
@@ -28,14 +23,6 @@
 #endif
 
 namespace tarch {
-  namespace accelerator {
-    #if defined(GPUOffloadingSYCL)
-    typedef ::sycl::queue& DeviceType;
-    #else
-    typedef int DeviceType;
-    #endif
-  } // namespace accelerator
-
   namespace memory {
     class AbstractMemoryManager;
   }
@@ -44,101 +31,49 @@ namespace tarch {
 /**
  * Interface of all memory managers
  *
- * A memory manager hands out blocks of memory and takes them back. The routines
- * without a device argument serve main memory. The ones with a device serve
- * the memory of this device. With OpenMP, the host is the device
- * tarch::accelerator::Device::HostDevice. With SYCL, a device is a queue,
- * i.e. the routines without a device are the only way to get main memory.
- *
- * Each request states a tarch::memory::AllocationMode: Recycle (default) pools
- * the memory, Native passes the request on to the system.
+ * A memory manager hands out blocks of memory and takes them back. Each
+ * manager serves either the host or the accelerators, and it behaves in one
+ * way only: it pools the memory, or it passes each request on to the system.
+ * MemoryManager picks the right one, see there. The namespace tarch::memory
+ * gives an overview.
  *
  * ## Convention
  *
- * Implementations are ordinary classes. The only singleton is MemoryManager,
- * which owns one instance for the host and one for the devices and dispatches
- * to them, see there. Do not add a getInstance() to another implementation.
- *
- * @dot
- * digraph MemoryManagers {
- *   rankdir=BT;
- *   node [shape=box, fontsize=10];
- *   interface [label="AbstractMemoryManager"];
- *   facade    [label="MemoryManager"];
- *   pmr       [label="PMRMemoryManager"];
- *   gpu       [label="GPUMemoryManager"];
- *   legacy    [label="LegacyMemoryManager"];
- *   facade -> interface;
- *   pmr    -> interface;
- *   gpu    -> interface;
- *   legacy -> interface;
- *   facade -> pmr    [style=dashed, label="host", constraint=false];
- *   facade -> gpu    [style=dashed, label="device", constraint=false];
- *   gpu    -> legacy [style=dashed, label="bookkeeping", constraint=false];
- * }
- * @enddot
+ * Implementations are ordinary classes. The only singleton is MemoryManager.
+ * Do not add a getInstance() to an implementation.
  */
 class tarch::memory::AbstractMemoryManager {
   protected:
-    using DeviceType = tarch::accelerator::DeviceType;
-
     AbstractMemoryManager() = default;
 
-    /**
-     * Always false with SYCL, see the class documentation.
-     */
-    static bool isHost(DeviceType device);
+    static bool isHost(MemoryLocation location);
 
   public:
-    AbstractMemoryManager(const AbstractMemoryManager& copy) = delete;
-    AbstractMemoryManager& operator=(const AbstractMemoryManager& copy)
-      = delete;
+    AbstractMemoryManager(const AbstractMemoryManager& copy)            = delete;
+    AbstractMemoryManager& operator=(const AbstractMemoryManager& copy) = delete;
 
     virtual ~AbstractMemoryManager() = default;
 
     /**
-     * @param size Count of block, i.e. number of doubles
+     * @param size Count of block, i.e. number of objects of type T
      */
     template <class T>
-    T* allocate(
-      std::size_t size, AllocationMode mode = AllocationMode::Recycle
-    );
-
-    template <class T>
-    T* allocate(
-      std::size_t    size,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    );
+    T* allocate(std::size_t size, MemoryLocation location = tarch::accelerator::Device::HostDevice);
 
     /**
-     * Return a pointer to size bytes of main memory. The data is not
+     * Return a pointer to size bytes of memory at location. The data is not
      * initialised. This operation is thread-safe.
      */
     virtual void* allocateRawData(
-      std::size_t size, AllocationMode mode = AllocationMode::Recycle
-    ) = 0;
-
-    virtual void* allocateRawData(
-      std::size_t    size,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
+      std::size_t size, MemoryLocation location = tarch::accelerator::Device::HostDevice
     ) = 0;
 
     /**
      * Counterpart of allocateRawData(). The pointer has to stem from this
-     * manager, and device and mode have to be the ones of its allocation.
-     * Passing in a nullptr is fine.
+     * manager, and location has to be the one of its allocation. Passing in a
+     * nullptr is fine.
      */
-    virtual void free(
-      void* pointer, AllocationMode mode = AllocationMode::Recycle
-    ) = 0;
-
-    virtual void free(
-      void*          pointer,
-      DeviceType     device,
-      AllocationMode mode = AllocationMode::Recycle
-    ) = 0;
+    virtual void free(void* pointer, MemoryLocation location = tarch::accelerator::Device::HostDevice) = 0;
 
     /**
      * Release memory which the manager holds but which is not in use.
@@ -161,17 +96,17 @@ class tarch::memory::AbstractMemoryManager {
     virtual std::string toString() const = 0;
 
     /**
-     * Copy length bytes from the memory of sourceDevice into the one of
-     * destinationDevice. With SYCL, the copy uses the queue of the
-     * destination. Managers of main memory ignore the devices.
+     * Copy length bytes from sourceLocation to destinationLocation. This
+     * implementation is the one of the managers of main memory: both
+     * locations have to be the host.
      */
     virtual void copyData(
-      void*       destination,
-      void*       source,
-      std::size_t length,
-      DeviceType  destinationDevice,
-      DeviceType  sourceDevice
-    ) = 0;
+      void*          destination,
+      void*          source,
+      std::size_t    length,
+      MemoryLocation destinationLocation,
+      MemoryLocation sourceLocation
+    );
 };
 
 #include "tarch/memory/AbstractMemoryManager.cpph"

@@ -27,7 +27,9 @@ class RefineErasePointwisely(AdaptivityCriterion):
 
     Different to the legacy refinementCriterion(Q, x, h, t), the term is not
     handed the mesh size. Bounds on the mesh size are the job of the grid
-    construction, not of the physics.
+    construction, not of the physics. The refined region is usually bigger than
+    the region for which this term asks, see
+    @ref exahype2_refinement_region "how the refinement region is built up".
 
     Q holds the unknowns, followed by the auxiliary variables of the solver.
 

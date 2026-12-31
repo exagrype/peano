@@ -72,97 +72,89 @@ void exahype2::fv::riemann::timeStepWithRiemannPatchwiseHeapStateless(
   );
 
   double* tempFluxX = EvaluateFlux ? tarch::allocateMemory<double>(
-                        fluxEnumerator.size(),
-                        tarch::MemoryLocation::Heap
+                        fluxEnumerator.size()
                       )
                                    : nullptr;
   double* tempFluxY = EvaluateFlux ? tarch::allocateMemory<double>(
-                        fluxEnumerator.size(),
-                        tarch::MemoryLocation::Heap
+                        fluxEnumerator.size()
                       )
                                    : nullptr;
   double* tempFluxZ = (EvaluateFlux and Dimensions == 3)
                         ? tarch::allocateMemory<double>(
-                          fluxEnumerator.size(),
-                          tarch::MemoryLocation::Heap
+                          fluxEnumerator.size()
                         )
                         : nullptr;
 
   double* tempNonconservativeProductX
     = EvaluateNonconservativeProduct
         ? tarch::allocateMemory<
-          double>(ncpEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(ncpEnumerator.size())
         : nullptr;
   double* tempNonconservativeProductY
     = EvaluateNonconservativeProduct
         ? tarch::allocateMemory<
-          double>(ncpEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(ncpEnumerator.size())
         : nullptr;
   double* tempNonconservativeProductZ
     = (EvaluateNonconservativeProduct and Dimensions == 3)
         ? tarch::allocateMemory<
-          double>(ncpEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(ncpEnumerator.size())
         : nullptr;
 
   double* tempEigenvaluesX = EvaluateEigenvalues
     ? tarch::allocateMemory<double>(
-        eigenvaluesEnumerator.size(),
-        tarch::MemoryLocation::Heap
+        eigenvaluesEnumerator.size()
     ) : nullptr;
   double* tempEigenvaluesY = EvaluateEigenvalues
     ? tarch::allocateMemory<double>(
-        eigenvaluesEnumerator.size(),
-        tarch::MemoryLocation::Heap
+        eigenvaluesEnumerator.size()
     ) : nullptr;
   double* tempEigenvaluesZ = (EvaluateEigenvalues and Dimensions == 3)
     ? tarch::allocateMemory<double>(
-        eigenvaluesEnumerator.size(),
-        tarch::MemoryLocation::Heap
+        eigenvaluesEnumerator.size()
     ) : nullptr;
 
   double* tempMaxEigenvalueX = tarch::allocateMemory<double>(
-    maxEigenvalueEnumerator.size(),
-    tarch::MemoryLocation::Heap
+    maxEigenvalueEnumerator.size()
   );
   double* tempMaxEigenvalueY = tarch::allocateMemory<double>(
-    maxEigenvalueEnumerator.size(),
-    tarch::MemoryLocation::Heap
+    maxEigenvalueEnumerator.size()
   );
   double* tempMaxEigenvalueZ
     = (Dimensions == 3)
         ? tarch::allocateMemory<
-          double>(maxEigenvalueEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(maxEigenvalueEnumerator.size())
         : nullptr;
 
   double* tempLeftUpdatesX
     = EvaluateRiemann
         ? tarch::allocateMemory<
-          double>(riemannEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(riemannEnumerator.size())
         : nullptr;
   double* tempRightUpdatesX
     = EvaluateRiemann
         ? tarch::allocateMemory<
-          double>(riemannEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(riemannEnumerator.size())
         : nullptr;
   double* tempBelowUpdatesY
     = EvaluateRiemann
         ? tarch::allocateMemory<
-          double>(riemannEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(riemannEnumerator.size())
         : nullptr;
   double* tempAboveUpdatesY
     = EvaluateRiemann
         ? tarch::allocateMemory<
-          double>(riemannEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(riemannEnumerator.size())
         : nullptr;
   double* tempBackwardUpdatesZ
     = (EvaluateRiemann and Dimensions == 3)
         ? tarch::allocateMemory<
-          double>(riemannEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(riemannEnumerator.size())
         : nullptr;
   double* tempForwardUpdatesZ
     = (EvaluateRiemann and Dimensions == 3)
         ? tarch::allocateMemory<
-          double>(riemannEnumerator.size(), tarch::MemoryLocation::Heap)
+          double>(riemannEnumerator.size())
         : nullptr;
 
   parallelForWithSchedulerInstructions(
@@ -642,58 +634,58 @@ void exahype2::fv::riemann::timeStepWithRiemannPatchwiseHeapStateless(
   endParallelFor
 
     if (tempFluxX != nullptr) {
-    tarch::freeMemory(tempFluxX, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempFluxX);
   }
   if (tempFluxY != nullptr) {
-    tarch::freeMemory(tempFluxY, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempFluxY);
   }
   if (tempFluxZ != nullptr) {
-    tarch::freeMemory(tempFluxZ, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempFluxZ);
   }
   if (tempNonconservativeProductX != nullptr) {
-    tarch::freeMemory(tempNonconservativeProductX, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempNonconservativeProductX);
   }
   if (tempNonconservativeProductY != nullptr) {
-    tarch::freeMemory(tempNonconservativeProductY, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempNonconservativeProductY);
   }
   if (tempNonconservativeProductZ != nullptr) {
-    tarch::freeMemory(tempNonconservativeProductZ, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempNonconservativeProductZ);
   }
   if (tempLeftUpdatesX != nullptr) {
-    tarch::freeMemory(tempLeftUpdatesX, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempLeftUpdatesX);
   }
   if (tempRightUpdatesX != nullptr) {
-    tarch::freeMemory(tempRightUpdatesX, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempRightUpdatesX);
   }
   if (tempBelowUpdatesY != nullptr) {
-    tarch::freeMemory(tempBelowUpdatesY, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempBelowUpdatesY);
   }
   if (tempAboveUpdatesY != nullptr) {
-    tarch::freeMemory(tempAboveUpdatesY, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempAboveUpdatesY);
   }
   if (tempBackwardUpdatesZ != nullptr) {
-    tarch::freeMemory(tempBackwardUpdatesZ, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempBackwardUpdatesZ);
   }
   if (tempForwardUpdatesZ != nullptr) {
-    tarch::freeMemory(tempForwardUpdatesZ, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempForwardUpdatesZ);
   }
   if (tempEigenvaluesX != nullptr) {
-    tarch::freeMemory(tempEigenvaluesX, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempEigenvaluesX);
   }
   if (tempEigenvaluesY != nullptr) {
-    tarch::freeMemory(tempEigenvaluesY, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempEigenvaluesY);
   }
   if (tempEigenvaluesZ != nullptr) {
-    tarch::freeMemory(tempEigenvaluesZ, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempEigenvaluesZ);
   }
   if (tempMaxEigenvalueX != nullptr) {
-    tarch::freeMemory(tempMaxEigenvalueX, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempMaxEigenvalueX);
   }
   if (tempMaxEigenvalueY != nullptr) {
-    tarch::freeMemory(tempMaxEigenvalueY, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempMaxEigenvalueY);
   }
   if (tempMaxEigenvalueZ != nullptr) {
-    tarch::freeMemory(tempMaxEigenvalueZ, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(tempMaxEigenvalueZ);
   }
 
   logTraceOut("timeStepWithRiemannPatchwiseHeapStateless()");

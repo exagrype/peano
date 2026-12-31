@@ -13,8 +13,8 @@ exahype2::fv::rusanov::tests::ApplySplit1DRiemannToPatchTest::ApplySplit1DRieman
 void exahype2::fv::rusanov::tests::ApplySplit1DRiemannToPatchTest::run() { testMethod(testIterateGrid); }
 
 void exahype2::fv::rusanov::tests::ApplySplit1DRiemannToPatchTest::testIterateGrid() {
-  double* numericalFluxL = ::tarch::allocateMemory<double>(5, tarch::MemoryLocation::Heap);
-  double* numericalFluxR = ::tarch::allocateMemory<double>(5, tarch::MemoryLocation::Heap);
+  double* numericalFluxL = ::tarch::allocateMemory<double>(5);
+  double* numericalFluxR = ::tarch::allocateMemory<double>(5);
   numericalFluxL[0]      = 1.0;
   numericalFluxL[1]      = 2.0;
   numericalFluxL[2]      = 3.0;
@@ -179,6 +179,6 @@ void exahype2::fv::rusanov::tests::ApplySplit1DRiemannToPatchTest::testIterateGr
 
   delete[] Qout;
   delete[] Qouttest;
-  ::tarch::freeMemory(numericalFluxL, ::tarch::MemoryLocation::Heap);
-  ::tarch::freeMemory(numericalFluxR, ::tarch::MemoryLocation::Heap);
+  ::tarch::freeMemory(numericalFluxL);
+  ::tarch::freeMemory(numericalFluxR);
 }

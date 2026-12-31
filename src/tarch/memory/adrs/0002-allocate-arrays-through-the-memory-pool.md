@@ -1,6 +1,7 @@
 # ADR 0002: Native data management pools its arrays, compute kernels decide themselves
 
-Status: accepted
+Status: accepted. ADR 0004 changes the default of `tarch::allocateMemory()` to
+`Recycle`.
 Date: 2026-12-01
 
 ## Context
@@ -19,9 +20,9 @@ ExaHyPE, and the C++ which the Python API generates for the data management.
    generated observers instantiate, the stacks and the data exchange. If it allocates
    an array of plain data at run time, it picks the pool:
 
-       tarch::allocateMemory<T>(count, tarch::MemoryLocation::Heap,
+       tarch::allocateMemory<T>(count,
          tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
-       tarch::freeMemory(pointer, tarch::MemoryLocation::Heap,
+       tarch::freeMemory(pointer,
          tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
 
 2. **Compute kernels** (patch and DG kernels, Riemann solvers, reconstruction,
@@ -38,11 +39,10 @@ ends up in the pool without saying so.
 
 The first rule does not cover element types which need a constructor or destructor
 (`tarch::allocateMemory()` returns raw memory), single objects, standard containers,
-memory of third-party libraries, one-off setup code, and device memory, which comes
-from `tarch::accelerator::GPUMemoryManager`.
+memory of third-party libraries, one-off setup code, and device memory.
 
-Code calls the two `tarch` routines rather than the `MemoryManager` singleton, as they
-cover all memory locations and backends.
+Code calls the two `tarch` routines or, e.g. for `copyData()`, the `MemoryManager`
+singleton. Both cover all memory locations and backends (ADR 0004).
 
 We apply the rules to new code and to code which we change for another reason. Which
 allocations use the pool today is listed in ADR 0001.

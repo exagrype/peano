@@ -1,3 +1,5 @@
+#include <bitset>
+
 #include "Spacetree.h"
 
 #include "grid.h"
@@ -1144,16 +1146,25 @@ void peano4::grid::Spacetree::evaluateGridControlEvents(
 
     bool refine = false;
     bool erase  = false;
+
+    std::bitset<TwoPowerD> refineVertex;
     if (mayChangeGrid) {
       for (auto p : _gridControlEvents) {
         if (
-          overlaps(state,p)
-          and
           p.getRefinementControl()==GridControlEvent::RefinementControl::Refine
           and
           tarch::la::allGreaterEquals( state.getH(), p.getH() )
         ) {
-          refine = true;
+          dfor2(i)
+            tarch::la::Vector<Dimensions, double> x = state.getX();
+            for (int d = 0; d < Dimensions; d++) {
+              x(d) += i(d) * state.getH()(d);
+            }
+            if (overlaps(x, p)) {
+              refineVertex[iScalar] = true;
+              refine                = true;
+            }
+          enddforx
         }
 
         if (
@@ -1178,7 +1189,7 @@ void peano4::grid::Spacetree::evaluateGridControlEvents(
     if (refine) {
       bool haveTriggeredRefinementForAtLeastOneVertex = false;
       dfor2(i
-      ) if (isVertexAdjacentToLocalSpacetree(fineGridVertices[iScalar], true, true) and fineGridVertices[iScalar].getState() == GridVertex::State::Unrefined) {
+      ) if (refineVertex[iScalar] and isVertexAdjacentToLocalSpacetree(fineGridVertices[iScalar], true, true) and fineGridVertices[iScalar].getState() == GridVertex::State::Unrefined) {
         fineGridVertices[iScalar].setState(GridVertex::State::RefinementTriggered);
         haveTriggeredRefinementForAtLeastOneVertex = true;
       }

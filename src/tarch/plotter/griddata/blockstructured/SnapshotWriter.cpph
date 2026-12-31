@@ -1,0 +1,40 @@
+// This file is part of the Peano project. For conditions of distribution and
+// use, please see the copyright notice at www.peano-framework.org
+#include "tarch/Assertions.h"
+#include "tarch/plotter/SnapshotFileName.h"
+
+
+template <class Writer>
+Writer* tarch::plotter::griddata::blockstructured::createSnapshotWriter(
+  int                            dimensions,
+  const std::string&             baseName,
+  int                            counter,
+  typename Writer::IndexFileMode indexFileMode,
+  double                         timeStamp,
+  int                            precision
+) {
+  return new Writer(
+    dimensions,
+    tarch::plotter::snapshotFileName(baseName, counter),
+    baseName,
+    indexFileMode,
+    timeStamp,
+    precision
+  );
+}
+
+
+template <class Writer, class DataWriter>
+void tarch::plotter::griddata::blockstructured::closeSnapshotWriter(Writer*& writer, DataWriter*& dataWriter) {
+  assertion(writer != nullptr);
+  assertion(dataWriter != nullptr);
+
+  dataWriter->close();
+  writer->writeToFile();
+
+  delete dataWriter;
+  delete writer;
+
+  dataWriter = nullptr;
+  writer     = nullptr;
+}

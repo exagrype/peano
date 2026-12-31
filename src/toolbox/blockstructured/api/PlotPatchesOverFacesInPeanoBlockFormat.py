@@ -27,26 +27,64 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
                select_dofs = None,
                dataType="double"):
     """!
-    
-      Construct the block plotter
-    
-      plot_cell_data: Boolean
-        Shall I plot cell data or vertex data. If you map the patches onto
-        vertex data, then I have to decrease the dofs pre axis, as we basically
-        plot the dual grid.
-    
-      description: String
-      
-      mapping: Series of d-tuples which describe how to distort quadrature/sampling
-        points within a reference cube/square. Can be empty alternatively.
-         
-      select_dofs: [Int] or None
-        You can make the plotter only plot some of the dofs of interest
-           
+
+    Construct the block plotter
+
+    ## Arguments:
+
+    @param filename: str
+      Name of the output files, without counter and extension.
+
+    @param patch: peano4.api.datamodel.Patch
+      Face data of shape (2*overlap, n) or (2*overlap, n, n). The plot covers
+      the whole of it (see toolbox::blockstructured::plotFaceCellData()).
+
+    @param dataset_name: str
+      Name of the face data in the generated code and in the output.
+
+    @param description: str
+      Description of the unknowns within the output file.
+
+    @param time_stamp_evaluation: str
+      C++ expression which yields the time stamp of a snapshot.
+
+    @param plot_cell_data: bool
+      Plot the volumes (True) or the dual grid, with the volume centres as
+      vertices (False).
+
+    @param metadata: str
+      Metadata which are added to the output file.
+
+    @param mapping: list
+      Has to be empty. The parameter mirrors the one of the cell plotter.
+
+    @param guard: str
+      C++ predicate which selects the faces to plot.
+
+    @param additional_includes: str
+      Further includes of the generated action set.
+
+    @param precision: int
+      Number of digits of the values within the output.
+
+    @param select_dofs: list of int or None
+      Indices of the unknowns to plot. None plots all of them.
+
+    @param dataType: str
+      C++ type of the face data.
+
     """
     super(PlotPatchesOverFacesInPeanoBlockFormat,self).__init__(descend_invocation_order=1,parallel=False)
 
     valid_datatypes = {"float", "double", "long double", "_Float16", "std::float16_t", "__bf16", "std::bfloat16_t"}
+
+    if len(mapping) > 0:
+      raise ValueError("The face patch plotter writes one patch per volume and does not support a mapping")
+    if len(set(patch.dim[1:])) != 1:
+      raise ValueError("Face patch of shape " + str(patch.dim) + " is not of the form (2*overlap, n, n)")
+    volumes_along_normal, volumes_per_axis = patch.dim[0], patch.dim[1]
+    if not plot_cell_data and min(volumes_along_normal, volumes_per_axis) < 2:
+      raise ValueError("A vertex plot needs at least two values along each axis")
 
     self._plot_cell_data           = plot_cell_data
     
@@ -56,9 +94,9 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
     
     self.additional_includes       = additional_includes
 
-    dofs_per_axis = patch.dim[0]
-      
-    self.d[ "DOFS_PER_AXIS" ]      = str(dofs_per_axis)
+    self.d[ "VOLUMES_PER_AXIS" ]     = volumes_per_axis
+    self.d[ "VOLUMES_ALONG_NORMAL" ] = volumes_along_normal
+    self.d[ "NODES_PER_AXIS" ]       = 1 if plot_cell_data else 2
 
     if select_dofs==None:     
       self.d[ "PLOTTED_UNKNOWNS" ]         = str(patch.no_of_unknowns)
@@ -70,38 +108,6 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
     self.d[ "NAME" ]               = dataset_name
     self.d[ "DESCRIPTION" ]        = description
     self.d[ "METADATA" ]           = metadata
-    if len(mapping)==0:
-      self.d[ "MAPPING_2D"]        = "double* mapping = nullptr;"
-      self.d[ "MAPPING_3D"]        = "double* mapping = nullptr;"
-    else:
-      counter = 0
-      self.d[ "MAPPING_2D"]        = "double mapping[" + str(2*dofs_per_axis*dofs_per_axis) + "] = {"
-      self.d[ "MAPPING_3D"]        = "double mapping[" + str(3*dofs_per_axis*dofs_per_axis*dofs_per_axis) + "] = {"
-      for i in mapping:
-        if counter>0:
-          separator = ", "
-        else:
-          separator = " "
-        if counter<dofs_per_axis*dofs_per_axis:
-          self.d[ "MAPPING_2D"]     += separator + str(i[0])
-          self.d[ "MAPPING_2D"]     += ", " + str(i[1])
-          self.d[ "MAPPING_2D"]     += "\n"
-        self.d[ "MAPPING_3D"]     += separator + str(i[0])
-        self.d[ "MAPPING_3D"]     += ", " + str(i[1])
-        if len(i)>2:
-          self.d[ "MAPPING_3D"]     += ", " + str(i[2])
-        else:
-          self.d[ "MAPPING_3D"]     += ", 0.0"
-        self.d[ "MAPPING_3D"]     += "\n"
-        counter += 1
-
-      self.d[ "MAPPING_2D"]        += "};"
-      self.d[ "MAPPING_3D"]        += "};"
-        
-    for i in patch.dim:
-      if i!=patch.dim[0]:
-        print( "Error: patch plotter requires patch to have same dimension along all coordinate axes")
-
     if dataType not in valid_datatypes:
       raise Exception("Chosen datatype " + dataType + " for plotting of patches is not a recognized choice.")
 
@@ -124,17 +130,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
 
 
   __Template_EndTraversal = """
-  assertion1( _dataWriter!=nullptr, _treeNumber );
-  assertion1( _writer!=nullptr,     _treeNumber );
-
-  _dataWriter->close();
-  _writer->writeToFile();
-  
-  delete _dataWriter;
-  delete _writer;
-
-  _dataWriter = nullptr;
-  _writer     = nullptr;
+  ::tarch::plotter::griddata::blockstructured::closeSnapshotWriter(_writer, _dataWriter);
 """
 
     
@@ -158,11 +154,11 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   assertion( _writer!=nullptr );
   assertion( _dataWriter!=nullptr );
 
-  ::toolbox::blockstructured::plotPatchCellData(
+  ::toolbox::blockstructured::plotFaceCellData(
     *_writer, *_dataWriter,
-    marker.x(), marker.h(), 1.0,
-    {{DOFS_PER_AXIS}}, {{UNKNOWNS}},
-    fineGridCell{{NAME}}.value{% if SELECT_DOFS is not none %},
+    marker.x(), marker.h(), marker.getSelectedFaceNumber() % Dimensions,
+    {{VOLUMES_PER_AXIS}}, {{VOLUMES_ALONG_NORMAL}}, {{UNKNOWNS}},
+    fineGridFace{{NAME}}.value{% if SELECT_DOFS is not none %},
     std::array<int, {{SELECT_DOFS|length}}>{ {{SELECT_DOFS|join(", ")}} }{% endif %}
   );
 """
@@ -172,11 +168,11 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   assertion( _writer!=nullptr );
   assertion( _dataWriter!=nullptr );
 
-  ::toolbox::blockstructured::plotPatchVertexData(
+  ::toolbox::blockstructured::plotFaceVertexData(
     *_writer, *_dataWriter,
-    marker.x(), marker.h(), 1.0,
-    {{DOFS_PER_AXIS}}, {{UNKNOWNS}},
-    fineGridCell{{NAME}}.value{% if SELECT_DOFS is not none %},
+    marker.x(), marker.h(), marker.getSelectedFaceNumber() % Dimensions,
+    {{VOLUMES_PER_AXIS}}, {{VOLUMES_ALONG_NORMAL}}, {{UNKNOWNS}},
+    fineGridFace{{NAME}}.value{% if SELECT_DOFS is not none %},
     std::array<int, {{SELECT_DOFS|length}}>{ {{SELECT_DOFS|join(", ")}} }{% endif %}
   );
 """
@@ -187,31 +183,23 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   static int counter = -1;
   counter++;
 
-  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
-
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName, "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
+  _writer = ::tarch::plotter::griddata::blockstructured::createSnapshotWriter<::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter>(
+    Dimensions, "{{FILENAME}}", counter,
+    ::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
     {{TIMESTAMP}}
-  );    
-      
-  #if Dimensions==2
-  {{MAPPING_2D}}
-  #else
-  {{MAPPING_3D}}
-  #endif
+  );
 """
 
 
 
   __Template_BeginTraversal_CellPlot = __Template_BeginTraversal_Generic + """
-  _dataWriter = _writer->createCellDataWriter( "{{NAME}}", {{DOFS_PER_AXIS}}, {{PLOTTED_UNKNOWNS}}, "{{DESCRIPTION}}", "{{METADATA}}", mapping );
+  _dataWriter = _writer->createCellDataWriter( "{{NAME}}", {{NODES_PER_AXIS}}, {{PLOTTED_UNKNOWNS}}, "{{DESCRIPTION}}", "{{METADATA}}", nullptr );
   _dataWriter->setPrecision( {{PRECISION}} );
 """
 
 
   __Template_BeginTraversal_VertexPlot = __Template_BeginTraversal_Generic + """
-  _dataWriter = _writer->createVertexDataWriter( "{{NAME}}", {{DOFS_PER_AXIS}}, {{PLOTTED_UNKNOWNS}}, "{{DESCRIPTION}}", "{{METADATA}}", mapping );
+  _dataWriter = _writer->createVertexDataWriter( "{{NAME}}", {{NODES_PER_AXIS}}, {{PLOTTED_UNKNOWNS}}, "{{DESCRIPTION}}", "{{METADATA}}", nullptr );
   _dataWriter->setPrecision( {{PRECISION}} );
 """
 
@@ -261,7 +249,7 @@ class PlotPatchesOverFacesInPeanoBlockFormat(ActionSet):
   def get_includes(self):
     return """
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
-#include "tarch/plotter/SnapshotFileName.h"
+#include "tarch/plotter/griddata/blockstructured/SnapshotWriter.h"
 #include "toolbox/blockstructured/Plot.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"

@@ -68,12 +68,12 @@ void toolbox::blockstructured::tests::IandRVolumetricTest::
     for (int sourcePatchSize = 2; sourcePatchSize < destinationPatchSize; sourcePatchSize++){
 
       int sourceSize = (sourcePatchSize+2*sourceHaloSize) * (sourcePatchSize+2*sourceHaloSize) * (sourcePatchSize+2*sourceHaloSize) * NumberOfUnknowns;
-      double* sourceData = tarch::allocateMemory(sourceSize, tarch::MemoryLocation::Heap);
+      double* sourceData = tarch::allocateMemory(sourceSize);
       for (int i=0; i<sourceSize; i++) sourceData[i] = 1.0;
 
       int destinationSize = (destinationPatchSize+2*destinationHaloSize) * (destinationPatchSize+2*destinationHaloSize) * (destinationPatchSize+2*destinationHaloSize) * NumberOfUnknowns;
-      double* destinationDataLinear = tarch::allocateMemory(destinationSize, tarch::MemoryLocation::Heap);
-      double* destinationDataMatrix = tarch::allocateMemory(destinationSize, tarch::MemoryLocation::Heap);
+      double* destinationDataLinear = tarch::allocateMemory(destinationSize);
+      double* destinationDataMatrix = tarch::allocateMemory(destinationSize);
 
       interpolateCellDataAssociatedToVolumesIntoOverlappingCell_linear(
         sourcePatchSize,
@@ -106,9 +106,9 @@ void toolbox::blockstructured::tests::IandRVolumetricTest::
 
       index++;
 
-      tarch::freeMemory(sourceData, tarch::MemoryLocation::Heap);
-      tarch::freeMemory(destinationDataLinear, tarch::MemoryLocation::Heap);
-      tarch::freeMemory(destinationDataMatrix, tarch::MemoryLocation::Heap);
+      tarch::freeMemory(sourceData);
+      tarch::freeMemory(destinationDataLinear);
+      tarch::freeMemory(destinationDataMatrix);
     }
   }
 

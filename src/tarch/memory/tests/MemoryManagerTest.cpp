@@ -1,7 +1,7 @@
 #include "tarch/memory/tests/MemoryManagerTest.h"
 
-#include "tarch/accelerator/accelerator.h"
-#include "tarch/memory/LegacyMemoryManager.h"
+#include "tarch/memory/memory.h"
+#include "tarch/memory/ManualMemoryPoolManager.h"
 #include "tarch/memory/MemoryManager.h"
 #include "tarch/memory/PMRMemoryManager.h"
 
@@ -17,91 +17,78 @@ void tarch::memory::tests::MemoryManagerTest::run() {
 }
 
 void tarch::memory::tests::MemoryManagerTest::testDelegationToHost() {
-  tarch::memory::AbstractMemoryManager& manager
-    = tarch::memory::MemoryManager::getInstance();
+  tarch::memory::MemoryManager& manager = tarch::memory::MemoryManager::getInstance();
+  const int                     host    = tarch::accelerator::Device::HostDevice;
 #if defined(MemoryUsageStatistics)
   const std::size_t usedBefore = manager.getUsedMemory();
 #endif
 
-  double* first = manager.allocate<double>(100);
+  double* pooled = manager.allocate<double>(100, host, AllocationMode::Recycle);
 #if defined(MemoryUsageStatistics)
   validate(manager.getUsedMemory() > usedBefore);
 #endif
-  manager.free(first);
+  manager.free(pooled, host, AllocationMode::Recycle);
 #if defined(MemoryUsageStatistics)
   validateEquals(manager.getUsedMemory(), usedBefore);
 #endif
 
-#if !defined(GPUOffloadingSYCL)
-  const int host   = tarch::accelerator::Device::HostDevice;
-  double*   second = manager.allocate<double>(100, host);
-#if defined(MemoryUsageStatistics)
-  validate(manager.getUsedMemory() > usedBefore);
-#endif
-  manager.free(second, host);
+  // Native blocks are not booked
+  double* native = manager.allocate<double>(100, host, AllocationMode::Native);
 #if defined(MemoryUsageStatistics)
   validateEquals(manager.getUsedMemory(), usedBefore);
 #endif
+  manager.free(native, host, AllocationMode::Native);
 
   double source      = 42.0;
   double destination = 0.0;
   manager.copyData(&destination, &source, sizeof(double), host, host);
   validateEquals(destination, 42.0);
-#endif
 }
 
 void tarch::memory::tests::MemoryManagerTest::testCentralAllocationRoutines() {
-  tarch::memory::MemoryManager& pool = tarch::memory::MemoryManager::getInstance();
 #if defined(MemoryUsageStatistics)
-  const std::size_t usedBefore       = pool.getUsedMemory();
+  tarch::memory::MemoryManager& pool       = tarch::memory::MemoryManager::getInstance();
+  const std::size_t             usedBefore = pool.getUsedMemory();
 #endif
 
-  // Without a mode, the pool is not involved
-  double* plain = tarch::allocateMemory<double>(
-    123, tarch::MemoryLocation::Heap
-  );
-#if defined(MemoryUsageStatistics)
-  validateEquals(pool.getUsedMemory(), usedBefore);
-#endif
-  tarch::freeMemory(plain, tarch::MemoryLocation::Heap);
-
-  double* pooled = tarch::allocateMemory<double>(
-    123,
-    tarch::MemoryLocation::Heap,
-    tarch::accelerator::Device::HostDevice,
-    AllocationMode::Recycle
-  );
+  // Without a mode, the data comes from the pool
+  double* pooled = tarch::allocateMemory<double>(123);
 #if defined(MemoryUsageStatistics)
   validate(pool.getUsedMemory() > usedBefore);
 #endif
-  tarch::freeMemory(
-    pooled,
-    tarch::MemoryLocation::Heap,
-    tarch::accelerator::Device::HostDevice,
-    AllocationMode::Recycle
-  );
+  tarch::freeMemory(pooled);
 #if defined(MemoryUsageStatistics)
   validateEquals(pool.getUsedMemory(), usedBefore);
 #endif
+
+  double* native = tarch::allocateMemory<double>(123, tarch::accelerator::Device::HostDevice, AllocationMode::Native);
+#if defined(MemoryUsageStatistics)
+  validateEquals(pool.getUsedMemory(), usedBefore);
+#endif
+  tarch::freeMemory(native, tarch::accelerator::Device::HostDevice, AllocationMode::Native);
 }
 
 void tarch::memory::tests::MemoryManagerTest::testResetMemoryManager() {
-#if !defined(GPUOffloadingSYCL)
   tarch::memory::MemoryManager& dispatcher = tarch::memory::MemoryManager::getInstance();
+  const int                     host       = tarch::accelerator::Device::HostDevice;
 
-  tarch::memory::LegacyMemoryManager* legacy = new tarch::memory::LegacyMemoryManager();
-  dispatcher.resetMemoryManager(legacy, tarch::accelerator::Device::HostDevice);
+  tarch::memory::ManualMemoryPoolManager* manualPool = new tarch::memory::ManualMemoryPoolManager();
+  dispatcher.resetMemoryManager(manualPool, host, AllocationMode::Recycle);
 
-  double* data = dispatcher.allocate<double>(100);
+  double* data = dispatcher.allocate<double>(100, host, AllocationMode::Recycle);
 #if defined(MemoryUsageStatistics)
-  validate(legacy->getUsedMemory() > 0);
+  validate(manualPool->getUsedMemory() > 0);
 #endif
-  dispatcher.free(data);
+  dispatcher.free(data, host, AllocationMode::Recycle);
 #if defined(MemoryUsageStatistics)
-  validateEquals(legacy->getUsedMemory(), 0);
+  validateEquals(manualPool->getUsedMemory(), 0);
 #endif
 
-  // Restore the default, which deletes legacy
-  dispatcher.resetMemoryManager(new tarch::memory::PMRMemoryManager(), tarch::accelerator::Device::HostDevice);
+  // Restore the default, which deletes manualPool
+#if defined(UseManualMemoryPoolManagerForHost)
+  tarch::memory::AbstractMemoryManager* defaultPool = new tarch::memory::ManualMemoryPoolManager();
+#else
+  tarch::memory::AbstractMemoryManager* defaultPool = new tarch::memory::PMRMemoryManager();
 #endif
+  dispatcher.resetMemoryManager(defaultPool, host, AllocationMode::Recycle);
 }

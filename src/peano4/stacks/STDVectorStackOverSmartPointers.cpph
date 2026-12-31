@@ -95,9 +95,9 @@ void peano4::stacks::STDVectorStackOverSmartPointers<T>::gatherMetaData() {
 
 template <class T>
 void peano4::stacks::STDVectorStackOverSmartPointers<T>::prepareMetaDataBuffers() {
-  _gatheredMetaData = tarch::allocateMemory<int>(size(), tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
+  _gatheredMetaData = tarch::allocateMemory<int>(size(), tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
 #if PeanoDebug >= 1
-  _gatheredDebugMetaData = tarch::allocateMemory(Dimensions * 2 * size(), tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
+  _gatheredDebugMetaData = tarch::allocateMemory(Dimensions * 2 * size(), tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
 #endif
   logDebug( "prepareMetaDataBuffers()", "prepared meta data buffer with " << size() << " entries and debug meta data buffer with " << (Dimensions*2*size()) << " entries (if debug info available)" );
 }
@@ -175,7 +175,7 @@ void peano4::stacks::STDVectorStackOverSmartPointers<T>::prepareGatheredDataBuff
     "allocate (temporary) receive of size "
       << (size() * T::Cardinality) << ". " << size() << " local entries with " << T::Cardinality << " values per entry"
   );
-  _gatheredData = tarch::allocateMemory<typename T::DoFType>(size() * T::Cardinality, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
+  _gatheredData = tarch::allocateMemory<typename T::DoFType>(size() * T::Cardinality, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
 }
 
 template <class T>
@@ -305,10 +305,10 @@ bool peano4::stacks::STDVectorStackOverSmartPointers<T>::tryToFinishSendOrReceiv
         scatter();
       }
 
-      tarch::freeMemory(_gatheredData, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
-      tarch::freeMemory(_gatheredMetaData, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
+      tarch::freeMemory(_gatheredData, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
+      tarch::freeMemory(_gatheredMetaData, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
 #if PeanoDebug >= 1
-      tarch::freeMemory(_gatheredDebugMetaData, tarch::MemoryLocation::Heap, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
+      tarch::freeMemory(_gatheredDebugMetaData, tarch::accelerator::Device::HostDevice, tarch::memory::AllocationMode::Recycle);
 #endif
 
       _ioMode = IOMode::None;
