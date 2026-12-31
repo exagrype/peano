@@ -116,6 +116,9 @@ Consequently, we adhere to the following AMR paradigms:
      mesh size.
     
 This behaviour is realised within peano4::grid::Spacetree::evaluateGridControlEvents().
+The section
+@ref exahype2_refinement_region "on refined areas in exahype2::RefinementControl"
+illustrates which region a request ends up refining.
 
 
 ### Implication

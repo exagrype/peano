@@ -167,6 +167,10 @@ class peano4::grid::Spacetree {
      * If there's an overlap with a refinement event, then we refine all
      * adjacent vertices which are not yet refined.
      *
+     * Cells which only touch a refinement event count as overlapping. How
+     * this shapes the refined region is illustrated in
+     * @ref exahype2_refinement_region "exahype2::RefinementControl".
+     *
      * If there's an erase event that's relevant, then we erase all
      * adjacent vertices which are refined. To avoid that we have
      * oscillations, I make the cell twice as big along each coordinate

@@ -137,6 +137,10 @@ A cut through the domain now looks as follows:
 @image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr2-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
 
 The second level of refinement sits within the first one, directly around the black hole.
+Both levels are cubes, although the criterion refines within a radius of 1:
+this radius fits into one single cell, and Peano refines a block of 5x5x5
+cells around it
+(@ref exahype2_refinement_region "how the refinement region is built up").
 The corresponding shift/lapse profile looks like:
 
 @image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr2-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%

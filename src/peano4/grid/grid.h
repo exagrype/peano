@@ -316,6 +316,10 @@ namespace peano4 {
      *
      * ## Why large boxes are shrunk
      *
+     * @ref exahype2_refinement_region "The documentation of exahype2::RefinementControl"
+     * walks through the whole way from a request to the refined region, with
+     * pictures.
+     *
      * Spacetree::evaluateGridControlEvents() refines any cell that overlaps a
      * refinement box (peano4::grid::overlaps(), which works with closed
      * intervals, i.e. touching is enough), and it refines such a cell by

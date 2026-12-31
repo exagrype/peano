@@ -20,6 +20,10 @@ adaptivity.
 Once AMR is, in principle enabled, you still have to supplement a
 refinement and/or coarsening criterion:
 
+The refined area is usually bigger than the one your criterion asks for.
+@ref exahype2_refinement_region "How the refinement region is built up"
+explains why.
+
 ##### Supplementing the refinement criterion
 
 On the Python side, dynamic adaptivity is added via a one-liner:

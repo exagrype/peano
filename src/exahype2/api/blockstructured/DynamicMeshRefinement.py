@@ -40,6 +40,10 @@ class DynamicMeshRefinement(ActionSet):
     Incomplete sets of erase requests are dropped right away, so they never
     trigger the mesh adaptation phase.
 
+    A request concerns the whole cell, and the region which Peano refines is
+    usually bigger still, see
+    @ref exahype2_refinement_region "how the refinement region is built up".
+
     The action set collects the commands of one tree within a local
     ::exahype2::RefinementControl, merges it into the rank's
     ::exahype2::RefinementControlService at the end of the traversal, and
