@@ -42,6 +42,7 @@ void testSolvePDEforAH() {
     SolvePDEforAH(basis, interpolator, {0.0, 0.0, 0.0}, 3.0);
   assert(!outside.converged);
   assert(outside.iterations == 0);
+  assert(outside.stop == SpectralNewtonStop::InitialGuessOutsideData);
   assert(outside.message.find("the initial guess leaves the sampled domain")
          != std::string::npos);
   assert(outside.message.find("[-1, 1] x [-1, 1] x [-1, 1]") != std::string::npos);
@@ -52,12 +53,14 @@ void testSolvePDEforAH() {
     SolvePDEforAH(basis, interpolator, {0.0, 0.0, 0.95}, 0.3);
   assert(!shifted.converged);
   assert(shifted.message.find("leaves the sampled domain") != std::string::npos);
+  assert(shifted.stop == SpectralNewtonStop::InitialGuessOutsideData);
 
   // A surface inside the data goes on to the solve. Flat space has no
   // horizon, so the solve fails, but not at the domain check.
   const SpectralNewtonResult inside =
     SolvePDEforAH(basis, interpolator, {0.0, 0.0, 0.0}, 0.5);
   assert(inside.message.find("leaves the sampled domain") == std::string::npos);
+  assert(inside.stop != SpectralNewtonStop::InitialGuessOutsideData);
 
   std::cout << "SolvePDEforAH rejects an initial surface that leaves the data: \""
             << outside.message.substr(0, 60) << "...\"" << std::endl;

@@ -13,7 +13,11 @@ is configurable on the command line:
 - the task graph compiler (--compiler),
 - the build variant (--variant), which picks the compile mode and the size of
   the setup, and
-- the final time (--end-time).
+- the final time (--end-time) and a restart from a checkpoint (--restart),
+- the apparent-horizon finder on the data in memory (--ahf-*), a
+  moving black hole (--boost) or a binary (--binary-*), which orbits with
+  --binary-momentum, and a refinement which follows the punctures
+  (--amr-follow).
 
 The build variants are
 
@@ -65,6 +69,7 @@ kind on.
 """
 
 import argparse
+import math
 import os
 
 import peano4.api
@@ -262,6 +267,121 @@ def parse_arguments():
         default=10,
         help="Significant digits per value in the visualisation snapshots. Checkpoints are lossless.",
     )
+    time.add_argument(
+        "--restart",
+        type=float,
+        nargs="?",
+        const=-1.0,
+        default=None,
+        metavar="T",
+        help="Continue from the checkpoint at time T in the output directory, or from the latest one without T, instead of the initial data. The horizon finder continues from its state at that checkpoint.",
+    )
+
+    ahf = parser.add_argument_group(
+        "in-memory horizon finder, see exagrype.api.CollectRegion"
+    )
+    ahf.add_argument(
+        "--ahf-interval",
+        type=float,
+        default=0.0,
+        help="Time between two searches for the apparent horizon(s) on the data in memory. 0 switches the finder off.",
+    )
+    ahf.add_argument(
+        "--ahf-half-width",
+        type=float,
+        default=2.0,
+        help="Half width of the box around the black hole(s) whose data the finder gets.",
+    )
+    ahf.add_argument(
+        "--ahf-lmax",
+        type=int,
+        default=4,
+        help="Highest spherical harmonic degree of the horizon surfaces.",
+    )
+    ahf.add_argument(
+        "--ahf-support",
+        type=float,
+        default=None,
+        help="Support radius of the finder's interpolation in volume widths. Default: 2.5 for one black hole, 3.6 for two.",
+    )
+    ahf.add_argument(
+        "--ahf-follow",
+        action="store_true",
+        help="Move the box with the black hole(s) to where they will be at the next search.",
+    )
+    ahf.add_argument(
+        "--ahf-max-puncture-speed",
+        type=float,
+        default=1.0,
+        help="One black hole: reject a puncture position further from the predicted one than this speed allows, and look for the puncture near the prediction instead. 0 switches the check off.",
+    )
+    ahf.add_argument(
+        "--ahf-auto-size",
+        action="store_true",
+        help="Resize the box after each search to what the horizon(s) need.",
+    )
+    ahf.add_argument(
+        "--ahf-max-half-width",
+        type=float,
+        default=4.0,
+        help="Upper bound of the half width for --ahf-auto-size and --ahf-retry.",
+    )
+    ahf.add_argument(
+        "--ahf-min-margin",
+        type=float,
+        default=2.0,
+        help="--ahf-auto-size and --ahf-retry: room in volume widths which the box keeps beyond the horizon and the interpolation support.",
+    )
+    ahf.add_argument(
+        "--ahf-retry",
+        action="store_true",
+        help="One black hole, blocking search: if the finder needs data beyond the box, grow the box and search again after the next time step.",
+    )
+    ahf.add_argument(
+        "--ahf-async",
+        action="store_true",
+        help="Run the finder in a background thread, i.e. the simulation does not wait for it.",
+    )
+    ahf.add_argument(
+        "--ahf-common-always",
+        action="store_true",
+        help="Two black holes: look for a common horizon at every search, not only when the finder plans one.",
+    )
+    ahf.add_argument(
+        "--amr-follow",
+        action="store_true",
+        help="Refine within --amr-radius of the punctures which the finder tracks, plus their initial positions, instead of around the origin only. Requires --ahf-interval.",
+    )
+    ahf.add_argument(
+        "--boost",
+        type=float,
+        default=0.0,
+        help="Linear momentum of the black hole along x (Bowen-York), so it moves through the mesh. 0 is the Schwarzschild black hole at rest.",
+    )
+    ahf.add_argument(
+        "--binary-separation",
+        type=float,
+        default=0.0,
+        help="Start with two black holes at (+-D/2,0,0) of bare mass --binary-bare-mass each instead of one (Brill-Lindquist data).",
+    )
+    ahf.add_argument(
+        "--binary-bare-mass",
+        type=float,
+        default=0.46477,
+        help="Bare mass of each black hole of --binary-separation (default: the data sets of the finder's integration test).",
+    )
+    ahf.add_argument(
+        "--binary-mass-ratio",
+        type=float,
+        default=1.0,
+        help="Ratio q of the bare masses of the black holes at +D/2 and -D/2 of --binary-separation. They keep the sum 2 times --binary-bare-mass, i.e. they are 2q/(1+q) and 2/(1+q) times --binary-bare-mass.",
+    )
+    ahf.add_argument(
+        "--binary-momentum",
+        type=float,
+        default=0.0,
+        help="Linear momentum along y of the black hole at +D/2 of --binary-separation, the other one gets the opposite one, so the binary orbits (Bowen-York). 0: the black holes start at rest and fall head-on.",
+    )
 
     balancing = parser.add_argument_group("load balancing")
     balancing.add_argument(
@@ -389,7 +509,44 @@ def parse_arguments():
         parser.error("--quantised-tolerance must not be negative")
     if arguments.checkpoint_interval < 0.0 or arguments.plot_interval < 0.0:
         parser.error("--checkpoint-interval and --plot-interval must not be negative")
+    if arguments.ahf_interval < 0.0 or arguments.ahf_lmax < 1:
+        parser.error("--ahf-interval must not be negative and --ahf-lmax has to be at least 1")
+    if arguments.amr_follow and arguments.ahf_interval == 0.0:
+        parser.error("--amr-follow requires --ahf-interval > 0")
+    if arguments.boost != 0.0 and arguments.binary_separation > 0.0:
+        parser.error("--boost and --binary-separation exclude each other")
+    if arguments.initial_data == "flat" and (
+        arguments.boost != 0.0 or arguments.binary_separation > 0.0
+    ):
+        parser.error("--initial-data flat excludes --boost and --binary-separation")
+    if not math.isfinite(arguments.binary_mass_ratio) or arguments.binary_mass_ratio <= 0.0:
+        parser.error("--binary-mass-ratio has to be positive and finite")
+    if arguments.binary_momentum != 0.0 and arguments.binary_separation <= 0.0:
+        parser.error("--binary-momentum requires --binary-separation")
+    if arguments.ahf_retry and (arguments.ahf_async or arguments.binary_separation > 0.0):
+        parser.error("--ahf-retry needs a single black hole and no --ahf-async")
     return arguments
+
+
+def black_holes(arguments):
+    """! x, y, z and mass of each black hole at the start"""
+    if arguments.binary_separation > 0.0:
+        x = 0.5 * arguments.binary_separation
+        plus, minus = binary_bare_masses(arguments)
+        return [
+            (x, 0.0, 0.0, plus),
+            (-x, 0.0, 0.0, minus),
+        ]
+    return [(0.0, 0.0, 0.0, arguments.mass)]
+
+
+def binary_bare_masses(arguments):
+    """! Bare masses of the black holes at +D/2 and -D/2"""
+    q = arguments.binary_mass_ratio
+    return (
+        2.0 * q / (1.0 + q) * arguments.binary_bare_mass,
+        2.0 / (1.0 + q) * arguments.binary_bare_mass,
+    )
 
 
 def create_numerical_scheme(solver, arguments):
@@ -454,6 +611,12 @@ def create_numerical_scheme(solver, arguments):
         volume_size=arguments.volume_size,
         min_volume_size=min_volume_size(arguments),
     )
+    if arguments.restart is not None:
+        solver.grid_construction = package.LoadCheckpoint(
+            solver,
+            output_path=arguments.output_directory,
+            time_stamp=arguments.restart if arguments.restart >= 0.0 else None,
+        )
     if arguments.checkpoint_interval > 0.0:
         solver.add_plotter(
             package.WriteCheckpoint(
@@ -488,6 +651,60 @@ def create_numerical_scheme(solver, arguments):
                 [-arguments.domain_size / 2.0, -0.01, -0.01],
                 [arguments.domain_size, 0.02, 0.02],
             )
+    if arguments.ahf_interval > 0.0:
+        solver.add_plotter(
+            exagrype.api.CollectRegion(
+                solver,
+                first_time_stamp=arguments.first_checkpoint,
+                time_in_between=arguments.ahf_interval,
+                black_holes=black_holes(arguments),
+                half_width=arguments.ahf_half_width,
+                lmax=arguments.ahf_lmax,
+                support_in_volumes=arguments.ahf_support,
+                follow=arguments.ahf_follow,
+                max_puncture_speed=arguments.ahf_max_puncture_speed,
+                common_always=arguments.ahf_common_always,
+                auto_size=arguments.ahf_auto_size,
+                max_half_width=arguments.ahf_max_half_width,
+                min_margin_in_volumes=arguments.ahf_min_margin,
+                retry=arguments.ahf_retry,
+                async_search=arguments.ahf_async,
+                output_path=arguments.output_directory,
+            )
+        )
+
+
+def add_refinement_around_punctures(solver, arguments):
+    """! Refine around the punctures which the in-memory horizon finder tracks
+
+    The finder publishes the punctures of its last search as refinement
+    points (exagrype::horizons::RegionBuffer::refinementPoint()). Before the
+    first search, there are none, and the grid construction runs before it,
+    so the criterion also refines around the initial positions.
+
+    The criterion only refines: Peano erases a parent only if its whole
+    neighbourhood asks for it, which the thin trail behind a moving black
+    hole never does, see
+    src/exagrype/horizons/adrs/0004-amr-follow-only-refines.md.
+    """
+    initial = "".join(
+        f"  r2 = std::min(r2, tarch::la::norm2Squared(x - tarch::la::Vector<Dimensions, double>({{{bh[0]!r}, {bh[1]!r}, {bh[2]!r}}})));\n"
+        for bh in black_holes(arguments)
+    )
+    solver.add_user_solver_includes('#include "exagrype/horizons/RegionBuffer.h"\n')
+    solver.add_pde_term(
+        exahype2.api.RefineErasePointwisely(
+            implementation=f"""
+  const ::exagrype::horizons::RegionBuffer& buffer = ::exagrype::horizons::RegionBuffer::getInstance();
+  double r2 = std::numeric_limits<double>::infinity();
+  for (int i = 0; i < buffer.numberOfRefinementPoints(); i++) {{
+    const ::exagrype::horizons::Point p = buffer.refinementPoint(i);
+    r2 = std::min(r2, tarch::la::norm2Squared(x - tarch::la::Vector<Dimensions, double>({{p[0], p[1], p[2]}})));
+  }}
+{initial}  if (r2 < {arguments.amr_radius ** 2}) *refinementCommand = ::exahype2::RefinementCommand::Refine;
+"""
+        )
+    )
 
 
 def actual_volume_size(arguments):
@@ -625,11 +842,24 @@ def main():
         parameters={"CCZ4b": 1, "CCZ4s": 1, "CCZ4k1Rescaled": 1},
     )
     if arguments.initial_data == "flat":
-        solver.add_pde_term(exagrype.api.initialvalues.flat())
-    else:
-        solver.add_pde_term(
-            exagrype.api.initialvalues.single_black_hole(mass=arguments.mass)
+        initial_values = exagrype.api.initialvalues.flat()
+    elif arguments.binary_separation > 0.0:
+        plus, minus = binary_bare_masses(arguments)
+        initial_values = exagrype.api.initialvalues.binary_black_hole(
+            bare_mass=plus,
+            separation=arguments.binary_separation,
+            momentum=(0.0, arguments.binary_momentum, 0.0),
+            bare_mass_minus=minus,
         )
+    elif arguments.boost != 0.0:
+        initial_values = exagrype.api.initialvalues.boosted_black_hole(
+            mass=arguments.mass, momentum=(arguments.boost, 0.0, 0.0)
+        )
+    else:
+        initial_values = exagrype.api.initialvalues.single_black_hole(
+            mass=arguments.mass
+        )
+    solver.add_pde_term(initial_values)
     solver.enforce_ccz4_constraint(EnforceModes[arguments.enforce_constraints])
     solver.add_pde_term(
         exahype2.api.SommerfeldBoundaryConditions(
@@ -640,14 +870,17 @@ def main():
     # position only, i.e. it is static, and it never coarsens below the
     # regular mesh anyway. Without AMR levels, the volume size bound keeps
     # the mesh regular.
-    solver.add_pde_term(
-        exahype2.api.RefineErasePointwisely(
-            implementation=f"""
+    if arguments.amr_follow:
+        add_refinement_around_punctures(solver, arguments)
+    else:
+        solver.add_pde_term(
+            exahype2.api.RefineErasePointwisely(
+                implementation=f"""
   const double r2 = tarch::la::norm2Squared(x);
   if (r2 < {arguments.amr_radius ** 2}) *refinementCommand = ::exahype2::RefinementCommand::Refine;
 """
+            )
         )
-    )
     create_numerical_scheme(solver, arguments)
     project.add_solver(solver)
 
