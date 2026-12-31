@@ -1,23 +1,10 @@
 /**
 
- @page documentation_tarch_visualisation_offline-conversion Offline (command-line) conversation into VTK file formats and video generation
+ @page documentation_tarch_visualisation_offline-conversion Offline (command-line) conversion into VTK file formats, scripting and video generation
 
 \tableofcontents 
 
 ## Conversion with python3
-
-<div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
-<b>Don't use pvpython for this.</b> ParaView's bundled Python (`pvpython`)
-has repeatedly caused crashes for this conversion workflow - we've seen
-everything from a `BrokenProcessPool` to a silent segmentation fault with
-no Python traceback at all (reproduced on ParaView 5.12.0-RC2), all traced
-back to `pvpython`'s VTK/ParaView C++ runtime being unsafe to use the way
-this script needs to. Use a plain `python3` installation instead, as
-described below - the exact same script and options work, just without the
-crashes. You still need Paraview (or another VTK-aware viewer such as
-VisIt) installed to open the resulting files - just not to run the
-conversion itself.
-</div>
 
 <div style="background-color: #cfc ; padding: 10px; border: 1px solid green;"> 
  You will need to have Paraview (or another VTK-aware viewer, such as VisIt)
@@ -42,12 +29,13 @@ you have not set one up yet:
          pip install --upgrade pip
          pip install -e .
 
-         <div align="center" style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
-         <b>Python environments.</b>
-         This is the same environment as for the code generation: one <code>.venv</code> per Peano checkout, activated in every new terminal.
-         Do not install <code>vtk</code> or Peano separately into your system Python.
-         If <code>.venv</code> does not exist yet or <code>activate</code> fails, @ref page_installation_home "set it up first (section Python Configuration of the installation page)".
-         </div>
+<div align="center" style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
+<b>Python environments.</b>
+This is the same environment as for the code generation: one <code>.venv</code> per Peano checkout, activated in every new terminal.
+Do not install <code>vtk</code> or Peano separately into your system Python.
+If <code>.venv</code> does not exist yet or <code>activate</code> fails, @ref page_installation_home "set it up first (section Python Configuration of the installation page)".
+</div>
+
 
 
 ### Invoking the script
@@ -65,10 +53,21 @@ prefer to invoke the file directly instead, pass its absolute path:
 
          python3 /absolute/path/to/Peano-dir/src/tarch/plotter/api/render.py --help
 
-<div style="background-color: #fcc ; padding: 10px; border: 1px solid green;"> 
 Please consult the remarks on third party software on @ref page_faq_home
 for further troubleshooting. Notably on Ubuntu, I've seen several errors with 
 recent installations.
+
+<div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
+<b>Don't use pvpython for this.</b> ParaView's bundled Python (`pvpython`)
+has repeatedly caused crashes for this conversion workflow - we've seen
+everything from a `BrokenProcessPool` to a silent segmentation fault with
+no Python traceback at all (reproduced on ParaView 5.12.0-RC2), all traced
+back to `pvpython`'s VTK/ParaView C++ runtime being unsafe to use the way
+this script needs to. Use a plain `python3` installation instead, as
+described below - the exact same script and options work, just without the
+crashes. You still need Paraview (or another VTK-aware viewer such as
+VisIt) installed to open the resulting files - just not to run the
+conversion itself.
 </div>
 
 ### Conversion process
@@ -124,6 +123,73 @@ conversion misbehaves for you, drop back to the (slower but robust)
 sequential default, and make sure you are running through plain `python3`
 rather than `pvpython` regardless (see the warning at the top of this
 page).
+
+
+### VTK compression
+
+By default, `render.py` does not compress the vtu files, as this is the
+fastest way to write them. If disk space or the transfer of files matters more
+to you, pick a compressor:
+
+         python3 -m tarch.plotter.api.render --compression lz4 solution.peano-patch-file
+
+The choices are `none` (default), `lz4`, `zlib` and `lzma`. ParaView reads all
+of them, and they hold exactly the same data. The table shows the conversion of
+two single patch files of a 3d run with 59 unknowns, i.e. the time of the whole
+`render.py` call and the size of the vtu file, on a laptop with a local SSD.
+The two files hold the same number of cells, but the data of the second one
+compresses much worse:
+
+| Compression | Time, file 1 | Size, file 1 | Time, file 2 | Size, file 2 |
+| ----------- | ------------ | ------------ | ------------ | ------------ |
+| `none`      | 1.6 s        | 286 MiB      | 2.3 s        | 286 MiB      |
+| `lz4`       | 1.7 s        | 78 MiB       | 2.1 s        | 240 MiB      |
+| `zlib`      | 4.8 s        | 46 MiB       | 8.9 s        | 208 MiB      |
+| `lzma`      | 51 s         | 35 MiB       | 72 s         | 188 MiB      |
+
+`none` and `lz4` are on par, as the differences between them are within the
+scatter of the measurements. When we timed the writing alone, `none` was a
+little ahead, which is why it is the default. On a slow or remote file system,
+the file size matters more and `lz4` is likely the better choice, though we
+have not measured this. `zlib` is VTK's default and was the only option of
+this script before. It pays off if you keep the files. `lzma` is rarely worth
+its run time.
+
+Independent of the compressor, the data is appended to the vtu files as raw
+binary block. Compared to the base64 encoding within the XML elements which we
+used before, such files are quicker to write and read, and they are smaller.
+The downside is that they are no valid XML anymore, i.e. general XML tools
+cannot read them, while VTK and ParaView can.
+
+
+## Scripting Paraview {#documentation_tarch_visualisation_scripting}
+
+It often makes sense to script Paraview instead of clicking through its user
+interface. A script documents how a picture has been created, you can apply it
+to another snapshot or run, and it works on a machine without a display, such as
+a compute node of a cluster. To get started, Paraview's
+<em>Tools &gt; Start Trace</em> records what you do in the user interface as a
+Python script which you can edit afterwards.
+
+As an example, we use the figure of the lapse and the shift in
+@ref benchmarks_exahype2_ccz4_single_black_hole_getting_started "the single black hole benchmark".
+The script uses ParaView's <em>Clip</em> filter, which removes the half x>0 of
+the domain. In contrast to a <em>Slice</em>, the result remains
+three-dimensional, and a camera which is slightly rotated shows this. We first
+convert the last snapshot of the run into a VTU file. In our run, this is the
+sixth one, i.e. number 5. The commands are issued from the benchmark's directory
+<code>benchmarks/exagrype/single-black-hole</code>:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cd getting-started
+python3 -m tarch.plotter.api.render -start 5 -end 5 solution-CCZ4.peano-patch-file
+pvbatch --force-offscreen-rendering ../illustrations/clip.py solution-CCZ4.CCZ4Q-0.vtu cut
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The script writes four pictures, which we have arranged in a 2x2 grid with titles
+for the figure:
+
+@include benchmarks/exagrype/single-black-hole/illustrations/clip.py
 
 
 ## Generating a video

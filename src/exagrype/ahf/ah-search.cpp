@@ -55,6 +55,12 @@ AHSearchResult ExecuteAttempts(
         std::to_string(solverOptions.maxRelativeExpansionError) +
         " between the collocation points (aliased surface)";
     }
+    if (reconstructed && rejection.empty() && attempt.minimumArea > 0.0 &&
+        !(result.area >= attempt.minimumArea)) {
+      rejection = "area " + std::to_string(result.area) +
+        " below the minimum " + std::to_string(attempt.minimumArea) +
+        " (a surface inside the horizon)";
+    }
     for (const ReferencePoint& point : excludedPoints) {
       if (reconstructed && rejection.empty() &&
           SurfaceEncloses(result, point)) {
@@ -103,6 +109,10 @@ void ValidateAHSearchOptions(const AHSearchOptions& options) {
   }
   const SpectralBasis basis = BuildSpectralBasis(options.lMax);
   for (const AHSearchAttempt& attempt : options.attempts) {
+    if (!std::isfinite(attempt.minimumArea) || attempt.minimumArea < 0.0) {
+      throw std::invalid_argument(
+        "ValidateAHSearchOptions: minimumArea must be finite and non-negative");
+    }
     if (attempt.initialCoefficients.empty()) {
       ValidateAHFinderOptions(SingleAttemptOptions(options, attempt));
       continue;

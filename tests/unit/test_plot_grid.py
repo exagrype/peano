@@ -45,8 +45,8 @@ def test_grid_plotter_picks_writer_and_suffix_free_file_name(tmp_path, binary):
     begin = action_set.get_body_of_operation("beginTraversal")
     expected = "PeanoBinaryPatchFileWriter" if binary else "PeanoTextPatchFileWriter"
     other = "PeanoTextPatchFileWriter" if binary else "PeanoBinaryPatchFileWriter"
-    assert expected + "(" in begin
-    assert other + "(" not in begin
+    assert expected + ">(" in begin
+    assert other + ">(" not in begin
     assert "mesh-Probe" in begin
     assert expected + "::CellDataWriter" in action_set.get_attributes()
     assert ".peano-patch-file" not in begin

@@ -100,16 +100,10 @@ namespace exahype2 {
     const int  numberOfCells;
 
     /**
-     * We might want to allocate data on the heap or an accelerator,
-     * therefore we save the target device id.
+     * The accelerator on which the kernels work, or the host. The arrays of
+     * this class themselves are always on the host.
      */
-    const tarch::MemoryLocation memoryLocation;
-
-    /**
-     * We might want to allocate data on an accelerator,
-     * therefore we save the target device id.
-     */
-    const int  targetDevice;
+    const tarch::MemoryLocation targetDevice;
 
     /**
      * Out values.
@@ -139,27 +133,13 @@ namespace exahype2 {
       double                t_,
       double                dt_,
       outType*              QOut_,
-      tarch::MemoryLocation memoryLocation_ = tarch::MemoryLocation::Heap,
-      int                   targetDevice_   = tarch::accelerator::Device::HostDevice
+      tarch::MemoryLocation targetDevice_ = tarch::accelerator::Device::HostDevice
     );
 
     CellData(
       int                   numberOfCells_,
-      tarch::MemoryLocation memoryLocation = tarch::MemoryLocation::Heap,
-      int                   targetDevice   = tarch::accelerator::Device::HostDevice
+      tarch::MemoryLocation targetDevice   = tarch::accelerator::Device::HostDevice
     );
-
-  private:
-    /**
-     * The arrays of this class on the host's heap come from Peano's memory
-     * pool: observers create such objects over and over again. The pool does
-     * not serve other memory locations.
-     */
-    tarch::memory::AllocationMode allocationMode() const {
-      return memoryLocation == tarch::MemoryLocation::Heap
-               ? tarch::memory::AllocationMode::Recycle
-               : tarch::memory::AllocationMode::Native;
-    }
 
   public:
     CellData(const CellData<inType,outType>& copy) = delete;
@@ -210,8 +190,7 @@ namespace exahype2 {
     double*    dt;
     int*       id;
     const int  numberOfCells;
-    const tarch::MemoryLocation memoryLocation;
-    const int  targetDevice;
+    const tarch::MemoryLocation targetDevice;
     outType*  QOut;
     double*    maxEigenvalue;
 

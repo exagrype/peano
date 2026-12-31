@@ -172,7 +172,7 @@ The target decides which kernel is written:
 - `Target.Serial` and `Target.Multicore` generate kernels for the host.
 - `Target.Accelerator` generates kernels whose loops are OpenMP target regions
   (`#pragma omp target teams loop collapse(...) device(deviceNumber)`). The patches are copied to the device
-  with `exahype2::CopyCellDataGPU`, temporary arrays come from `tarch::accelerator::GPUMemoryManager`, and
+  with `exahype2::CopyCellDataGPU`, temporary arrays come from `tarch::memory::MemoryManager`, and
   the time step action set is the `UpdateCellGPU` one. Accelerated kernels have to be stateless: the PDE terms
   of the solver are called as static functions on the device, as the solver object does not exist there.
   A Peano which has not been configured with `--with-gpu` does not link with such kernels
@@ -274,7 +274,7 @@ and finally moves to GPUs is given in the tutorial @ref tutorials_exahype2_hpc_g
 | Pass | Tool | Effect | Remarks |
 |------|------|--------|---------|
 | `MoveMemRefAllocationsToStart` | xdsl-opt | Hoists all temporary allocations to the beginning of the function. | Useful in combination with flattened temporaries. See discussion in @ref documentation_exahype2_dsl_configuration. |
-| `ReuseMemRefAllocations(max_allocation_size)` | xdsl-opt | Lets temporaries share memory once their lifetimes do not overlap. | You have to provide the maximum size of a memref. Every time a piece of data is allocated, it will now use the maximum memory size. If this memory then is not used anymore, the next allocation will be dropped and this memory region will be reused. The number of entries has to equal the patch size with halo plus number of unkowns. So if you work with 9 volumes per dimension and a halo of one and four unkowns per voxel (Euler), then you have to pass in  $(9+2)^2 \cdot 4 = 484$. It makes no sense to use this pass in combination with MoveMemRefAllocationsToStart: If all the allocations are forced to the be at startup, then the whole reuse idea makes no sense anymore.  |
+| `ReuseMemRefAllocations(max_allocation_size)` | xdsl-opt | Lets temporaries share memory once their lifetimes do not overlap. | This option implicity enables `MoveMemRefAllocationsToStart`: It steps through the different kernel phases and studies which temporary variables could actually use pre-existing temporaries, as they are not used anymore. It eliminates allocations by reusing preexisting memory. |
 | `IncludeMLIRFunctions(input_file)` | xdsl-opt | Adds the MLIR versions of the physics functions (e.g. generated via Polygeist, see above) to the kernel module. | `input_file` is the file with the functions. |
 | `InlineFunctions()` | mlir-opt | Inlines these functions into the kernel. | Requires `IncludeMLIRFunctions`. It is the key ingredient for GPUs kernels, i.e. they need this flag. |
 | `LowerAffineToScf()` | mlir-opt | Lowers affine constructs. | Never enable it yourself; it is added automatically in front of the inliner. |

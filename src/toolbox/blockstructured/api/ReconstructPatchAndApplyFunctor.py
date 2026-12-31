@@ -96,9 +96,7 @@ class ReconstructPatchAndApplyFunctor(ReconstructPatchWithHalo):
     if operation_name==ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
       d = {}
       self._add_action_set_entries_to_dictionary(d)
-      result  = self._Template_TouchCellFirstTime_Preamble.format(**d)
-      result += self._Template_TouchCellFirstTime_Fill_Patch.format(**d)
-      result += self._Template_TouchCellFirstTime_Fill_Halos.format(**d)
+      result  = self._reconstruction_code(d)
       result += self._Template_TouchCellFirstTime_Core.format(**d)
       result += self._Template_TouchCellFirstTime_Epilogue.format(**d)
       pass

@@ -80,6 +80,10 @@ class SetupSimulationWithUserCodedRefinementCriterion(SetupSimulationOverRegular
     has issued an event. The task therefore repeats as long as the mesh
     changes or the refinement service still holds events.
 
+    The refined region is usually bigger than the region for which the
+    criterion asks, see
+    @ref exahype2_refinement_region "how the refinement region is built up".
+
     """
 
     def __init__(self, solver: Solver, volume_size: float, min_volume_size: float):

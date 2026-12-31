@@ -1,0 +1,23 @@
+// Behaviour of toolbox::loadbalancing::strategies::SpreadOutOnceGridStagnates::finishStep()
+// Regenerate the picture via: dot -Tpng -Gdpi=110 SpreadOutOnceGridStagnates.dot -o SpreadOutOnceGridStagnates.png
+digraph SpreadOutOnceGridStagnates {
+  rankdir=TB; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+
+  sweep  [label="End of mesh sweep\n(finishStep)", fillcolor="#f6dcdc"];
+  state  [label="State is InterRankDistribution?\n(rank 0 only; all other ranks\nswitch to Stagnation immediately)", shape=diamond, fillcolor="#ffffff"];
+  stable [label="Mesh stable?\nNo vertex refining, no refinement triggered\n(global statistics)", shape=diamond, fillcolor="#ffffff"];
+  n      [label="trees per rank = min(\n  cells / minTreeSize / ranks (at least 1),\n  min(maxTreesPerRank, threads) )", fillcolor="#dde6f3"];
+  split  [label="Tree 0 forks off ranks x trees per rank - 1 trees,\nalways BottomUp, same number of cells each\nAll splits go out in this one sweep", fillcolor="#dde9dd"];
+  stag   [label="State := Stagnation\nStrategy never splits again", fillcolor="#dde9dd"];
+  wait   [label="Do nothing, wait for next sweep", fillcolor="#fbeed5"];
+
+  sweep -> state;
+  state -> stable [label=" yes"];
+  state -> wait   [label=" no"];
+  stable -> n     [label=" yes"];
+  stable -> wait  [label=" no\n(mesh still grows)"];
+  n -> split -> stag;
+  wait -> sweep   [label=" next sweep"];
+}

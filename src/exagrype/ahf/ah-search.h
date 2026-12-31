@@ -22,6 +22,11 @@ struct AHSearchAttempt {
    * precedence over initialRadius and must match the configured lMax.
    */
   std::vector<double> initialCoefficients;
+  /**
+   * Reject a converged surface with less area, e.g. a surface inside the
+   * horizon which a starting sphere converged to. Zero accepts any area.
+   */
+  double minimumArea = 0.0;
 };
 
 /** Continue from a prior reconstructable result using its centre and surface. */
@@ -42,8 +47,9 @@ struct AHSearchAttemptResult {
   std::vector<double> initialCoefficients;
   AHFinderResult result;
   /**
-   * True only when Newton converged, final reconstruction succeeded and the
-   * relative expansion error is within solver.maxRelativeExpansionError.
+   * True only when Newton converged, final reconstruction succeeded, the
+   * relative expansion error is within solver.maxRelativeExpansionError and
+   * the area is at least AHSearchAttempt::minimumArea.
    */
   bool succeeded = false;
   /** Why a converged, reconstructed surface was not accepted; else empty. */
@@ -74,7 +80,8 @@ void ValidateAHSearchOptions(const AHSearchOptions& options);
  * within SpectralNewtonOptions::maxRelativeExpansionError. From a starting
  * sphere that is too large, Newton can converge to a surface that aliasing
  * makes look like a horizon, and the next attempt may still find the real
- * one, so a rejection does not end the search.
+ * one, so a rejection does not end the search. Neither does a surface with
+ * less area than AHSearchAttempt::minimumArea.
  *
  * \dot
  * digraph search {
@@ -88,8 +95,9 @@ void ValidateAHSearchOptions(const AHSearchOptions& options);
  *   attempt -> newton;
  *   newton -> rebuild [label="converged"];
  *   newton -> attempt [label="failed"];
- *   rebuild -> accepted [label="error within bound"];
- *   rebuild -> attempt [label="error above bound,\nor not reconstructable"];
+ *   rebuild -> accepted [label="error within bound,\narea above minimum"];
+ *   rebuild -> attempt [label="error above bound,\narea below minimum,"
+ *     + "\nor not reconstructable"];
  *   attempt -> none [label="none left"];
  * }
  * \enddot

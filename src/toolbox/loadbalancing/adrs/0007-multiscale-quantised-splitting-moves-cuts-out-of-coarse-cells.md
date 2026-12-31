@@ -39,7 +39,7 @@ coarser cell's closure, i.e. no later step can undo what an earlier one has achi
 
 ## Results
 
-Single black hole, `--multiscale-tree-topology`, `meshes/mesh-amr1`. "Shared" counts the cells on levels 0/1
+Single black hole, `--multiscale-tree-topology`, `illustrations/mesh-amr1`. "Shared" counts the cells on levels 0/1
 with the leaves of more than one tree after all passes of `split_tree()`; level 0 is the coarsest.
 
 | trees | tolerance | max/optimum before / now | shared before | shared now |

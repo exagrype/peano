@@ -754,6 +754,9 @@ class SpawnTaskActionSet(ActionSet):
     def get_attributes(self):
         return self.action_set.get_attributes()
 
+    def construct_kernels(self, output):
+        self.action_set.construct_kernels(output)
+
     def get_includes(self):
         return (
             self.action_set.get_includes()

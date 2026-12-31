@@ -213,6 +213,9 @@ def _translate(
       per wrapped action set. If the cell's task labels hold valid task
       numbers, it waits for the tasks, returns the numbers to the task
       enumerator and resets the labels to NoNumber=-1.
+      @ref peano4.api.taskgraph.Graph.Graph.prune_transitive_dependencies()
+      then combines the cousins of a consumer and drops the waits which other
+      waits imply.
     - All other events of the wrapped action sets remain within the
       producer.
 
@@ -311,6 +314,7 @@ def _translate(
         )
         if _spawn_tasks(split_tasks, task_labels) > 0:
             peano_project.datamodel.add_cell(task_labels)
+            producer_consumer_graph.prune_transitive_dependencies()
 
     non_fusable_task_pairs = [
         (producer, consumer) for _, producer, consumer in split_tasks
@@ -567,6 +571,57 @@ def _merge_two_tasks(first: Task, last: Task) -> Task:
     return merged
 
 
+def _depends_on(task: Task, other: Task) -> bool:
+    """!
+
+    True if task depends on other, directly or through other tasks
+
+    @param task: peano4.api.taskgraph.Task
+    @param other: peano4.api.taskgraph.Task
+
+    """
+    return any(
+        dependency is other or _depends_on(dependency, other)
+        for dependency in task.dependencies
+    )
+
+
+def _move_marks_to_merged_task(graph: Graph, first: Task, last: Task, merged: Task):
+    """!
+
+    Let each task which may share a traversal with first or last share it with
+    the merged task. @ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._merge_chains()
+
+    A task which depends on first or last but does not name it keeps its
+    marks, as the merged task stands for both. A task which does not depend on
+    one of the two needs nothing from it. Has to run before the dependencies
+    are redirected to the merged task.
+
+    ## Arguments:
+
+    @param graph: peano4.api.taskgraph.Graph
+      The graph holding the tasks whose marks are updated.
+
+    @param first: peano4.api.taskgraph.Task
+      The first of the two merged tasks.
+
+    @param last: peano4.api.taskgraph.Task
+      The second of the two merged tasks.
+
+    @param merged: peano4.api.taskgraph.Task
+      The task which replaces first and last.
+
+    """
+    for task in graph.tasks:
+        marked = [part for part in (first, last) if part in task.fusable_predecessors]
+        if marked and all(
+            part in marked or not _depends_on(task, part) for part in (first, last)
+        ):
+            task.fusable_predecessors = [
+                p for p in task.fusable_predecessors if p not in marked
+            ] + [merged]
+
+
 def _merge_chains(graph: Graph) -> Graph:
     """!
 
@@ -590,10 +645,12 @@ def _merge_chains(graph: Graph) -> Graph:
     edge that skips a task would else prevent a merge. It then merges A and
     B if
 
-    - A is the only task which B depends on, and B is the only task which
-      depends on A. Otherwise, other tasks would have to wait for the merged
-      task, though they only depend on A or B, or the merged task would have to
-      wait for more than A or B waited for;
+    - A is the only task which B depends on. Otherwise, the merged task would
+      have to wait for more than A waited for. Other tasks may depend on A,
+      too: They wait for the merged task then, i.e. also for B, but B's task
+      follows right after A's one and A's consumer had to wait anyway.
+      Requiring B to be the only successor of A would keep a kernel such as
+      the maximum eigenvalue in a producer of its own, which costs a traversal;
     - both tasks would be split into producer and consumer
       (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._can_be_split_and_merged()),
       and the merged task is still a task which exclusively writes cell
@@ -603,7 +660,16 @@ def _merge_chains(graph: Graph) -> Graph:
       In the merged task it would hence run while the body of A runs, though
       it used to run after A has terminated. Plain action sets of A are fine.
 
-    The merge repeats, i.e. a chain A->B->C becomes one task. Data is merged
+    The merge repeats, i.e. a chain A->B->C becomes one task. If several tasks
+    depend on A only, they are merged one after the other, and their spawned
+    tasks run one after the other, too.
+
+    Marks on a task C
+    (@ref peano4.api.taskgraph.Task.Task.may_share_traversal_with()) move to the
+    merged task if C names A or B and also names each of the two it depends on.
+    The merged task itself carries no marks.
+
+    Data is merged
     such that the merged task loads what A loads and stores what B stores
     (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._merge_access()).
     Faces and vertices are only read, i.e. B reads them when A is spawned, which
@@ -622,23 +688,20 @@ def _merge_chains(graph: Graph) -> Graph:
         copy_of_task.dependencies = [
             copies.get(dependency, dependency) for dependency in task.dependencies
         ]
+        copy_of_task.fusable_predecessors = [
+            copies.get(marked, marked) for marked in task.fusable_predecessors
+        ]
     result = Graph()
     result.tasks = list(copies.values())
-    result.remove_redundant_edges()
 
     merged_something = True
     while merged_something:
         merged_something = False
+        result.remove_redundant_edges()
         for last in result.tasks:
             if len(last.dependencies) != 1 or last.dependencies[0] not in result.tasks:
                 continue
             first = last.dependencies[0]
-            if [
-                task
-                for task in result.tasks
-                if any(dependency is first for dependency in task.dependencies)
-            ] != [last]:
-                continue
             if not (
                 _can_be_split_and_merged(first)
                 and _can_be_split_and_merged(last)
@@ -648,11 +711,14 @@ def _merge_chains(graph: Graph) -> Graph:
             merged = _merge_two_tasks(first, last)
             if not _exclusively_writes_cell_data(merged):
                 continue
+            _move_marks_to_merged_task(result, first, last, merged)
             for task in result.tasks:
-                task.dependencies = [
-                    merged if dependency is last else dependency
-                    for dependency in task.dependencies
-                ]
+                task.dependencies = list(
+                    dict.fromkeys(
+                        merged if dependency in (first, last) else dependency
+                        for dependency in task.dependencies
+                    )
+                )
             result.tasks[result.tasks.index(first)] = merged
             result.tasks.remove(last)
             merged_something = True
@@ -702,6 +768,13 @@ def _split_cell_tasks(graph: Graph):
     result = Graph()
     for task in graph.tasks:
         producer = producer_of_task[task]
+        # The marks name tasks of the incoming graph. A task runs after the
+        # consumer of a split predecessor, i.e. this is what it may share a
+        # traversal with
+        producer.fusable_predecessors = [
+            consumer_of_task.get(marked, producer_of_task.get(marked, marked))
+            for marked in task.fusable_predecessors
+        ]
         for dependency in task.dependencies:
             # Depend on whatever finishes the dependency: its consumer if
             # it has been split, otherwise the (copied) task itself

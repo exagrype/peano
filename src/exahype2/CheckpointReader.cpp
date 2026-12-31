@@ -244,28 +244,31 @@ void exahype2::CheckpointReader::createRefinementEvents() {
     if (level < 2) {
       continue;
     }
-    Key parent;
-    parent[Dimensions] = level - 1;
-    for (int d = 0; d < Dimensions; d++) {
-      parent[d] = key[d] / 3;
+    // The parent and all of its ancestors below the root
+    Key ancestor = key;
+    while (ancestor[Dimensions] >= 2) {
+      ancestor[Dimensions]--;
+      for (int d = 0; d < Dimensions; d++) {
+        ancestor[d] /= 3;
+      }
+      parents.insert(ancestor);
     }
-    parents.insert(parent);
   }
 
   for (const auto& parent : parents) {
     tarch::la::Vector<Dimensions, double> parentH;
-    tarch::la::Vector<Dimensions, double> middleThirdOffset;
+    tarch::la::Vector<Dimensions, double> parentOffset;
     for (int d = 0; d < Dimensions; d++) {
       parentH(d
       ) = _domainSize(d)
           * std::pow(3.0, -static_cast<double>(parent[Dimensions]));
-      middleThirdOffset(d
-      ) = _domainOffset(d) + parent[d] * parentH(d) + parentH(d) / 3.0;
+      parentOffset(d
+      ) = _domainOffset(d) + parent[d] * parentH(d);
     }
     _refinementEvents.push_back(peano4::grid::GridControlEvent(
       peano4::grid::GridControlEvent::RefinementControl::Refine,
-      middleThirdOffset,
-      parentH / 3.0,
+      parentOffset,
+      parentH,
       parentH,
       parentH
     ));

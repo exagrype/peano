@@ -11,9 +11,87 @@ new features, please consult the respective components, packages, extensions
 and toolboxes.
 
 
-# Build environment
+<!--
+Note for agents (and humans) who change Peano: This page has to stay up to
+date. If anything it describes changes (build systems, configure/CMake flags,
+code generator, third-party tools, ...), update or remove the affected entry in
+the same change. The table of contents below is maintained by hand: whenever you
+add, remove, rename or move a section or an entry, update it, too. Each section
+carries a {#faq_...} label and each entry an @anchor faq_... which it refers to.
+-->
 
-- ***How can I switch between the different build systems?***
+<b>Table of contents</b>
+
+- @ref faq_build "Build environment"
+  - @ref faq_switch_build_system "How can I switch between the different build systems?"
+  - @ref faq_find_peano "How does the code generator find Peano if I generate code into another directory?"
+  - @ref faq_build_autotools "Autotools"
+    - @ref faq_configure_fails "configure fails"
+    - @ref faq_invalid_configuration "configure reports an invalid configuration (machine not recognized)"
+  - @ref faq_build_cmake "CMake"
+    - @ref faq_ccache_permission "CCACHE yields 'Permission Denied' in a Docker container on MacOS"
+- @ref faq_compilation "Compilation"
+  - @ref faq_compilation_cpp "Generic C++ issues"
+    - @ref faq_gcc_changes_meaning "GCC: declaration changes meaning of SieveParticles"
+    - @ref faq_float_control "pragma float_control is illegal when except is enabled"
+    - @ref faq_unknown_attribute "Warnings about unknown attributes"
+    - @ref faq_cpp_version "My C++ version is too old"
+    - @ref faq_align_val_t "align_val_t is not a member of std"
+    - @ref faq_scoped_enumeration "Scoped enumeration types are a C++11 feature"
+    - @ref faq_filesystem "Name followed by '::' must be a class or namespace name"
+    - @ref faq_attribute_optimize "Complaints about the unknown attribute optimize"
+    - @ref faq_array_new "Array new cannot have initialization arguments"
+  - @ref faq_compilation_vendor "Vendor-specific toolchains"
+    - @ref faq_nvidia_configure "configure fails for the NVIDIA compiler"
+  - @ref faq_compilation_openmp "OpenMP"
+    - @ref faq_openmp_errors "Errors once OpenMP multithreading is enabled"
+    - @ref faq_intel_openmp "Intel OpenMP: undefined reference to __kmpc_omp_taskwait_deps_51"
+  - @ref faq_compilation_sycl "SYCL"
+    - @ref faq_fsycl "The compiler terminates once I enable -fsycl"
+  - @ref faq_compilation_third_party "Third-party tools"
+    - @ref faq_hdf5 "My application does not compile although Peano is configured with HDF5"
+    - @ref faq_consteval_chrono "Call to consteval function in chrono is not a constant expression"
+- @ref faq_linking "Linking"
+  - @ref faq_link_tutorials "Linking fails for the tutorials"
+  - @ref faq_link_tbb "The linker complains about a missing tbb"
+  - @ref faq_link_fortran "Undefined references once I use Fortran"
+  - @ref faq_link_order "Missing routines from the technical architecture (library order)"
+  - @ref faq_link_icpx "Linking fails for Intel icpx compilers"
+- @ref faq_runtime "Runtime"
+  - @ref faq_nodetest "My unit tests fail in the NodeTest"
+  - @ref faq_runtime_memory "Memory"
+  - @ref faq_runtime_sycl "SYCL"
+    - @ref faq_sycl_ls "sycl-ls shows OpenCL devices instead of Level Zero"
+    - @ref faq_sycl_jit "The JIT compiler crashes due to the FPGA emulation device"
+- @ref faq_python "Python"
+  - @ref faq_import_peano4 "import peano4 is not found"
+  - @ref faq_formatting "The formatting script yields error messages"
+- @ref faq_performance "Performance analysis"
+  - @ref faq_tools_no_insight "Performance tools do not provide meaningful insight"
+  - @ref faq_tools_mapping "It is tricky to map performance data onto user code"
+  - @ref faq_tools_too_much_data "Performance tools yield too much data"
+- @ref faq_external_tools "External tools"
+  - @ref faq_doxygen_preformatted "doxygen shows documentation as preformatted code"
+  - @ref faq_intel_tools_invalid "Intel tools yield invalid results"
+  - @ref faq_otter "I struggle to configure Peano 4 with Otter"
+  - @ref faq_pvpython "pvpython does not find jinja2 and other Python packages"
+  - @ref faq_pyvista_jupyter "paraview/pyvista is missing in my Jupyter notebook"
+  - @ref faq_paraview_glibc "paraview gives me a glibc error"
+- @ref faq_debugging "Debugging"
+  - @ref faq_no_log "I can't see my log/trace statements"
+  - @ref faq_gdb_format "gdb says 'not in executable format'"
+- @ref faq_mpi "MPI troubleshooting"
+  - @ref faq_mpi_malloc "My code crashes unexpectedly with malloc/free errors"
+  - @ref faq_mpi_timeouts "I run into timeouts with more and more ranks"
+  - @ref faq_mpi_parallelisation "Parallelisation"
+    - @ref faq_temporarily_adaptive "Why do I (temporarily) get an adaptive grid although I specify a regular one?"
+    - @ref faq_extrapolate_data "Why do some load balancing schemes report that they have to extrapolate data?"
+    - @ref faq_mpi_tags "What do certain MPI message tags mean?"
+
+
+# Build environment {#faq_build}
+
+- @anchor faq_switch_build_system ***How can I switch between the different build systems?***
 
 The code generator always favours autotools. I.e. if an autotools build is present, the code generator chooses to use autotools.
 The environment variable `PEANO_CMAKE_BUILD_DIR` can be set to point to a CMake build folder.
@@ -22,9 +100,21 @@ simply setting the flag `PEANO_CMAKE_BUILD_DIR` to one particular build folder t
 Unsetting the environment variable allows to switch back to autotools.
 If only one of the build systems has been configured, the code generator will choose the one present.
 
-## Autotools
+- @anchor faq_find_peano ***How does the code generator find Peano if I generate code into another directory?***
 
-- ***configure fails with ...*** Before you start
+You hand in Peano's root directory, e.g. through `set_Peano4_installation()`.
+A relative path is first searched for relative to the output directory, as this is
+where `make` reads the generated build files. If there is no configured Peano
+there, the path is searched for relative to the directory from which you call the
+Python script. In this case, the build files hold the absolute path. The
+environment variables `PEANO_SRC_ROOT_DIR` and `PEANO_CMAKE_BUILD_DIR` follow the
+same rules. Other relative paths which you add to the Makefile, e.g. through
+`add_cpp_file()` or `add_header_search_path()`, are always relative to the output
+directory.
+
+## Autotools {#faq_build_autotools}
+
+- @anchor faq_configure_fails ***configure fails with ...*** Before you start
   any further investigation, update to the latest version of the autotools,
   ensure your configure script suits this version, and rerun the build system
   configuration:
@@ -32,7 +122,7 @@ If only one of the build systems has been configured, the code generator will ch
        autoreconf --install
        libtoolize; aclocal; autoconf; autoheader; cp src/config.h.in .; automake --add-missing
 
-- ***checking host system type... Invalid configuration `./configure': machine `./configure-unknown' not recognized*** We got this
+- @anchor faq_invalid_configuration ***checking host system type... Invalid configuration `./configure': machine `./configure-unknown' not recognized*** We got this
   recently on a number of new Linux installations. In this case, adding
   
        --build=x86_64 --host=x86_64
@@ -42,9 +132,9 @@ If only one of the build systems has been configured, the code generator will ch
 
 
 
-## CMake
+## CMake {#faq_build_cmake}
 
-- ***Why am I seeing "Permission Denied" errors when using CCACHE in a Docker container on MacOS?***
+- @anchor faq_ccache_permission ***Why am I seeing "Permission Denied" errors when using CCACHE in a Docker container on MacOS?***
 
 This error is common when using CCACHE in Docker containers on macOS due to how Docker handles file permissions in mounted volumes.
 CCACHE requires write access to its cache directory, but MacOS and Docker can have mismatched UID/GID (user and group IDs),
@@ -58,11 +148,11 @@ in the CMake configuration.
 
 
 
-# Compilation
+# Compilation {#faq_compilation}
 
-## Generic C++ issues
+## Generic C++ issues {#faq_compilation_cpp}
 
-- ***With GCC I get***
+- @anchor faq_gcc_changes_meaning ***With GCC I get***
 
              ParticleSet.h:71:9: error: declaration of 'using SieveParticles = class toolbox::particles::SieveParticles<T>' changes meaning of 'SieveParticles' [-fpermissive]
              71 |   using SieveParticles = SieveParticles<T>;
@@ -74,7 +164,7 @@ in the CMake configuration.
   However, it seems that LLVM has no issue with this code and newer GCCs
   (e.g. from 13.3.0 onwards) have no issue with this code.             
  
-- ***The translation fails with the error***
+- @anchor faq_float_control ***The translation fails with the error***
 
             '#pragma float_control(precise, off)' is illegal when except is enabled
 
@@ -85,7 +175,7 @@ in the CMake configuration.
   
 
   
-- ***My compiler yields warnings of the type***
+- @anchor faq_unknown_attribute ***My compiler yields warnings of the type***
 
             ./peano4/grid/GridTraversalEvent.h:161:7: warning: unknown attribute 'compress' ignored [-Wunknown-attributes]
             [[clang::pack]]  std::bitset<TwoPowerD>   _hasBeenRefined;
@@ -96,7 +186,7 @@ in the CMake configuration.
              
   eliminates the warnings.
 
-- ***My C++ version is too old***
+- @anchor faq_cpp_version ***My C++ version is too old***
   Try to rerun configure with
 
               CXXFLAGS=-std=c++20
@@ -128,7 +218,7 @@ in the CMake configuration.
 
 
 
-- ***My compiler reports***
+- @anchor faq_align_val_t ***My compiler reports***
 
                       tarch/multicore/multicore.cpp:13:19: error: `align_val_t` is not a member of `std`
                       13 |  return new (std::align_val_t(Alignment)) double[size];
@@ -137,13 +227,13 @@ in the CMake configuration.
   See remarks above.
 
 
-- ***My compiler yields errors like***
+- @anchor faq_scoped_enumeration ***My compiler yields errors like***
 
                      `warning \#3191: scoped enumeration types are a C++11 feature`
 
   Your compiler seems not to have C++11 (or, newer) enabled by default. See remarks above.
 
-- ***My compiler fails with***
+- @anchor faq_filesystem ***My compiler fails with***
  
                      "tarch/plotter/griddata/unstructured/vtk/VTKBinaryFileWriter.cpp", line 42: error: name followed by "::" must be a class or namespace name
                      if (not std::filesystem::exists(indexFileName + ".pvd"))
@@ -151,7 +241,7 @@ in the CMake configuration.
   We have seen this error with GCC if the supported C++ generation is too old.
   See remarks above.
 
-- ***My compiler terminates with complaints about optimize*** We have seen this
+- @anchor faq_attribute_optimize ***My compiler terminates with complaints about optimize*** We have seen this
   issue notably on macOS with CLANG replacing GCC:
  
                      error: unknown attribute 'optimize' ignored*
@@ -161,14 +251,14 @@ in the CMake configuration.
   @ref page_compiler_specific_settings_home "compiler-specific settings". Ensure that
   the flag ```CompilerCLANG``` is enabled and used.
 
-- ***My compiler fails with ```array 'new' cannot have initialization arguments```***
+- @anchor faq_array_new ***My compiler fails with ```array 'new' cannot have initialization arguments```***
   All-time classic with many compilers: Add ```--std=c++23``` to your CXXFLAGS 
   and the issue should be gone.
   
    
-## Vendor-specific toolchains
+## Vendor-specific toolchains {#faq_compilation_vendor}
 
-- ***configure fails for the NVIDIA compiler*** For NVIDIA, we have to make CXX
+- @anchor faq_nvidia_configure ***configure fails for the NVIDIA compiler*** For NVIDIA, we have to make CXX
   and CC point to the C++ compiler, as both are passed the same
   arguments by configure, which are actually only understood by the C++ version.
   So please ensure that both flags delegate to nvc++.
@@ -185,12 +275,12 @@ in the CMake configuration.
   for the NVIDIA toolchain, which might be of further help.
 
 
-## OpenMP 
+## OpenMP {#faq_compilation_openmp}
 
-- ***My compiler terminates with errors when I enable OpenMP multithreading***
+- @anchor faq_openmp_errors ***My compiler terminates with errors when I enable OpenMP multithreading***
   Make sure that you are using a compiler with OpenMP 5.0 support, such as GCC 9.x.
 
-- ***With Intel's OpenMP, we get the following error***
+- @anchor faq_intel_openmp ***With Intel's OpenMP, we get the following error***
 
                  /nobackup/frmh84/Peano/src/libTarch_debug.a(libTarch_debug_a-Tasks.o): In function `tarch::multicore::native::spawnTask(tarch::multicore::Task*, std::set<int, std::less<int>, std::allocator<int> > const&, int const&)':
                  /nobackup/frmh84/Peano/src/tarch/multicore/omp/Tasks.cpp:275: undefined reference to `__kmpc_omp_taskwait_deps_51'
@@ -200,15 +290,15 @@ in the CMake configuration.
   
   
 
-## SYCL
+## SYCL {#faq_compilation_sycl}
 
-- ***My compiler terminates (often in autotools setup phase) once I enable -fsycl ***
+- @anchor faq_fsycl ***My compiler terminates (often in autotools setup phase) once I enable -fsycl ***
   This happens if you add ```CXXFLAGS=-fsycl``` and the autotools try to enable the 
   default C compiler with this flag. To fix it, set ```CC=icpx``` to the C++ compiler, too.
 
-## Third-party tools
+## Third-party tools {#faq_compilation_third_party}
 
-- ***I configured Peano with HDF5, but my application (experiment or benchmark) will not compile***
+- @anchor faq_hdf5 ***I configured Peano with HDF5, but my application (experiment or benchmark) will not compile***
   The application will parse the configure call used by Peano to feed its
   Makefile. To get
   the correct flags for HDF5 support for your experiment, you might want to add
@@ -225,7 +315,7 @@ in the CMake configuration.
   scripts.
 
 
-- ***My compiler stops with***
+- @anchor faq_consteval_chrono ***My compiler stops with***
 
                 /apps/developers/compilers/gcc/13.2/1/default/lib/gcc/x86_64-pc-linux-gnu/13.2.0/../../../../include/c++/13.2.0/chrono:2320:48: error: call to consteval function 'std::chrono::hh_mm_ss::_S_fractional_width' is not a constant expression
                 static constexpr unsigned fractional_width = {_S_fractional_width()};
@@ -233,15 +323,15 @@ in the CMake configuration.
   We have seen this with too ***new*** C++ standard libs such as the version 13.2.
   Use an older one such as 11.2.
 
-# Linking
+# Linking {#faq_linking}
 
-- ***The linking fails for the tutorials even though I've followed all instructions***
+- @anchor faq_link_tutorials ***The linking fails for the tutorials even though I've followed all instructions***
   Almost always, this is due to missing packages. You have to configure your build
   system with ExaHyPE for example to run through ExaHyPE tutorials. Return to your
   root directory (autotools) or build directory (CMake), and rerun configure (autotools)
   or ccmake (CMake) picking all packages required.
 
-- ***My linker complains about a missing tbb, even though I do not use Intel's TBB***
+- @anchor faq_link_tbb ***My linker complains about a missing tbb, even though I do not use Intel's TBB***
   Intel has donated TBB to the open source community and Clang, for example, uses
   it internally to realise its OpenMP scheduler. Unfortunately, the integration
   is sometimes not mature, i.e. the compiler then does not automatically add
@@ -251,7 +341,7 @@ in the CMake configuration.
 
   and you should be fine.
 
-- ***If I use Fortran as well, I get errors alike***
+- @anchor faq_link_fortran ***If I use Fortran as well, I get errors alike***
 
 
                    undefined reference to for_stop_core
@@ -265,7 +355,7 @@ in the CMake configuration.
   I think this is a flaw. They belong into the configuration not into your
   Python script.
 
-- ***The linker complains about some routines/classes from the technical
+- @anchor faq_link_order ***The linker complains about some routines/classes from the technical
   architectures, but they are definitely there***
   GCC/C++ is extremely sensitive when it comes to the order of the libraries
   used. You might have to edit your makefile manually to get a valid
@@ -278,7 +368,7 @@ in the CMake configuration.
   So the link order is high-level extensions, toolboxes, core, tarch.
   The Makefile which is generated by the Python API should follow this convention.
 
-- ***Linking fails for Intel icpx compilers***
+- @anchor faq_link_icpx ***Linking fails for Intel icpx compilers***
   When encountering linker errors such as 
   
                 undefined reference to __kmpc_omp_taskwait_deps_51
@@ -287,9 +377,9 @@ in the CMake configuration.
   you are probably not using the new -fiopenmp flag. Make sure to pass -fiopenmp to your configuration
   instead of -fopenmp.
 
-# Runtime
+# Runtime {#faq_runtime}
 
-  - ***My unit tests fail in the NodeTest***. We have found that GCC's
+  - @anchor faq_nodetest ***My unit tests fail in the NodeTest***. We have found that GCC's
     STL is buggy (confirmed in version 9.3.0), although we do not know if this bug
     is found within the unordered_set, the bitset or the
     pair implementation. Anyway, a newer version of GCC (12 for example)
@@ -297,71 +387,94 @@ in the CMake configuration.
     you might have to manually load a newer GNU version after you've loaded your
     core compiler.
 
-## SYCL
+## Memory {#faq_runtime_memory}
 
-  - ***sycl-ls show OpenCL devices instead of Level Zero (Intel PVC)*** 
+  - ***My code runs out of memory permanently*** 
+    Peano pools memory by default, i.e. it tries to keep memory as long as possible
+    and not to bother the operating system. By default, it relies on the C++ PMR
+    memory management classes. Peano also offers its own, manual class which is
+    slightly slower yet yields a smaller memory overhead, i.e. it recycles memory
+    more aggressively than its C++ cousin. Activate it through 
+  
+                -DUseManualMemoryPoolManagerForHost
+                
+    The manual pool brings down the memory footpring to 30%-50% in some of our experiments.
+  
+  - ***My code crashes due to misalignment***
+    Peano's memory manager use a certain default alignment set by @ref AlignmentOnHeap.
+    This variable stems from the compiler specific settings, i.e. might be different for
+    each machine and toolchain used. If you don't want to alter it within the header there,
+    you can always redefine it via
+    
+                -DAlignmentOnHeap=32
+                
+    or you can disable the alignment alltogether through 
+    
+                -DnoAlignmentOnHeap
+
+  
+## SYCL {#faq_runtime_sycl}
+
+  - @anchor faq_sycl_ls ***sycl-ls show OpenCL devices instead of Level Zero (Intel PVC)*** 
     This can happen if the following environment variable was set 
     
                       ZET_ENABLE_PROGRAM_DEBUGGING=1
                       
     Simply unset it to fix the issue.
 
-  - The JIT compiler crashes due to the FPGA emulation device on our cluster (NCC). If this happens on
+  - @anchor faq_sycl_jit The JIT compiler crashes due to the FPGA emulation device on our cluster (NCC). If this happens on
     your machine, try putting SYCL_DEVICE_FILTER=gpu before the command to run the benchmark.
 
 
-# Python
+# Python {#faq_python}
 
-- *** `import peano4` yields not found error***. You haven't set your
+- @anchor faq_import_peano4 ***import peano4 yields not found error***. You haven't set your
     `PYTHONPATH` properly. Ensure that it points to Peano's python
     subdirectory. So use something similar to
 
-             export PYTHONPATH=~/git/Peano/python
+             export PYTHONPATH=~/git/Peano/python/src
 
-    Peano 4 is currently transitioning to a scheme, where the Python code is 
-    held next to the C++ sources in api subdirectories. As such, it might be 
-    necessary to add the src path to the Python path, too:
+    However, we do recommend that you use a Python environment as suggested by
+    the @ref page_installation_home page.
 
-             export PYTHONPATH=~/git/Peano/python:~/git/Peano/src
-
-- ***The formatting scripts yields error messages***. Remove the .formatting_python_env 
+- @anchor faq_formatting ***The formatting scripts yields error messages***. Remove the .formatting_python_env 
   directory and re-run the format.py script. Sometimes, errors can occur if the
   system python libraries get updated or the user has altered their pythonpath 
   (which is why the PYTHONPATH variable is best left unmodified.) 
   Removing the .formatting_python_env dir will prompt format.py to re-install all it needs.
 
 
-# Performance analysis
+# Performance analysis {#faq_performance}
 
-- ***The Intel/NVIDIA/Score-P/... tools do not provide meaningful insight*** Read through
+- @anchor faq_tools_no_insight ***The Intel/NVIDIA/Score-P/... tools do not provide meaningful insight*** Read through
   the vendor-specific @ref page_compiler_specific_settings_home "supercomputer/tool remarks"
   and pick the vendor-specific built toolchain.
   
-- ***The tools yield meaningful data but it is tricky to map them onto actual user code*** Switch
+- @anchor faq_tools_mapping ***The tools yield meaningful data but it is tricky to map them onto actual user code*** Switch
   to the @ref page_architecture_home "statistics flavour of Peano" and rebuild and also 
   ensure that the -g flag is active for all builds. 
 
-- ***The Intel/NVIDIA tools yield too much data*** First, pick the
+- @anchor faq_tools_too_much_data ***The Intel/NVIDIA tools yield too much data*** First, pick the
   \ref page_compiler_specific_settings_home "vendor-specific toolchain" fitting to your system/compiler. After that,
   amend your log filter. See \ref tarch_logging for more info. Peano's log filters
   both apply to terminal output and performance data output.
 
   
-# External tools
+# External tools {#faq_external_tools}
 
-- ***doxygen shows a lot of code as if it were preformatted (source) code, even though it should be proper class/function documentations*** This
+- @anchor faq_doxygen_preformatted ***doxygen shows a lot of code as if it were preformatted (source) code, even though it should be proper class/function documentations*** This
   is a known bug in Doxygen. Update to a newer version of the tool (at least 1.9.7) from
   <a href="https://www.doxygen.nl/files">https://www.doxygen.nl/files</a> and you should
   be fine.
 
-- ***The Intel performance and correctness tools yield invalid or messed-up results*** Ensure
+- @anchor faq_intel_tools_invalid ***The Intel performance and correctness tools yield invalid or messed-up results*** Ensure
   you have built your code with 
   
                      -DTBB_USE_ASSERT -DTBB_USE_THREADING_TOOLS.
                      
   Please consult the vendor-specific \ref page_compiler_specific_settings_home	 "supercomputer/tool remarks"
 
-- ***I struggle to configure Peano 4 with Otter*** First, ensure you
+- @anchor faq_otter ***I struggle to configure Peano 4 with Otter*** First, ensure you
   add --with-otter to your configure call. If the configure fails,
   run through the following checks one by one:
   -  Ensure that you have added
@@ -384,14 +497,14 @@ in the CMake configuration.
 
     as the checks otherwise will fail.
 
-- ***pvpython does not find jinja2 and other Python packages***
+- @anchor faq_pvpython ***pvpython does not find jinja2 and other Python packages***
   On some systems, pvpython seems to overwrite/redefine the Python package
   paths. That means, you manually have to add them to the PYTHONPATH
   before you invoke pvpython. I do so through
  
                     export PYTHONPATH=../Peano/python:/usr/lib/python3/dist-packages
 
-- ***paraview/pyvista is not there in my Jupyter notebook even though I have installed it***
+- @anchor faq_pyvista_jupyter ***paraview/pyvista is not there in my Jupyter notebook even though I have installed it***
   Some Jupyter notebooks seem to fire up their own Python environment. You
   can always type in
 
@@ -409,7 +522,7 @@ in the CMake configuration.
   If <code>.venv</code> does not exist yet or <code>activate</code> fails, @ref page_installation_home "set it up first (section Python Configuration of the installation page)".
   </div>
 
--- ***paraview gives me a glibc error*** similar to 
+-- @anchor faq_paraview_glibc ***paraview gives me a glibc error*** similar to 
 
    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         Fatal glibc error: malloc.c:2599 (sysmalloc): assertion failed: (old_top == initial_top (av) && old_size == 0) || ((unsigned long) (old_size) >= MINSIZE && prev_inuse (old_top) && ((unsigned long) old_end & (pagesize - 1)) == 0)
@@ -419,9 +532,9 @@ in the CMake configuration.
    happens on Ubuntu if your libc is version 2.35 or higher. The only fix that I have
    found so far is downloading Paraview as source and to recompile it locally.
 
-# Debugging
+# Debugging {#faq_debugging}
 
-- ***I can't see my log/trace statements.*** There's a whole set of
+- @anchor faq_no_log ***I can't see my log/trace statements.*** There's a whole set of
   things that can go wrong.
   
   -   Check that your log filter specifies the class name. For efficiency
@@ -463,7 +576,7 @@ in the CMake configuration.
 
       into your code and see which entries it does enlist.
 
-- ***gdb says "not in executable format: file format not recognized"***.
+- @anchor faq_gdb_format ***gdb says "not in executable format: file format not recognized"***.
   automake puts the actual executable into a .libs directory and
   creates bash scripts invoking those guys. Change into .libs and
   run gdb directly on the executable. Before you do so, ensure that
@@ -472,9 +585,9 @@ in the CMake configuration.
   library path should point to that subdirectory.
 
 
-# MPI troubleshooting
+# MPI troubleshooting {#faq_mpi}
 
-- ***My code crashes unexpectedly with malloc/free errors***. Please
+- @anchor faq_mpi_malloc ***My code crashes unexpectedly with malloc/free errors***. Please
   rerun your code with Intel MPI and the flag 
   
                      -check_mpi
@@ -484,14 +597,14 @@ in the CMake configuration.
   seem not be supported properly. Using MUST as MPI correctness checker might
   help you further.
 
-- ***With more and more ranks, I suddenly run into timeouts***. Peano has a
+- @anchor faq_mpi_timeouts ***With more and more ranks, I suddenly run into timeouts***. Peano has a
   built-in timeout detection which you can alter by changing the
   timeout threshold. 
   
-Parallelisation
+Parallelisation {#faq_mpi_parallelisation}
 ---------------
 
--   **Why do I (temporarily) get an adaptive grid even though I specify
+- @anchor faq_temporarily_adaptive **Why do I (temporarily) get an adaptive grid even though I specify
     a regular one?** This phenomenon arises if your adaptive refinements
     and (dynamic) load balancing happen at the same time. Load balancing
     is realised by transfering a whole tree part (subpartition
@@ -512,7 +625,7 @@ Parallelisation
     decide to ignore it---at least for one grid sweep.
 
 
--   **Why do some load balancing schemes report that they have to
+- @anchor faq_extrapolate_data **Why do some load balancing schemes report that they have to
     extrapolate data?** A typical message you get is "global number of
     cells lags behind local one. ..."' Most of my toolbox load balancing
     relies on asynchronous (non-blocking) collectives to gather
@@ -526,7 +639,7 @@ Parallelisation
     meanwhile has refined once more and multiply the global cell count
     with @f$ 3^d @f$.
   
--   **I get a timeout but  claims that there are still messages in the
+- @anchor faq_mpi_tags **I get a timeout but  claims that there are still messages in the
     MPI queue. How do I know what certain MPI messages tags mean?** All
     tags used in  are registered through the operation
     tarch::mpi::Rank::reserveFreeTag(). If you translate with any

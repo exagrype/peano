@@ -9,6 +9,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -147,6 +149,43 @@ void TestConvergedSurfaceRejectedAboveExpansionBound() {
   assert(result.horizon->relativeExpansionError == error[0]);
 }
 
+// A converged surface with less area than the attempt's minimumArea is
+// rejected with a reason, and the search moves on to the next attempt. The
+// horizon of a single puncture of mass 1 has the area 16 pi.
+void TestConvergedSurfaceRejectedBelowMinimumArea() {
+  const GridData grid =
+    MakeBrillLindquistGrid(BrillLindquist::single(1.0), 1.0, 20);
+  AHSearchOptions options;
+  options.lMax = 2;
+  options.interpolation = {
+    .method = CartesianToSurfaceMethod::RadiusWeightedPolynomial,
+    .polynomialDegree = 3,
+    .supportRadius = 0.3};
+  options.attempts = {{{0.0, 0.0, 0.0}, 0.7}};
+  const AHSearchResult alone = FindApparentHorizon(grid, options);
+  assert(alone.converged);
+  const double area = alone.horizon->area;
+  assert(std::abs(area - 16.0 * std::numbers::pi) < 0.01 * area);
+
+  options.attempts = {
+    {.referencePoint = {0.0, 0.0, 0.0}, .initialRadius = 0.7,
+     .minimumArea = 1.01 * area},
+    {.referencePoint = {0.0, 0.0, 0.0}, .initialRadius = 0.6,
+     .minimumArea = 0.99 * area}};
+  const AHSearchResult result = FindApparentHorizon(grid, options);
+  assert(result.converged);
+  assert(result.successfulAttempt == 1);
+  const AHSearchAttemptResult& rejected = result.attempts[0];
+  assert(rejected.result.solver.converged && rejected.result.surfaceAvailable);
+  assert(!rejected.succeeded);
+  assert(rejected.rejection.find("below the minimum") != std::string::npos);
+  assert(result.attempts[1].succeeded && result.attempts[1].rejection.empty());
+
+  options.attempts.pop_back();
+  const AHSearchResult none = FindApparentHorizon(grid, options);
+  assert(!none.converged && !none.horizon.has_value());
+}
+
 void TestValidation() {
   bool threw = false;
   try { (void)FindApparentHorizon(MakeGrid(), SearchOptions({})); }
@@ -163,6 +202,16 @@ void TestValidation() {
   for (double bound : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
     auto options = SearchOptions({{{0.0, 0.0, 0.0}, 1.3}});
     options.solver.maxRelativeExpansionError = bound;
+    threw = false;
+    try { (void)FindApparentHorizon(MakeGrid(), options); }
+    catch (const std::invalid_argument&) { threw = true; }
+    assert(threw);
+  }
+
+  for (double minimum : {-1.0, std::numeric_limits<double>::quiet_NaN(),
+                         std::numeric_limits<double>::infinity()}) {
+    auto options = SearchOptions({{{0.0, 0.0, 0.0}, 1.3}});
+    options.attempts[0].minimumArea = minimum;
     threw = false;
     try { (void)FindApparentHorizon(MakeGrid(), options); }
     catch (const std::invalid_argument&) { threw = true; }
@@ -458,6 +507,7 @@ int main() {
   exahype2::ccz4::ahf::tests::TestRetryOrderingAndArbitraryCount();
   exahype2::ccz4::ahf::tests::TestAllAttemptsFail();
   exahype2::ccz4::ahf::tests::TestConvergedSurfaceRejectedAboveExpansionBound();
+  exahype2::ccz4::ahf::tests::TestConvergedSurfaceRejectedBelowMinimumArea();
   exahype2::ccz4::ahf::tests::TestValidation();
   exahype2::ccz4::ahf::tests::TestSearchOutput();
   exahype2::ccz4::ahf::tests::TestPhysicalTargetGrouping();

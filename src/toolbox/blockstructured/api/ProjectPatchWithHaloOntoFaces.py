@@ -78,49 +78,16 @@ class ProjectPatchWithHaloOntoFaces(ActionSet):
     return f"""
   logTraceInWith1Argument( "touchCellFirstTime(...)", marker.toString() );
 
-  constexpr int Unknowns            = {self.unknowns};
-  constexpr int DoFsPerAxis         = {self.dofs_per_axis};
-  constexpr int Overlap             = {self.overlap};
-  constexpr int EntriesPerAxisHalo  = DoFsPerAxis + 2 * Overlap;
-
-  // Index of an entry within a face overlap with 2*Overlap entries along the
-  // normal and DoFsPerAxis entries along all other axes
-  auto serialiseOverlapIndex = [](const tarch::la::Vector<Dimensions,int>& overlapCell, int normal) {{
-    int base   = 1;
-    int result = 0;
-    for (int d=0; d<Dimensions; d++) {{
-      result += overlapCell(d) * base;
-      base   *= (d==normal) ? 2*Overlap : DoFsPerAxis;
-    }}
-    return result;
-  }};
-
-  const double* patchWithHalo = fineGridCell{self.patch_with_halo}.value;
-
-  for (int d=0; d<Dimensions; d++) {{
-    dfore(k,DoFsPerAxis,d,0) {{
-      for (int j=0; j<2*Overlap; j++) {{
-        tarch::la::Vector<Dimensions,int> overlapCell = k;
-        overlapCell(d) = j;
-        const int overlapCellSerialised = serialiseOverlapIndex(overlapCell,d);
-
-        // Left/bottom face: entries 0 to 2*Overlap-1 along d of the patch with halo
-        tarch::la::Vector<Dimensions,int> patchCell = k + tarch::la::Vector<Dimensions,int>(Overlap);
-        patchCell(d) = j;
-        int patchCellSerialised = peano4::utils::dLinearised(patchCell,EntriesPerAxisHalo);
-        for (int unknown=0; unknown<Unknowns; unknown++) {{
-          fineGridFaces{self.patch_overlap}(d).value[overlapCellSerialised*Unknowns+unknown] = patchWithHalo[patchCellSerialised*Unknowns+unknown];
-        }}
-
-        // Right/top face: entries DoFsPerAxis to DoFsPerAxis+2*Overlap-1 along d
-        patchCell(d) = DoFsPerAxis + j;
-        patchCellSerialised = peano4::utils::dLinearised(patchCell,EntriesPerAxisHalo);
-        for (int unknown=0; unknown<Unknowns; unknown++) {{
-          fineGridFaces{self.patch_overlap}(d+Dimensions).value[overlapCellSerialised*Unknowns+unknown] = patchWithHalo[patchCellSerialised*Unknowns+unknown];
-        }}
-      }}
-    }}
+  double* faces[2*Dimensions];
+  for (int i=0; i<2*Dimensions; i++) {{
+    faces[i] = fineGridFaces{self.patch_overlap}(i).value;
   }}
+
+  ::toolbox::blockstructured::copyPatchWithHaloOntoFaces(
+    {self.dofs_per_axis}, {self.overlap}, {self.unknowns},
+    fineGridCell{self.patch_with_halo}.value,
+    faces
+  );
 
   logTraceOut( "touchCellFirstTime(...)" );
 """
@@ -135,5 +102,5 @@ class ProjectPatchWithHaloOntoFaces(ActionSet):
 
   def get_includes(self):
     return """
-#include "peano4/utils/Loop.h"
+#include "toolbox/blockstructured/Projection.h"
 """ + self.additional_includes

@@ -29,8 +29,7 @@ tarch::la::DynamicMatrix::DynamicMatrix(
     _cols = lhs._cols * rhs._cols;
 
     _m = tarch::allocateMemory<double>(
-      _rows * _cols,
-      tarch::MemoryLocation::Heap
+      _rows * _cols
     );
 
     for (int lhsRow = 0; lhsRow < lhs._rows; lhsRow++)
@@ -54,7 +53,7 @@ tarch::la::DynamicMatrix::DynamicMatrix(
   _cols(cols),
   _rows(rows),
   _m(nullptr) {
-  _m = tarch::allocateMemory<double>(rows * cols, tarch::MemoryLocation::Heap);
+  _m = tarch::allocateMemory<double>(rows * cols);
 
   int index = 0;
   for (typename std::initializer_list<
@@ -75,8 +74,7 @@ tarch::la::DynamicMatrix::DynamicMatrix(const DynamicMatrix& rhs):
   _rows(rhs._rows),
   _m(nullptr) {
   _m = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
   memcpy(_m, rhs._m, _cols * _rows * sizeof(double));
 }
@@ -118,7 +116,7 @@ tarch::la::DynamicMatrix::DynamicMatrix(int rows, int cols):
   _cols(cols),
   _rows(rows),
   _m(nullptr) {
-  _m = tarch::allocateMemory<double>(rows * cols, tarch::MemoryLocation::Heap);
+  _m = tarch::allocateMemory<double>(rows * cols);
   std::fill_n(_m, rows * cols, 0.0);
 }
 
@@ -132,7 +130,7 @@ tarch::la::DynamicMatrix::DynamicMatrix(const DynamicMatrix&& value):
 
 tarch::la::DynamicMatrix::~DynamicMatrix() {
   if (_m != nullptr) {
-    tarch::freeMemory(_m, tarch::MemoryLocation::Heap);
+    tarch::freeMemory(_m);
   }
 }
 
@@ -320,8 +318,7 @@ void tarch::la::DynamicMatrix::
   _cols += numberOfInsertions;
 
   _m = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
   std::fill_n(_m, _rows * _cols, 0.0);
 
@@ -340,7 +337,7 @@ void tarch::la::DynamicMatrix::
     imageColumn++;
   }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 void tarch::la::DynamicMatrix::
@@ -360,8 +357,7 @@ void tarch::la::DynamicMatrix::
   _rows += numberOfInsertions;
 
   _m = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
   std::fill_n(_m, _rows * _cols, 0.0);
 
@@ -380,7 +376,7 @@ void tarch::la::DynamicMatrix::
     imageRow++;
   }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 void tarch::la::DynamicMatrix::removeColumn(int number) {
@@ -391,8 +387,7 @@ void tarch::la::DynamicMatrix::removeColumn(int number) {
 
 
   _m = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
   std::fill_n(_m, _rows * _cols, 0.0);
 
@@ -403,14 +398,13 @@ void tarch::la::DynamicMatrix::removeColumn(int number) {
         [serialise(row, preImageColumn, oldRows, oldCols)];
     }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 void tarch::la::DynamicMatrix::shiftRowsDown(int shift, bool wrap) {
   double* oldData = _m;
   _m              = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
   std::fill_n(_m, _rows * _cols, 0.0);
 
@@ -424,14 +418,13 @@ void tarch::la::DynamicMatrix::shiftRowsDown(int shift, bool wrap) {
       }
     }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 void tarch::la::DynamicMatrix::shiftColumnsRight(int shift, bool wrap) {
   double* oldData = _m;
   _m              = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
   std::fill_n(_m, _rows * _cols, 0.0);
 
@@ -445,7 +438,7 @@ void tarch::la::DynamicMatrix::shiftColumnsRight(int shift, bool wrap) {
       }
     }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 int tarch::la::DynamicMatrix::rows() const { return _rows; }
@@ -499,8 +492,7 @@ void tarch::la::DynamicMatrix::replicateRows(
   }
 
   _m = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
 
   std::fill_n(_m, _rows * _cols, 0.0);
@@ -524,7 +516,7 @@ void tarch::la::DynamicMatrix::replicateRows(
     }
   }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 void tarch::la::DynamicMatrix::replicateCols(
@@ -574,8 +566,7 @@ void tarch::la::DynamicMatrix::replicateCols(
   }
 
   _m = tarch::allocateMemory<double>(
-    _rows * _cols,
-    tarch::MemoryLocation::Heap
+    _rows * _cols
   );
 
   std::fill_n(_m, _rows * _cols, 0.0);
@@ -599,7 +590,7 @@ void tarch::la::DynamicMatrix::replicateCols(
     }
   }
 
-  tarch::freeMemory(oldData, tarch::MemoryLocation::Heap);
+  tarch::freeMemory(oldData);
 }
 
 tarch::la::DynamicMatrix operator*(

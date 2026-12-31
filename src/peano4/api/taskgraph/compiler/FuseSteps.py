@@ -107,7 +107,14 @@ def translate(
        the compiler places the tasks into a traversal of their own in front
        of (behind) it, as they would otherwise run in every repetition.
 
+    ### Marked predecessors
 
+    A numerical scheme can lift constraints 1 and 2 for a task and some of the
+    tasks it runs after (@ref peano4.api.taskgraph.Task.Task.may_share_traversal_with()),
+    as it knows more about their events than the compiler. The other
+    constraints hold for these pairs, too. Compilers which hand copies of the
+    tasks to this one lose the marks, as they refer to the original tasks.
+    @ref src/peano4/api/taskgraph/adrs/0005-a-task-names-predecessors-it-may-share-a-traversal-with.md
 
     ## Algorithm
 
@@ -306,6 +313,7 @@ def translate(
         """Constraint 1: Every task in further_tasks which depends on a task in tasks acts only after the latter has finished"""
         return not any(
             task in ancestors(further_task)
+            and task not in further_task.fusable_predecessors
             and task.last_event is not None
             and further_task.first_event is not None
             and task.last_event > further_task.first_event
@@ -453,7 +461,10 @@ def _have_conflicting_data(
       face (vertex) before any subsequent task sees it. This is the
       exception of constraint 2 in
       @ref peano4.api.taskgraph.compiler.FuseSteps.translate(). If False,
-      tasks and further_tasks are treated symmetrically.
+      tasks and further_tasks are treated symmetrically. If True, we also
+      ignore all conflicts between a task of further_tasks and the tasks of
+      tasks which it has marked as fusable
+      (@ref peano4.api.taskgraph.Task.Task.may_share_traversal_with()).
 
     """
     writing_accesses = (Task.DataAccess.WRITE, Task.DataAccess.READ_AND_WRITE)
@@ -488,6 +499,8 @@ def _have_conflicting_data(
                 submodels(further_task, writing_accesses)
                 & submodels(task, using_accesses)
             )
+            if respect_entity_order and task in further_task.fusable_predecessors:
+                continue
             if respect_entity_order:
                 conflicts = {
                     (kind, submodel)

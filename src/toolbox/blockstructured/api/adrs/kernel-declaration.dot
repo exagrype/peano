@@ -1,0 +1,18 @@
+// dot -Tpng kernel-declaration.dot -o kernel-declaration.png
+digraph kernelDeclaration {
+  rankdir=LR;
+  node [shape=box, fontname="sans-serif", fontsize=11];
+  edge [fontname="sans-serif", fontsize=10];
+
+  step    [label="Step.construct_output()"];
+  wrapper [label="wrapper action set\n(spawns tasks)", style=dashed];
+  actions [label="ReconstructPatchWithHalo\nProjectPatchOntoFaces"];
+  output  [label="Output\none PatchKernel per shape"];
+  files   [label="kernels/blockstructured_<shape>.{h,cpp}\n2d and 3d"];
+
+  step -> actions [label="construct_kernels()"];
+  step -> wrapper [label="construct_kernels()", style=dashed];
+  wrapper -> actions [label="forwards", style=dashed];
+  actions -> output [label="register()"];
+  output -> files [label="generate()"];
+}

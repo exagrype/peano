@@ -19,25 +19,16 @@ def add_max_eigenvalue_reduction(solver):
       The solver whose abstract class hosts the reduction.
 
     """
-    solver.add_user_solver_includes(
-        """
-#include "tarch/multicore/BooleanSemaphore.h"
-#include "tarch/multicore/Lock.h"
-"""
-    )
-    # Brace initialisation: transient data, so the checkpoint meta data
-    # (which lists attributes of the form "double name = value;") skips it
-    solver.add_abstract_solver_attribute("double _maxEigenvalueOfTimeStep{0.0};")
+    solver.add_abstract_solver_header_include("exahype2/MaxEigenvalueReduction.h")
     solver.add_abstract_solver_attribute(
-        "tarch::multicore::BooleanSemaphore _maxEigenvalueSemaphore;"
+        "::exahype2::MaxEigenvalueReduction _maxEigenvalueReduction;"
     )
     solver.add_abstract_solver_method(
         "void reduceMaxEigenvalue(double eigenvalue);",
         lambda qualified_class_name: "void "
         + qualified_class_name
         + "::reduceMaxEigenvalue(double eigenvalue) {\n"
-        + "  tarch::multicore::Lock lock(_maxEigenvalueSemaphore);\n"
-        + "  _maxEigenvalueOfTimeStep = std::max(_maxEigenvalueOfTimeStep, eigenvalue);\n"
+        + "  _maxEigenvalueReduction.reduce(eigenvalue);\n"
         + "}\n",
     )
     solver.add_abstract_solver_method(
@@ -45,9 +36,6 @@ def add_max_eigenvalue_reduction(solver):
         lambda qualified_class_name: "double "
         + qualified_class_name
         + "::getAndResetMaxEigenvalue() {\n"
-        + "  tarch::multicore::Lock lock(_maxEigenvalueSemaphore);\n"
-        + "  const double result       = _maxEigenvalueOfTimeStep;\n"
-        + "  _maxEigenvalueOfTimeStep  = 0.0;\n"
-        + "  return result;\n"
+        + "  return _maxEigenvalueReduction.getAndReset();\n"
         + "}\n",
     )

@@ -269,13 +269,21 @@ class Project(object):
     LibraryStats = "_stats"
 
     def set_Peano4_installation(self, src_path, mode=peano4.api.output.CompileMode.RELEASE):
-        """
-        src_path: string
-          Path (relative or absolute) to the src directory of Peano. This path
-          should hold both the headers (in subdirectories) and all the static
-          libraries.
+        """!
 
-        mode: peano4.api.output.CompileMode
+        Tell the project where Peano is and which build mode to use
+
+        ## Arguments:
+
+        @param src_path: str
+          Absolute or relative path to Peano's root directory, i.e. the one
+          which holds the configure script or the CMake build folder. A relative
+          path is first searched for relative to the output directory and then
+          relative to the current working directory, see
+          peano4.api.output.Makefile.parse_configure_script_outcome().
+        @param mode: peano4.api.output.CompileMode
+          Build mode, which selects the flavour of the Peano libraries.
+
         """
         self._Peano_src_directory = src_path
         self._build_mode = mode
@@ -479,7 +487,9 @@ thus appreciate any citation of the original release paper
         peano_project.output.makefile.set_dimension(self._dimensions)
         peano_project.output.makefile.set_executable_name(self._executable_name)
         peano_project.output.makefile.set_mode(self._build_mode)
-        peano_project.output.makefile.parse_configure_script_outcome(self._Peano_src_directory)
+        peano_project.output.makefile.parse_configure_script_outcome(
+            self._Peano_src_directory, self._directory
+        )
 
         self.__export_constants(peano_project)
 

@@ -1,0 +1,16 @@
+// Behaviour of toolbox::loadbalancing::strategies::SpreadOutHierarchically
+// Regenerate the picture via: dot -Tpng -Gdpi=110 SpreadOutHierarchically.dot -o SpreadOutHierarchically.png
+digraph SpreadOutHierarchically {
+  rankdir=LR; nodesep=0.4; ranksep=0.5;
+  node [shape=box, style="rounded,filled", fillcolor="#f2f2f2", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+
+  inter [label="InterRankDistribution\n\nWait until the mesh holds at least\nminTreeSize x ranks cells.\nThen rank 0 splits tree 0 once per\nother rank (equal cell counts).", fillcolor="#dde6f3"];
+  intra [label="IntraRankDistribution\n\nWait until the local tree holds at least\nminTreeSize x min(threads, maxTreesPerRank) cells.\nThen the heaviest local tree splits into\nmin(threads, maxTreesPerRank, cells)-1 further local trees.\nMemory can reduce the number of splits.", fillcolor="#dde6f3"];
+  stag  [label="Stagnation\n\nNothing happens anymore.", fillcolor="#dde9dd"];
+
+  inter -> intra [label=" more than one tree globally\nor only one rank"];
+  intra -> stag  [label=" more than one local tree\nor only one thread"];
+  inter -> inter [label=" fewer cells than required:\nwait"];
+  intra -> intra [label=" fewer cells than required:\nwait"];
+}

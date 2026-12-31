@@ -55,19 +55,46 @@ void TestPhysicalConfigurationConversion() {
   assert(targets[0].excludedPoints.empty());
   assert(targets[1].excludedPoints.empty());
 
-  // Each individual target excludes the other black holes' positions, unless
-  // told not to.
+  // Each individual target excludes a point on the way to the other black
+  // hole, (1 + m_i / (m_i + m_j)) / 2 of the way, unless told not to: 2/3 of
+  // the way for A, which has a third of the mass, 5/6 for B.
   auto placed = blackHoles;
   placed[0].physicalPosition = ReferencePoint{0.0, 0.0, 0.0};
-  placed[1].physicalPosition = ReferencePoint{2.0, 0.0, 0.0};
+  placed[1].physicalPosition = ReferencePoint{2.0, 3.0, 0.0};
   const auto excluding = MakeIndividualHorizonTargets(placed);
   assert(excluding[0].excludedPoints.size() == 1);
-  assert(excluding[0].excludedPoints[0].x == 2.0);
+  assert(std::abs(excluding[0].excludedPoints[0].x - 4.0 / 3.0) < 1.0e-12);
+  assert(std::abs(excluding[0].excludedPoints[0].y - 2.0) < 1.0e-12);
   assert(excluding[1].excludedPoints.size() == 1);
-  assert(excluding[1].excludedPoints[0].x == 0.0);
+  assert(std::abs(excluding[1].excludedPoints[0].x - 1.0 / 3.0) < 1.0e-12);
+  assert(std::abs(excluding[1].excludedPoints[0].y - 0.5) < 1.0e-12);
   const auto including = MakeIndividualHorizonTargets(placed, false);
   assert(including[0].excludedPoints.empty());
   assert(including[1].excludedPoints.empty());
+
+  // Equal masses: 3/4 of the way. With three black holes, one point per
+  // other black hole, each from its own pair of masses.
+  auto three = placed;
+  three[1].mass = 1.0;
+  three.push_back({.id = "C", .mass = 3.0,
+                   .attempts = {{{0.0, -4.0, 0.0}, 0.5}},
+                   .physicalPosition = ReferencePoint{0.0, -4.0, 0.0}});
+  const auto pairs = MakeIndividualHorizonTargets(three);
+  assert(pairs[0].excludedPoints.size() == 2);
+  assert(std::abs(pairs[0].excludedPoints[0].x - 1.5) < 1.0e-12);
+  assert(std::abs(pairs[0].excludedPoints[0].y - 2.25) < 1.0e-12);
+  assert(std::abs(pairs[0].excludedPoints[1].y + 2.5) < 1.0e-12);
+  assert(std::abs(pairs[2].excludedPoints[0].y + 4.0 - 0.875 * 4.0) < 1.0e-12);
+
+  // Without an own position, the excluded point is the other black hole's
+  // position itself.
+  auto unplaced = placed;
+  unplaced[0].physicalPosition.reset();
+  const auto fallback = MakeIndividualHorizonTargets(unplaced);
+  assert(fallback[0].excludedPoints.size() == 1);
+  assert(fallback[0].excludedPoints[0].x == 2.0);
+  assert(fallback[0].excludedPoints[0].y == 3.0);
+  assert(fallback[1].excludedPoints.empty());
 
   bool threw = false;
   auto invalid = blackHoles;

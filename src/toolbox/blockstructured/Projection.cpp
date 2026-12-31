@@ -286,3 +286,38 @@ void toolbox::blockstructured::extrapolatePatchSolutionAndProjectExtrapolatedHal
     }
   }
 }
+
+
+void toolbox::blockstructured::copyPatchWithHaloOntoFaces(
+  int                        numberOfDoFsPerAxisInPatch,
+  int                        overlap,
+  int                        unknowns,
+  const double* __restrict__ patchWithHalo,
+  double* const              faces[2 * Dimensions]
+) {
+  const int entriesPerAxisWithHalo = numberOfDoFsPerAxisInPatch + 2 * overlap;
+
+  for (int d = 0; d < Dimensions; d++) {
+    dfore(k, numberOfDoFsPerAxisInPatch, d, 0) {
+      for (int j = 0; j < 2 * overlap; j++) {
+        tarch::la::Vector<Dimensions, int> overlapCell = k;
+        overlapCell(d)                                 = j;
+        const int overlapIndex = serialiseVoxelIndexInOverlap(overlapCell, numberOfDoFsPerAxisInPatch, overlap, d);
+
+        // Left/bottom face: entries 0 to 2*overlap-1 along d of the patch with halo
+        tarch::la::Vector<Dimensions, int> patchCell = k + tarch::la::Vector<Dimensions, int>(overlap);
+        patchCell(d)                                 = j;
+        const int leftIndex                          = peano4::utils::dLinearised(patchCell, entriesPerAxisWithHalo);
+
+        // Right/top face: entries numberOfDoFsPerAxisInPatch onwards along d
+        patchCell(d)         = numberOfDoFsPerAxisInPatch + j;
+        const int rightIndex = peano4::utils::dLinearised(patchCell, entriesPerAxisWithHalo);
+
+        for (int unknown = 0; unknown < unknowns; unknown++) {
+          faces[d][overlapIndex * unknowns + unknown] = patchWithHalo[leftIndex * unknowns + unknown];
+          faces[d + Dimensions][overlapIndex * unknowns + unknown] = patchWithHalo[rightIndex * unknowns + unknown];
+        }
+      }
+    }
+  }
+}

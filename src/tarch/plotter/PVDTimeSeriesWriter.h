@@ -65,6 +65,17 @@ class tarch::plotter::PVDTimeSeriesWriter {
      * @see IndexFileMode
      */
     static void createEmptyIndexFile( const std::string& dataFile );
+    /**
+     * Add a data file to a time series
+     *
+     * @param snapshotFileName Name of the pvd file without the extension,
+     *   relative to the current directory or absolute.
+     * @param dataFile File to add, relative to the current directory or
+     *   absolute. The pvd file refers to it relative to its own directory, as
+     *   ParaView resolves the entries from there.
+     * @param timeStamp Time of the data. Files with the same time stamp become
+     *   parts of one snapshot.
+     */
     static void appendNewData(const std::string& snapshotFileName, const std::string& dataFile, double timeStamp);
 
     static double getLatestTimeStepInIndexFile( std::string dataFile );

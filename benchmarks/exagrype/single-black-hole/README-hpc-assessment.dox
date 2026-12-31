@@ -48,7 +48,8 @@ What we learn from this:
 </div>
 
 The runs do not write checkpoints. To compare solution profiles in addition (lapse over radius), pass
-`--extra-arguments "--checkpoint-interval 1"` and extract the profiles with probe-single-black-hole.py.
+`--plot-interval 1` to single-black-hole.py and extract the profiles as described in
+@ref benchmarks_exagrype_single_black_hole_correctness_checks.
 
 Fourth-order Finite Differences with AMR will be added to this study once the corresponding
 branch is merged.
@@ -57,13 +58,22 @@ branch is merged.
 ## Performance study
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-python3 studies-single-black-hole.py performance --variant profile --threads 1 2 4 8 16 --repetitions 3
+for compiler in sequential fusion producer-consumer-sequential producer-consumer-fusion; do
+  for amr in 0 1; do
+    directory=studies-performance/amr$amr-$compiler
+    python3 single-black-hole.py --scheme fv --amr-levels $amr --compiler $compiler --variant profile \
+      --output-directory $directory --peano-directory $(realpath ../../..)
+    for threads in 1 2 4 8 16; do
+      (cd $directory && OMP_NUM_THREADS=$threads ./single-black-hole > run-$threads-threads.log)
+    done
+  done
+done
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 runs the Finite Volumes on the regular mesh and with one AMR level (regular, amr-1; radius 1) for each task graph compiler
-(`sequential`, `fusion-only`, `producer-consumer-sequential`, `producer-consumer-fusion`) and every thread count.
+(`sequential`, `fusion` (`fusion-only` below), `producer-consumer-sequential`, `producer-consumer-fusion`) and every thread count.
 The thread count is set via `OMP_NUM_THREADS` and therefore applies to OpenMP builds only.
-The profile variant uses Peano's stats build. The study measures the wall time of each run (`results-performance.csv`).
+The profile variant uses Peano's stats build. We measure the wall time of each run and repeat it to see the noise.
 
 Things to compare:
 
@@ -106,7 +116,7 @@ eight-core workstation. The Peano build is the one described above, with `-g -O3
 
 ~~~~~~~~~~~~~~~~~~~~~~~
 source /opt/intel/oneapi/vtune/2024.3/vtune-vars.sh
-cd studies-performance/regular-producer-consumer-fusion          # a directory produced by studies-single-black-hole.py
+cd studies-performance/amr0-producer-consumer-fusion             # a directory of the performance study
 OMP_NUM_THREADS=8 vtune -collect hotspots -knob sampling-mode=sw -result-dir vtune-regular-producer-consumer-fusion -- ./single-black-hole
 vtune -report summary  -result-dir vtune-regular-producer-consumer-fusion
 vtune -report hotspots -result-dir vtune-regular-producer-consumer-fusion -limit 25
@@ -173,8 +183,8 @@ Sorted by expected benefit per effort; we did not change any code in Peano.
    the 8% by the new share.
 4. **Reduce what the kernels compute.** `ncp` (24%) and `source` (12%) are evaluated three times (once per face direction) on averaged states, and `maxEigenvalue` is evaluated six times per volume
    (three times on the halo extent for the Rusanov flux and three times on the result for the next time step). The latter is a cheap
-   routine for CCZ4, but the former two are the most expensive in the profile. Check if their arithmetic vectorises (use the optimisation report as
-   described in @ref benchmarks_exahype2_ccz4_single_black_hole_implementation); we did not run a micro-architecture analysis.
+   routine for CCZ4, but the former two are the most expensive in the profile. Check if their arithmetic vectorises (use the optimisation report of the
+   compiler); we did not run a micro-architecture analysis.
 5. **Avoid the data copies.** `memcpy` takes 8% on eight threads for the Finite Volumes and 14% for the Finite Differences, and it is the one item
    that scales worst with the number of threads (it is probably limited by memory bandwidth). The call stacks show that both for the Finite Volumes and for the
    Finite Differences, the copies come from `toolbox::blockstructured::api::ReconstructPatchWithHalo` (its `touchCellFirstTime()`):

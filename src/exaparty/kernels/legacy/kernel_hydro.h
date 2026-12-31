@@ -51,7 +51,9 @@ namespace exaparty {
 #endif
         static const double
           kernel_coeffs[(kernel_degree + 1) * (kernel_ivals + 1)]
+  #if defined(AlignmentOnHeap)
           __attribute__((aligned(AlignmentOnHeap)))
+  #endif
           = {
             6.0,  0.0,  -2.4, 0.0,  0.368, /* 0 < u < 0.2 */
             -4.0, 8.0,  -4.8, 0.32, 0.352, /* 0.2 < u < 0.4 */

@@ -394,6 +394,19 @@ class ActionSet(object):
         """
         return ""
 
+    def construct_kernels(self, output):
+        """!
+
+        Register the compute kernels which the generated code of the action set
+        calls (@ref api.PatchKernels.PatchKernel "toolbox.blockstructured.api.PatchKernels"). Called once per
+        step which holds the action set, when the step writes its output. Action
+        sets which wrap another one have to forward the call.
+
+        @param output: peano4.api.output.Output
+            Output of the project which is being generated.
+
+        """
+
     @abstractmethod
     def get_includes(self):
         """!

@@ -205,6 +205,52 @@ class Graph:
                 pending += dependency.dependencies
         return False
 
+    def prune_transitive_dependencies(self) -> int:
+        """!
+
+        Stop consumer tasks from waiting for spawned tasks which other waits imply
+
+        The producer-consumer compilers make a consumer wait for each task
+        which its producer spawns per cell. Some of these tasks depend on each
+        other, e.g. the task of each action set of a chain depends on the one
+        of the previous action set
+        (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._merge_chains()),
+        so waiting for the last one is enough. The routine replaces the waiting
+        action sets of each task by a single one which skips these waits
+        (@ref peano4.api.taskgraph.compiler.WaitForCellTaskActionSet.WaitForCellTaskActionSet).
+
+        It hence has to run after a compiler has split the tasks. The
+        dependencies between the tasks of the graph remain as they are, see
+        remove_redundant_edges() for those.
+
+        @return int
+          Number of waits which are skipped in every cell which spawns the
+          task implying them
+
+        """
+        from .compiler.WaitForCellTaskActionSet import WaitForCellTaskActionSet
+
+        result = 0
+        for task in self.tasks:
+            waits = [
+                action_set
+                for action_set in task.action_sets
+                if isinstance(action_set, WaitForCellTaskActionSet)
+            ]
+            if not waits:
+                continue
+            combined = WaitForCellTaskActionSet(
+                *[p for wait in waits for p in wait.producer_action_sets],
+                skip_implied_waits=True,
+            )
+            position = task.action_sets.index(waits[0])
+            task.action_sets = [a for a in task.action_sets if a not in waits]
+            task.action_sets.insert(position, combined)
+            result += sum(
+                1 for implying in combined.implying_tasks().values() if implying
+            )
+        return result
+
     def remove_redundant_edges(self) -> int:
         """!
 
