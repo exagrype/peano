@@ -42,6 +42,12 @@ to a computer, to drive a parameter study, to analyse an output or to draw an
 illustration, are not added to git. They do not belong to Peano: keep them
 outside of the repository.
 
+The exception is a script which a developer has explicitly asked to be added,
+such as `benchmarks/exagrype/single-black-hole/illustrations/clip.py`. What
+counts is this request, not what the script does or how long it is. The rules
+below do not apply to it either. A reviewer who cannot tell whether a script
+has been asked for, asks.
+
 If a script only serves to supplement the documentation:
 
 - Rely predominantly on Peano's existing visualisation tools, such as

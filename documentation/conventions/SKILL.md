@@ -57,11 +57,12 @@ Search for some common flaws in lots of projects:
    illustrations) are not added to git. A script which only supplements the documentation relies predominantly
    on Peano's existing visualisation tools; if it is shorter than 60 lines, it is embedded as plain text between
    `~~~~~~~~~~~~~~~~~~~~~~~~~~` lines directly next to the picture which it generates, otherwise it is left out.
-   Benchmarks, tutorials, tests and their drivers are not helpers. Details are in the section "Helper scripts"
+   Benchmarks, tutorials, tests and their drivers are not helpers. Scripts which the user has explicitly asked
+   to be added are exempt, however long they are; if you cannot tell whether they have, ask. Details are in the section "Helper scripts"
    of conventions.dox.
    Check this in every review before a commit, for all files which the commit adds
    (`git diff --cached --name-status --diff-filter=A` and `git status --porcelain`), regardless of the limits
-   on significant changes and on the number of files above. Flag each such script and do not commit it.
+   on significant changes and on the number of files above. Flag each other such script and do not commit it.
 
 If we find such flaws, report them to the user.
 
