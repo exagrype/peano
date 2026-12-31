@@ -69,6 +69,7 @@ class SpawnCellTaskActionSet(ActionSet):
         previous_last_task_attribute_name: str,
         face_enumerators: list = [],
         vertex_enumerators: list = [],
+        task_name: str = "",
     ):
         """!
 
@@ -109,12 +110,18 @@ class SpawnCellTaskActionSet(ActionSet):
           Names of the vertex enumerators, e.g. fineGridVerticesQ, which the
           task captures as peano4::datamanagement::VertexHeapDataEnumerator.
 
+        @param task_name: str
+          Name of the task of the task graph whose action set is wrapped. All
+          wrappers with the same name form one chain of spawned tasks. Only
+          used to report on the compiled task graph.
+
         """
         super().__init__(
             descend_invocation_order=action_set.descend_invocation_order,
             parallel=action_set.parallel,
         )
         self.action_set = action_set
+        self.task_name = task_name
         self._task_labels_name = task_labels_name
         self._first_task_attribute_name = first_task_attribute_name
         self._last_task_attribute_name = last_task_attribute_name
@@ -287,9 +294,7 @@ class SpawnCellTaskActionSet(ActionSet):
         self.action_set.construct_kernels(output)
 
     def get_includes(self):
-        return (
-            self.action_set.get_includes()
-            + """
+        return self.action_set.get_includes() + """
 #include <set>
 #include "peano4/datamanagement/CellTaskDependencies.h"
 #include "tarch/multicore/multicore.h"
@@ -298,4 +303,3 @@ class SpawnCellTaskActionSet(ActionSet):
 #include "peano4/datamanagement/FaceHeapDataEnumerator.h"
 #include "peano4/datamanagement/VertexHeapDataEnumerator.h"
 """
-        )

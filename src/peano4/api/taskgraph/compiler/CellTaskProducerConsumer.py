@@ -523,9 +523,12 @@ def _merge_two_tasks(first: Task, last: Task) -> Task:
     merged = Task(
         name=first.name + CHAIN_NAME_SEPARATOR + last.name,
         entity=Task.GridEntity.CELL,
-        may_spawn_background_tasks=True
-        if True in (first.may_spawn_background_tasks, last.may_spawn_background_tasks)
-        else None,
+        may_spawn_background_tasks=(
+            True
+            if True
+            in (first.may_spawn_background_tasks, last.may_spawn_background_tasks)
+            else None
+        ),
         tags=first.tags | last.tags,
     )
     merged.dependencies = list(first.dependencies)
@@ -564,9 +567,11 @@ def _merge_two_tasks(first: Task, last: Task) -> Task:
             else:
                 declare(
                     submodel,
-                    first_access[submodel]
-                    if submodel in first_access
-                    else last_access[submodel],
+                    (
+                        first_access[submodel]
+                        if submodel in first_access
+                        else last_access[submodel]
+                    ),
                 )
     return merged
 
@@ -1006,7 +1011,7 @@ def _spawn_tasks(split_tasks, task_labels: "peano4.api.datamodel.DaStGen2"):
             first_name, last_name, children_name = _task_attribute_names(
                 task, action_set_index
             )
-            print ("Fist Name: ", first_name)
+            print("Fist Name: ", first_name)
             task_labels.data.add_attribute(
                 dastgen2.attributes.Integer(name=first_name, initval="-1")
             )
@@ -1031,6 +1036,7 @@ def _spawn_tasks(split_tasks, task_labels: "peano4.api.datamodel.DaStGen2"):
                 previous_last_task_attribute_name,
                 face_enumerators,
                 vertex_enumerators,
+                task_name=task.name,
             )
             producer_action_sets.append(producer_action_set)
             consumer_action_sets.append(WaitForCellTaskActionSet(producer_action_set))

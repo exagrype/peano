@@ -5,6 +5,9 @@ from typing import List
 import peano4.api
 import peano4.api.solversteps
 
+from .SpawnCellTaskActionSet import SpawnCellTaskActionSet
+from .WaitForCellTaskActionSet import WaitForCellTaskActionSet
+
 
 def report_compiled_step_sequence(
     steps: List["peano4.api.solversteps.Step"], title: str = "Compiled task graph"
@@ -30,6 +33,20 @@ def report_compiled_step_sequence(
     letters ("1.a do / <name>", "1.b do / <name>", ...). The numbering
     follows the task groups of the generated observer - @ref
     peano4.api.taskgraph.compiler.ReportCompiledStepSequence._action_set_lines().
+
+    ## Background tasks
+
+    The producer-consumer compilers
+    (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer) let a step
+    spawn tasks which a later step waits for. The action sets doing so are
+    marked with "«spawns task»" and "«waits»". The flow chart furthermore
+    shows the tasks of one cell below the step spawning them: a dashed arrow
+    from the step into each task, solid arrows along a chain of tasks
+    (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._merge_chains())
+    and a dashed arrow into the step which waits for them. A wait which
+    another one implies has no arrow
+    (@ref peano4.api.taskgraph.compiler.WaitForCellTaskActionSet.WaitForCellTaskActionSet.implying_tasks()).
+    The text report lists the chains of each step.
 
     Dispatches on peano4.api.Logger().verbosity exactly like
     Graph.log_as_text()/visualise() do: LoggerVerbosity.TEXT logs a plain
@@ -74,7 +91,11 @@ def _submodel_label(submodel, access) -> str:
     Task.DataAccess qualifier on file for this submodel.
     """
     qualifier = access.get(submodel)
-    return f"{submodel.name} [{qualifier.name}]" if qualifier is not None else submodel.name
+    return (
+        f"{submodel.name} [{qualifier.name}]"
+        if qualifier is not None
+        else submodel.name
+    )
 
 
 def _action_set_lines(step) -> List[str]:
@@ -88,11 +109,108 @@ def _action_set_lines(step) -> List[str]:
     "1.a do / <name>", "1.b do / <name>", ...
     """
     lines = []
-    for number, group in enumerate(peano4.api.solversteps.get_task_groups(step.action_sets), start=1):
+    for number, group in enumerate(
+        peano4.api.solversteps.get_task_groups(step.action_sets), start=1
+    ):
         for letter_index, action_set in enumerate(group):
-            label = f"{number}.{chr(ord('a') + letter_index)}" if len(group) > 1 else f"{number}."
-            lines.append(f"{label} do / {action_set.get_action_set_name()}")
+            label = (
+                f"{number}.{chr(ord('a') + letter_index)}"
+                if len(group) > 1
+                else f"{number}."
+            )
+            line = f"{label} do / {action_set.get_action_set_name()}"
+            if isinstance(action_set, SpawnCellTaskActionSet):
+                line += " «spawns task»"
+            elif isinstance(action_set, WaitForCellTaskActionSet):
+                line += " «waits»"
+            lines.append(line)
     return lines
+
+
+def _spawned_task_chains(step) -> List[List[SpawnCellTaskActionSet]]:
+    """!
+    The step's action sets which spawn tasks, one list per task of the task
+    graph. The tasks of one list depend on each other in the order of the list.
+
+    ## Arguments:
+
+    @param step: peano4.api.solversteps.Step
+      The compiled step.
+    """
+    chains = {}
+    for action_set in step.action_sets:
+        if isinstance(action_set, SpawnCellTaskActionSet):
+            chains.setdefault(action_set.task_name, []).append(action_set)
+    return list(chains.values())
+
+
+def _task_nodes(chain: List[SpawnCellTaskActionSet]) -> list:
+    """!
+    One entry (label, task label attribute, dependencies) per task which the
+    chain spawns per cell, in an order where each task follows the ones it
+    depends on. The dependencies are indices of entries. Dependencies on the
+    tasks of parent and child cells are not part of the list.
+
+    ## Arguments:
+
+    @param chain: [SpawnCellTaskActionSet]
+      One list of _spawned_task_chains().
+    """
+    nodes = []
+    index_of = {}
+    for operation, suffix in (
+        (peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME, ""),
+        (
+            peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_LAST_TIME,
+            " (last touch)",
+        ),
+    ):
+        previous = None
+        for action_set in chain:
+            if not action_set.has_body_of(operation):
+                continue
+            is_last = suffix != ""
+            attribute = (
+                action_set._last_task_attribute_name
+                if is_last
+                else action_set._first_task_attribute_name
+            )
+            dependencies = [previous] if previous is not None else []
+            if is_last and action_set._first_task_attribute_name in index_of:
+                dependencies.append(index_of[action_set._first_task_attribute_name])
+            previous = index_of[attribute] = len(nodes)
+            name = action_set.get_action_set_name().split("_")[-1]
+            nodes.append((name + suffix, attribute, dependencies))
+    return nodes
+
+
+def _wait_for(steps, producer: int, chain: List[SpawnCellTaskActionSet]):
+    """!
+    The index of the step after steps[producer] which waits for the tasks of
+    the chain, and the task label attributes it actually waits for, i.e. whose
+    wait no other wait implies. The index is None if no step waits.
+
+    ## Arguments:
+
+    @param steps: [peano4.api.solversteps.Step]
+      The compiled sequence.
+
+    @param producer: int
+      Index of the step which spawns the tasks.
+
+    @param chain: [SpawnCellTaskActionSet]
+      One list of _spawned_task_chains().
+    """
+    for index in range(producer + 1, len(steps)):
+        for action_set in steps[index].action_sets:
+            if isinstance(action_set, WaitForCellTaskActionSet) and any(
+                p in action_set.producer_action_sets for p in chain
+            ):
+                implying = action_set.implying_tasks()
+                return index, [
+                    label for label, others in implying.items() if not others
+                ]
+    return None, []
 
 
 def _log_compiled_step_sequence_as_text(steps, title: str) -> None:
@@ -112,8 +230,18 @@ def _log_compiled_step_sequence_as_text(steps, title: str) -> None:
         ):
             if submodels:
                 lines.append(
-                    f"    {kind} / " + ", ".join(_submodel_label(submodel, access) for submodel in submodels)
+                    f"    {kind} / "
+                    + ", ".join(
+                        _submodel_label(submodel, access) for submodel in submodels
+                    )
                 )
+        for chain in _spawned_task_chains(step):
+            index, _ = _wait_for(steps, steps.index(step), chain)
+            tasks = " -> ".join(name for name, _, _ in _task_nodes(chain))
+            waiting = (
+                "nobody waits" if index is None else f"awaited by {steps[index].name}"
+            )
+            lines.append(f"    tasks per cell: {tasks} ({waiting})")
         if step.has_to_repeat:
             lines.append(f"    repeats while: {step.has_to_repeat}")
 
@@ -136,7 +264,9 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
     from matplotlib.path import Path
 
     if not steps:
-        peano4.api.Logger().log(f"Compiled task graph '{title}' is empty - nothing to visualise.")
+        peano4.api.Logger().log(
+            f"Compiled task graph '{title}' is empty - nothing to visualise."
+        )
         return
 
     HEADER_HEIGHT = 0.52
@@ -150,6 +280,11 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
     PSEUDOSTATE_OFFSET = 0.6
     INCH_PER_UNIT = 0.62
     PADDING = 0.5
+    TASK_HEIGHT = 0.5
+    TASK_GAP = 0.7
+    TASK_ROW_HEIGHT = TASK_HEIGHT + 2 * 0.65
+    TASK_ROW_X = 1.0
+    TASK_COLOUR = "tab:blue"
 
     def activity_lines(step):
         lines = _action_set_lines(step)
@@ -159,7 +294,12 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
             ("vertex", step.vertex_data, step.vertex_data_access),
         ):
             if submodels:
-                lines.append(f"{kind} / " + ", ".join(_submodel_label(submodel, access) for submodel in submodels))
+                lines.append(
+                    f"{kind} / "
+                    + ", ".join(
+                        _submodel_label(submodel, access) for submodel in submodels
+                    )
+                )
         return lines
 
     width_of_step, height_of_step = {}, {}
@@ -168,24 +308,61 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
         longest_line = max([len(step.name)] + [len(line) for line in lines])
         width_of_step[step] = max(MIN_WIDTH, CHAR_WIDTH * longest_line + 0.6)
         height_of_step[step] = HEADER_HEIGHT + (
-            BODY_PADDING + len(lines) * ACTIVITY_LINE_HEIGHT + 0.5 * BODY_PADDING if lines else 0
+            BODY_PADDING + len(lines) * ACTIVITY_LINE_HEIGHT + 0.5 * BODY_PADDING
+            if lines
+            else 0
         )
 
-    # One step per row, stacked top to bottom and centred around x=0
+    chains_of_step = {step: _spawned_task_chains(step) for step in steps}
+
+    def task_width(name):
+        return max(1.4, CHAR_WIDTH * len(name) + 0.4)
+
+    # One step per row, stacked top to bottom and centred around x=0. A step
+    # which spawns tasks is followed by a row holding these tasks, chain
+    # after chain.
     position_of_step = {}
+    row_y_of_tasks = {}
     row_y = 0.0
     for step in steps:
         position_of_step[step] = (0.0, row_y - height_of_step[step] / 2)
-        row_y -= height_of_step[step] + VERTICAL_GAP
-    bottom_y = row_y + VERTICAL_GAP
+        row_y -= height_of_step[step]
+        if chains_of_step[step]:
+            row_y_of_tasks[step] = row_y - TASK_ROW_HEIGHT / 2
+            row_y -= TASK_ROW_HEIGHT
+        else:
+            row_y -= VERTICAL_GAP
+    bottom_y = row_y if chains_of_step[steps[-1]] else row_y + VERTICAL_GAP
+
+    task_row_width = {
+        step: TASK_ROW_X
+        + 2.2
+        - TASK_GAP
+        + sum(
+            task_width(name) + TASK_GAP
+            for chain in chains_of_step[step]
+            for name, _, _ in _task_nodes(chain)
+        )
+        for step in row_y_of_tasks
+    }
 
     def self_loop_extent(step) -> float:
         if not step.has_to_repeat:
             return 0.0
-        return SELF_LOOP_WIDTH + 0.06 + SELF_LOOP_LABEL_CHAR_WIDTH * len(step.has_to_repeat)
+        return (
+            SELF_LOOP_WIDTH
+            + 0.06
+            + SELF_LOOP_LABEL_CHAR_WIDTH * len(step.has_to_repeat)
+        )
 
-    min_x = -max(width_of_step.values()) / 2 - PADDING
-    max_x = max(width_of_step[step] / 2 + self_loop_extent(step) for step in steps) + PADDING
+    min_x = -max(width_of_step.values()) / 2 - PADDING - 0.5
+    max_x = (
+        max(
+            [width_of_step[step] / 2 + self_loop_extent(step) for step in steps]
+            + list(task_row_width.values())
+        )
+        + PADDING
+    )
     min_y = bottom_y - PSEUDOSTATE_OFFSET - 0.11 - PADDING
     max_y = PSEUDOSTATE_OFFSET + 0.09 + PADDING
 
@@ -230,21 +407,34 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
         axes.annotate(
             step.name,
             (x, header_center_y),
-            ha="center", va="center", zorder=3, fontsize=7.5, fontweight="bold",
+            ha="center",
+            va="center",
+            zorder=3,
+            fontsize=7.5,
+            fontweight="bold",
         )
 
         if lines:
             separator_y = y + h / 2 - HEADER_HEIGHT
             axes.plot(
-                [x - w / 2, x + w / 2], [separator_y, separator_y],
-                color="black", linewidth=0.8, zorder=3,
+                [x - w / 2, x + w / 2],
+                [separator_y, separator_y],
+                color="black",
+                linewidth=0.8,
+                zorder=3,
             )
             for index, line in enumerate(lines):
-                line_y = separator_y - BODY_PADDING - index * ACTIVITY_LINE_HEIGHT - 0.08
+                line_y = (
+                    separator_y - BODY_PADDING - index * ACTIVITY_LINE_HEIGHT - 0.08
+                )
                 axes.annotate(
                     line,
                     (x - w / 2 + 0.12, line_y),
-                    ha="left", va="center", zorder=3, fontsize=6.5, color="dimgray",
+                    ha="left",
+                    va="center",
+                    zorder=3,
+                    fontsize=6.5,
+                    color="dimgray",
                 )
 
     for i in range(len(steps) - 1):
@@ -260,6 +450,138 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
                 linewidth=1.1,
                 zorder=1,
             )
+        )
+
+    def arrow(points, **kwargs):
+        axes.add_patch(
+            FancyArrowPatch(
+                path=Path(points, [Path.MOVETO] + [Path.LINETO] * (len(points) - 1)),
+                arrowstyle="-|>",
+                mutation_scale=11,
+                color=TASK_COLOUR,
+                linewidth=1.1,
+                zorder=2.5,
+                **kwargs,
+            )
+        )
+
+    def arrow_label(x, y, text):
+        axes.annotate(
+            text,
+            (x + 0.07, y),
+            ha="left",
+            va="center",
+            fontsize=6,
+            style="italic",
+            color=TASK_COLOUR,
+            zorder=3,
+        )
+
+    for index, step in enumerate(steps):
+        if step not in row_y_of_tasks:
+            continue
+        task_y = row_y_of_tasks[step]
+        step_bottom = position_of_step[step][1] - height_of_step[step] / 2
+        left = TASK_ROW_X
+        for chain in chains_of_step[step]:
+            consumer, waited_for = _wait_for(steps, index, chain)
+            nodes = _task_nodes(chain)
+            centres = []
+            for name, attribute, dependencies in nodes:
+                width = task_width(name)
+                x = left + width / 2
+                axes.add_patch(
+                    FancyBboxPatch(
+                        (left, task_y - TASK_HEIGHT / 2),
+                        width,
+                        TASK_HEIGHT,
+                        boxstyle="round,pad=0,rounding_size=0.25",
+                        linewidth=1.3,
+                        edgecolor=TASK_COLOUR,
+                        facecolor="aliceblue",
+                        zorder=2,
+                    )
+                )
+                axes.annotate(
+                    name, (x, task_y), ha="center", va="center", fontsize=6.5, zorder=3
+                )
+                if x < width_of_step[step] / 2 - 0.2:
+                    arrow(
+                        [(x, step_bottom), (x, task_y + TASK_HEIGHT / 2)],
+                        linestyle="--",
+                    )
+                else:
+                    # The box is too narrow, so we leave it through its side
+                    side_y = position_of_step[step][1]
+                    arrow(
+                        [
+                            (width_of_step[step] / 2, side_y),
+                            (x, side_y),
+                            (x, task_y + TASK_HEIGHT / 2),
+                        ],
+                        linestyle="--",
+                    )
+                arrow_label(x, (step_bottom + task_y + TASK_HEIGHT / 2) / 2, "spawn")
+
+                for dependency in dependencies:
+                    from_x, from_width = centres[dependency]
+                    if dependency == len(centres) - 1:
+                        arrow([(from_x + from_width / 2, task_y), (left, task_y)])
+                    else:
+                        axes.add_patch(
+                            FancyArrowPatch(
+                                (from_x, task_y - TASK_HEIGHT / 2),
+                                (x, task_y - TASK_HEIGHT / 2),
+                                connectionstyle="arc3,rad=0.25",
+                                arrowstyle="-|>",
+                                mutation_scale=11,
+                                color=TASK_COLOUR,
+                                linewidth=1.1,
+                                zorder=2.5,
+                            )
+                        )
+                centres.append((x, width))
+
+                if consumer is not None and attribute in waited_for:
+                    target_x, target_y = position_of_step[steps[consumer]]
+                    below = task_y - TASK_HEIGHT / 2
+                    if consumer == index + 1:
+                        target_top = target_y + height_of_step[steps[consumer]] / 2
+                        half_width = width_of_step[steps[consumer]] / 2
+                        if x < half_width - 0.2:
+                            arrow([(x, below), (x, target_top)], linestyle="--")
+                        else:
+                            # The box is too narrow, so we enter it from the side
+                            arrow(
+                                [(x, below), (x, target_y), (half_width, target_y)],
+                                linestyle="--",
+                            )
+                        arrow_label(x, (below + target_top) / 2, "wait")
+                    else:
+                        # Route around the steps in between
+                        side_x = -max(width_of_step.values()) / 2 - 0.4
+                        turn_y = below - 0.3
+                        arrow(
+                            [
+                                (x, below),
+                                (x, turn_y),
+                                (side_x, turn_y),
+                                (side_x, target_y),
+                                (-width_of_step[steps[consumer]] / 2, target_y),
+                            ],
+                            linestyle="--",
+                        )
+                        arrow_label(side_x, (turn_y + target_y) / 2, "wait")
+                left += width + TASK_GAP
+
+        axes.annotate(
+            "background tasks,\none set per cell",
+            (left - TASK_GAP + 0.2, task_y),
+            ha="left",
+            va="center",
+            fontsize=6,
+            color=TASK_COLOUR,
+            zorder=3,
         )
 
     for step in steps:
@@ -290,31 +612,54 @@ def _visualise_compiled_step_sequence(steps, title: str) -> None:
             axes.annotate(
                 step.has_to_repeat,
                 (right_x + SELF_LOOP_WIDTH + 0.06, y),
-                ha="left", va="center", zorder=3, fontsize=6, style="italic", color="crimson",
+                ha="left",
+                va="center",
+                zorder=3,
+                fontsize=6,
+                style="italic",
+                color="crimson",
             )
 
     first_pos = position_of_step[steps[0]]
     initial_pos = (first_pos[0], PSEUDOSTATE_OFFSET)
-    initial_patch = Circle(initial_pos, 0.09, facecolor="black", edgecolor="black", zorder=3)
+    initial_patch = Circle(
+        initial_pos, 0.09, facecolor="black", edgecolor="black", zorder=3
+    )
     axes.add_patch(initial_patch)
     axes.add_patch(
         FancyArrowPatch(
-            initial_pos, first_pos,
-            patchA=initial_patch, patchB=state_patch[steps[0]],
-            arrowstyle="-|>", mutation_scale=13, color="black", linewidth=1.1, zorder=1,
+            initial_pos,
+            first_pos,
+            patchA=initial_patch,
+            patchB=state_patch[steps[0]],
+            arrowstyle="-|>",
+            mutation_scale=13,
+            color="black",
+            linewidth=1.1,
+            zorder=1,
         )
     )
 
     last_pos = position_of_step[steps[-1]]
     final_pos = (last_pos[0], bottom_y - PSEUDOSTATE_OFFSET)
-    final_outer = Circle(final_pos, 0.11, facecolor="white", edgecolor="black", linewidth=1.3, zorder=3)
+    final_outer = Circle(
+        final_pos, 0.11, facecolor="white", edgecolor="black", linewidth=1.3, zorder=3
+    )
     axes.add_patch(final_outer)
-    axes.add_patch(Circle(final_pos, 0.05, facecolor="black", edgecolor="none", zorder=4))
+    axes.add_patch(
+        Circle(final_pos, 0.05, facecolor="black", edgecolor="none", zorder=4)
+    )
     axes.add_patch(
         FancyArrowPatch(
-            last_pos, final_pos,
-            patchA=state_patch[steps[-1]], patchB=final_outer,
-            arrowstyle="-|>", mutation_scale=13, color="black", linewidth=1.1, zorder=1,
+            last_pos,
+            final_pos,
+            patchA=state_patch[steps[-1]],
+            patchB=final_outer,
+            arrowstyle="-|>",
+            mutation_scale=13,
+            color="black",
+            linewidth=1.1,
+            zorder=1,
         )
     )
 
