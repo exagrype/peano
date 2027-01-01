@@ -163,27 +163,30 @@ Before you continue, it is key to validate that the fusion in principle is
 working. It makes no sense to directly start performance assessments or even
 tuning.
 For this, switch to Peano's statistics mode. 
-In Python, it is set through 
+In Python, ask for it explicitly:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-project.set_Peano4_installation(peano_dir,mode)
+project.set_Peano4_installation(peano_dir, peano4.api.output.CompileMode.STATS)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-but most people favour settting it through a string argument and to offer it
-to a script user to set it externally:
+Many scripts offer the mode to the user instead, such that it can be set
+externally:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 parser.add_argument(
     "-m",   
     "--mode",               
     dest="mode",           
-    choices=peano4.output.CompileModes, default=peano4.output.CompileModes[0], help="|".join(peano4.output.CompileModes) 
+    choices=peano4.api.output.CompileModes, default=peano4.api.output.CompileModes[0], help="|".join(peano4.api.output.CompileModes) 
 )
 
 [...]
 
-project.set_Peano4_installation(peano_dir, peano4.output.string_to_mode(mode))
+project.set_Peano4_installation(peano_dir, peano4.api.output.string_to_mode(args.mode))
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In this case, you have to pass in STATS, as the default is the release mode,
+which records nothing.
 
 
 ## Prep the data
@@ -201,7 +204,7 @@ We follow the guidelines on @ref tarch_logging "logging and statistics":
 - We next inspect these statistics to identify the metrics that inform us about 
   the task fusion:
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-python3 ~/git/Peano/python/peano4/postprocessing/inspect-statistics.py statistics-rank-0.csv
+python3 ~/git/Peano/src/peano4/api/postprocessing/inspect-statistics.py statistics-rank-0.csv
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Column 	| Counter
@@ -222,7 +225,7 @@ Column 	| Counter
   study. We next will refer to a series of plots of certain metrics, which we
   create through calls similar to
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
-python3 ~/git/Peano/python/peano4/postprocessing/plot-statistics.py -c 3 -scatter -o pdf statistics-rank-0.csv
+python3 ~/git/Peano/src/peano4/api/postprocessing/plot-statistics.py -c 3 -pt scatter -o pdf statistics-rank-0.csv
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
   We pass in a 3 here, but would refer to entry from column 3 in the table 
   above. The values in brackets in the table above allow you to distinguish 
