@@ -1,194 +1,149 @@
+// This file is part of the Peano project. For conditions of distribution and
+// use, please see the copyright notice at www.peano-framework.org
 #include "tarch/memory/MemoryManager.h"
 
-#include "tarch/accelerator/accelerator.h"
 #include "tarch/Assertions.h"
-#include "tarch/compiler/CompilerSpecificSettings.h"
-#include "tarch/multicore/Lock.h"
+#include "tarch/memory/NativeMemoryManager.h"
+#if defined(UseManualMemoryPoolManagerForHost)
+#include "tarch/memory/ManualMemoryPoolManager.h"
+#else
+#include "tarch/memory/PMRMemoryManager.h"
+#endif
 
-#include <cstring>
-#include <new>
-#include <sstream>
+#if defined(GPUOffloadingOMP) || defined(GPUOffloadingSYCL)
+#include "tarch/accelerator/GPUMemoryManager.h"
+#include "tarch/accelerator/GPUNativeMemoryManager.h"
+#endif
 
-tarch::logging::Log tarch::memory::MemoryManager::_log(
-  "tarch::memory::MemoryManager"
-);
 
-tarch::memory::MemoryManager& tarch::memory::MemoryManager::getInstance() {
-  static tarch::memory::MemoryManager* singleton
-    = new tarch::memory::MemoryManager();
-  return *singleton;
+// Construct the singleton in front of all other static objects, which might
+// allocate memory
+#if defined(__GNUC__)
+__attribute__((init_priority(101)))
+#endif
+tarch::memory::MemoryManager tarch::memory::MemoryManager::_singleton;
+
+
+namespace {
+  int toIndex(tarch::memory::AllocationMode mode) { return mode == tarch::memory::AllocationMode::Native ? 0 : 1; }
+
+  bool isHost(tarch::MemoryLocation location) { return location == tarch::accelerator::Device::HostDevice; }
+} // namespace
+
+
+tarch::memory::MemoryManager::MemoryManager() {
+  _hostManagers[toIndex(AllocationMode::Native)]  = new NativeMemoryManager();
+#if defined(UseManualMemoryPoolManagerForHost)
+  _hostManagers[toIndex(AllocationMode::Recycle)] = new ManualMemoryPoolManager();
+#else
+  _hostManagers[toIndex(AllocationMode::Recycle)] = new PMRMemoryManager();
+#endif
+#if defined(GPUOffloadingOMP) || defined(GPUOffloadingSYCL)
+  _deviceManagers[toIndex(AllocationMode::Native)]  = new tarch::accelerator::GPUNativeMemoryManager();
+  _deviceManagers[toIndex(AllocationMode::Recycle)] = new tarch::accelerator::GPUMemoryManager();
+#endif
 }
 
-tarch::memory::MemoryManager::~MemoryManager() { clear(); }
 
-void* tarch::memory::MemoryManager::acquirePage(
-  std::size_t size, [[maybe_unused]] DeviceKey device
+tarch::memory::MemoryManager& tarch::memory::MemoryManager::getInstance() { return _singleton; }
+
+
+tarch::memory::AbstractMemoryManager& tarch::memory::MemoryManager::getManager(
+  MemoryLocation location, AllocationMode mode
+) const {
+  AbstractMemoryManager* result = isHost(location) ? _hostManagers[toIndex(mode)] : _deviceManagers[toIndex(mode)];
+  assertionMsg(result != nullptr, "code has been built without GPU offloading");
+  return *result;
+}
+
+
+void tarch::memory::MemoryManager::resetMemoryManager(
+  AbstractMemoryManager* manager, MemoryLocation location, AllocationMode mode
 ) {
-  return ::operator new[](size, std::align_val_t(AlignmentOnHeap));
+  assertion(manager != nullptr);
+  AbstractMemoryManager*& current = isHost(location) ? _hostManagers[toIndex(mode)] : _deviceManagers[toIndex(mode)];
+  assertionMsg(current != nullptr, "code has been built without GPU offloading");
+  if (manager != current) {
+#if defined(MemoryUsageStatistics)
+    assertion1(current->getUsedMemory() == 0, current->toString());
+#endif
+    delete current;
+    current = manager;
+  }
 }
 
-void tarch::memory::MemoryManager::releasePage(
-  void* page, [[maybe_unused]] DeviceKey device
-) {
-  ::operator delete[](page, std::align_val_t(AlignmentOnHeap));
+
+void* tarch::memory::MemoryManager::allocateRawData(std::size_t size, MemoryLocation location, AllocationMode mode) {
+  return getManager(location, mode).allocateRawData(size, location);
 }
 
-void* tarch::memory::MemoryManager::grabPage(
-  std::size_t size, DeviceKey device
-) {
-  assertion1(size > 0, device);
 
-  tarch::multicore::Lock lock(_semaphore);
-
-  DeviceMemory&       deviceMemory = _deviceMemory[device];
-  std::vector<void*>& freePages    = deviceMemory.freePages[size];
-
-  void* result = nullptr;
-  if (freePages.empty()) {
-    result = acquirePage(size, device);
-    assertion2(result != nullptr, size, device);
-    _allocatedMemory += size;
-  } else {
-    result = freePages.back();
-    freePages.pop_back();
-  }
-
-  const bool isNewEntry = deviceMemory.usedPages.emplace(result, size).second;
-  if (not isNewEntry) {
-    logError(
-      "grabPage()",
-      "got pointer "
-        << result << " on device " << device << " which is already in use. "
-        << "Has it been released through std::free() or delete[]?"
-    );
-    assertion2(false, result, device);
-  }
-
-  _usedMemory += size;
-  _maxUsedMemory = std::max(_maxUsedMemory, _usedMemory);
-
-  return result;
+void tarch::memory::MemoryManager::free(void* pointer, MemoryLocation location, AllocationMode mode) {
+  getManager(location, mode).free(pointer, location);
 }
 
-void tarch::memory::MemoryManager::returnPage(void* page, DeviceKey device) {
-  tarch::multicore::Lock lock(_semaphore);
-
-  DeviceMemory& deviceMemory = _deviceMemory[device];
-  auto          usedPage     = deviceMemory.usedPages.find(page);
-
-  if (usedPage == deviceMemory.usedPages.end()) {
-    logError(
-      "returnPage()",
-      "pointer " << page << " on device " << device
-                 << " has not been allocated through this manager"
-    );
-    assertion2(false, page, device);
-    return;
-  }
-
-  const std::size_t size = usedPage->second;
-  deviceMemory.usedPages.erase(usedPage);
-  deviceMemory.freePages[size].push_back(page);
-  _usedMemory -= size;
-}
-
-void* tarch::memory::MemoryManager::allocateOnDevice(
-  std::size_t size, DeviceKey device, AllocationMode mode
-) {
-  if (mode == AllocationMode::Native) {
-    void* result = acquirePage(size, device);
-    assertion2(result != nullptr, size, device);
-    return result;
-  }
-  return grabPage(size, device);
-}
-
-void tarch::memory::MemoryManager::freeOnDevice(
-  void* pointer, DeviceKey device, AllocationMode mode
-) {
-  if (pointer == nullptr) {
-    return;
-  }
-
-  if (mode == AllocationMode::Recycle) {
-    returnPage(pointer, device);
-    return;
-  }
-
-  #if PeanoDebug >= 1
-  {
-    tarch::multicore::Lock lock(_semaphore);
-    if (_deviceMemory[device].usedPages.count(pointer) != 0) {
-      logError(
-        "freeOnDevice()",
-        "pointer " << pointer << " on device " << device
-                   << " is a recycled one, but is freed as native one"
-      );
-      assertion2(false, pointer, device);
-    }
-  }
-  #endif
-
-  releasePage(pointer, device);
-}
-
-void* tarch::memory::MemoryManager::allocateRawData(
-  std::size_t size, AllocationMode mode
-) {
-  if (mode == AllocationMode::Native) {
-    return allocateOnDevice(size, accelerator::Device::HostDevice, mode);
-  }
-
-  const std::size_t pageSize = tarch::padSizeToAlignment(size, AlignmentOnHeap);
-  void*             result   = allocateOnDevice(
-    pageSize, accelerator::Device::HostDevice, mode
-  );
-  #if PeanoDebug >= 1
-  std::memset(result, 0xFF, pageSize);
-  #endif
-  return result;
-}
-
-void tarch::memory::MemoryManager::free(void* pointer, AllocationMode mode) {
-  freeOnDevice(pointer, accelerator::Device::HostDevice, mode);
-}
 
 void tarch::memory::MemoryManager::clear() {
-  tarch::multicore::Lock lock(_semaphore);
-
-  for (auto& [device, deviceMemory] : _deviceMemory) {
-    for (auto& [size, pages] : deviceMemory.freePages) {
-      for (void* page : pages) {
-        releasePage(page, device);
-        _allocatedMemory -= size;
-      }
-      pages.clear();
+  for (AbstractMemoryManager* manager : _hostManagers) {
+    manager->clear();
+  }
+  for (AbstractMemoryManager* manager : _deviceManagers) {
+    if (manager != nullptr) {
+      manager->clear();
     }
   }
 }
 
+
 std::size_t tarch::memory::MemoryManager::getAllocatedMemory() const {
-  tarch::multicore::Lock lock(_semaphore);
-  return _allocatedMemory;
+  std::size_t result = 0;
+  for (AbstractMemoryManager* manager : _hostManagers) {
+    result += manager->getAllocatedMemory();
+  }
+  for (AbstractMemoryManager* manager : _deviceManagers) {
+    if (manager != nullptr) {
+      result += manager->getAllocatedMemory();
+    }
+  }
+  return result;
 }
 
+
+#if defined(MemoryUsageStatistics)
 std::size_t tarch::memory::MemoryManager::getUsedMemory() const {
-  tarch::multicore::Lock lock(_semaphore);
-  return _usedMemory;
+  std::size_t result = 0;
+  for (AbstractMemoryManager* manager : _hostManagers) {
+    result += manager->getUsedMemory();
+  }
+  for (AbstractMemoryManager* manager : _deviceManagers) {
+    if (manager != nullptr) {
+      result += manager->getUsedMemory();
+    }
+  }
+  return result;
 }
+#endif
+
 
 std::string tarch::memory::MemoryManager::toString() const {
-  tarch::multicore::Lock lock(_semaphore);
-
-  std::ostringstream message;
-  message
-    << "(allocated=" << _allocatedMemory << ",used=" << _usedMemory
-    << ",max-used=" << _maxUsedMemory << ")";
-  return message.str();
+  std::string result = "(host-native=" + _hostManagers[toIndex(AllocationMode::Native)]->toString()
+                       + ",host-pooled=" + _hostManagers[toIndex(AllocationMode::Recycle)]->toString();
+  if (_deviceManagers[toIndex(AllocationMode::Recycle)] != nullptr) {
+    result += ",devices-native=" + _deviceManagers[toIndex(AllocationMode::Native)]->toString()
+              + ",devices-pooled=" + _deviceManagers[toIndex(AllocationMode::Recycle)]->toString();
+  }
+  return result + ")";
 }
 
+
 void tarch::memory::MemoryManager::copyData(
-  void* destination, void* source, std::size_t length
+  void*          destination,
+  void*          source,
+  std::size_t    length,
+  MemoryLocation destinationLocation,
+  MemoryLocation sourceLocation
 ) {
-  std::memcpy(destination, source, length);
+  const MemoryLocation device = isHost(destinationLocation) ? sourceLocation : destinationLocation;
+  getManager(device, AllocationMode::Native)
+    .copyData(destination, source, length, destinationLocation, sourceLocation);
 }

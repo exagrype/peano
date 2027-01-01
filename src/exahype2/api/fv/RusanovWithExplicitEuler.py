@@ -10,7 +10,6 @@ import toolbox.blockstructured.api
 import toolbox.loadbalancing.api.actionsets
 import exahype2.api
 from exahype2.api import Target, OutputLanguage, MemoryLayout, IncludeMLIRFunctions, KernelConfiguration, KernelFusion
-from toolbox.blockstructured.api import ReconstructPatchWithHaloGenerator, ProjectPatchOntoFacesGenerator
 from collections import OrderedDict
 
 # This solver is using the rewritten version
@@ -481,6 +480,7 @@ Patch overlap data
         )
         self._solver._patch_overlap_current_time_step.generator.includes += """
 #include "peano4/utils/Loop.h"
+#include "toolbox/blockstructured/Copy.h"
 """
 
         # Only faces selected by the solver's grid selector hold valid data,
@@ -594,12 +594,6 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         InitialConditionsGenerator(self._solver, self._initial_conditions_configurations()).construct_output(
             exahype2_project, peano_project, time_step, add_global_tasks
         )
-        ReconstructPatchWithHaloGenerator(self._solver).construct_output(
-            exahype2_project, peano_project, time_step, add_global_tasks
-        )
-        ProjectPatchOntoFacesGenerator(self._solver).construct_output(
-            exahype2_project, peano_project, time_step, add_global_tasks
-        )
         self.__create_time_step_functions(exahype2_project, peano_project)
         
         reconstruction_task         = peano4.api.taskgraph.Task(name=f"{self._solver.name}_{Solver.NumericalScheme.RECONSTRUCTION_TASK_NAME}", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
@@ -640,10 +634,9 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
                 patch=self._solver._patch,
                 patch_overlap=self._solver._patch_overlap_current_time_step,
                 reconstructed_patch=self._solver._patch_with_halo,
-                solver_name=self._solver.name,
                 guard=self._solver.grid_selector.createCellGuard(),
                 add_assertions_to_halo_exchange=False,
-                additional_includes=self._solver._get_default_includes() + self._solver.user_solver_includes + f"#include \"kernels/{self._solver.name}_reconstructPatch.h\"\n",
+                additional_includes=self._solver._get_default_includes() + self._solver.user_solver_includes,
             )
         )
         ## Set the ghost volumes along the domain boundary before the reconstruction reads them.
@@ -709,10 +702,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         ## Determine the maximum eigenvalue of the updated patches, store it
         ## per cell and reduce it over all cells. The projection onto the faces
         ## depends on the update only, i.e. it runs in parallel to the
-        ## eigenvalue and its reduction. The update, the eigenvalue, the
-        ## reduction and the projection fold into one mesh traversal, whereas the
-        ## projection writes the face data which the reconstruction reads at the
-        ## beginning of that traversal
+        ## eigenvalue and its reduction
         compute_eigenvalue_task.add_dependency(update_cell_task)
         compute_eigenvalue_task.use_cell(self._solver._patch, peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE)
         compute_eigenvalue_task.use_cell(self._solver._max_eigenvalue, peano4.api.taskgraph.Task.DataAccess.WRITE)
@@ -757,7 +747,6 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
                 self._solver._patch,
                 self._solver._patch_overlap_update,
                 guard=self._solver.grid_selector.createCellGuard(),
-                solver_name=self._solver.name,
                 includes=self._solver._get_default_includes() + self._solver.user_solver_includes,
             )
         )
@@ -767,8 +756,6 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         ## Peano destroys a hanging face right after the fine cell has
         ## projected onto it, and touches the coarse face for the last time
         ## after that, i.e. the coarse face is final when the roll over copies it.
-        ## The projection declares the face data of the current time step, so
-        ## the compiler does not fuse it into the traversal of the reconstruction.
         project_on_faces_task.add_action_set(self._solver.numerical_scheme.create_restriction_of_hanging_faces())
         ## The roll over is part of the projection, too. The face data of the
         ## projection (the update) is TEMPORARY, i.e. it lives within one mesh
@@ -792,6 +779,16 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         ## runs before the roll over has terminated
         ## (see src/exahype2/api/fv/adrs/0002-time-step-size-after-roll-over.md)
         compute_cfl_condition_task.add_dependency(project_on_faces_task)
+
+        ## One mesh traversal per time step: the roll over writes a face after
+        ## both adjacent cells have read it, and the clearing of the faces
+        ## needs nothing from the tasks in front
+        ## (see src/peano4/api/taskgraph/adrs/0005-a-task-names-predecessors-it-may-share-a-traversal-with.md)
+        project_on_faces_task.may_share_traversal_with(
+            reconstruction_task,
+            *auxiliary_reconstruction_tasks,
+            update_cell_task,
+        )
 
         # The load balancing is switched off throughout the time step, and
         # switched on again only at its very end, so it may then decide on

@@ -6,8 +6,8 @@ namespace tarch {
   namespace memory {
     /**
      * How a request for memory is served: by tarch::allocateMemory(), by
-     * tarch::memory::MemoryManager or by one of its subclasses. A block has to
-     * be freed with the mode with which it has been allocated.
+     * one of the implementations of tarch::memory::AbstractMemoryManager. A
+     * block has to be freed with the mode with which it has been allocated.
      */
     enum class AllocationMode {
       /**

@@ -221,6 +221,24 @@ namespace peano4 {
      * but refines fewer cells.
      *
      *
+     * ## From events to refined cells
+     *
+     * The spacetree applies postprocessMergedRefinementBoxes() to the merged
+     * events and then evaluates them
+     * (Spacetree::evaluateGridControlEvents()): A vertex is refined if and
+     * only if it lies within a refine event or on its boundary (overlaps())
+     * and the cell is at least as big as the event's mesh size. A cell is
+     * refined as soon as one of its vertices is refined
+     * (isSpacetreeNodeRefined()). A box which contains no vertex of a cell does
+     * not refine this cell, so coarse cells which have to be refined need
+     * events of their own.
+     * @ref exahype2_refinement_region "The documentation of exahype2::RefinementControl"
+     * illustrates this with pictures.
+     *
+     * Formerly, a cell which overlapped or touched an event marked all of its
+     * vertices, i.e. it refined one further layer of cells around each box.
+     *
+     *
      * ## Properties
      *
      * The algorithm has to be idempotent, i.e. if we invoke it multiple times
@@ -260,16 +278,21 @@ namespace peano4 {
      *   event [label="event = unscaled box of the cell\n+ triggering cell size"];
      *   merge [label="peano4::grid::merge()\nfinds neighbours with copies enlarged by 10%,\nfuses the unscaled boxes,\nkeeps the maximum triggering cell size"];
      *   boundary [shape=diamond, label="merged box touches\ndomain boundary?"];
-     *   single [shape=diamond, label="isolated request, i.e.\nsingle cell which touches\nno other box?"];
+     *   single [shape=diamond, label="single cell which\ntouches no other box?"];
+     *   thick [shape=diamond, label="two cells thick along\nall axes and touches\nno other box?"];
      *   shrink [label="shrink slightly"];
      *   expand [label="expand by 10%"];
+     *   keep [label="keep"];
      *   eval [label="Spacetree::evaluateGridControlEvents()"];
      *   add -> event -> merge;
      *   merge -> boundary [label="  postprocessMergedRefinementBoxes()\n  (very last step)"];
      *   boundary -> expand [label="yes"];
      *   boundary -> single [label="no"];
      *   single -> expand [label="yes"];
-     *   single -> shrink [label="no"];
+     *   single -> thick [label="no"];
+     *   thick -> shrink [label="yes"];
+     *   thick -> keep [label="no"];
+     *   keep -> eval;
      *   shrink -> eval; expand -> eval;
      * }
      * @enddot
@@ -305,114 +328,70 @@ namespace peano4 {
      *   A; B; C;
      *   X [label="X = A u B\n(unscaled union)"];
      *   C2 [label="C"];
-     *   Xs [label="X shrunk slightly:\nstrictly inside A u B"];
-     *   Ce [label="C expanded by 10%:\noverlaps its neighbours"];
+     *   Xs [label="X shrunk slightly if two\ncells thick along all axes"];
+     *   Ce [label="C expanded by 10%:\nholds its own vertices"];
      *   A -> X; B -> X; C -> C2 [label="merge()"];
-     *   X -> Xs [label="more than one cell"];
+     *   X -> Xs [label="touches no other box"];
      *   C2 -> Ce [label="isolated request"];
      * }
      * @enddot
      *
      *
-     * ## Why large boxes are shrunk
+     * ## Why boxes are shrunk
      *
-     * Spacetree::evaluateGridControlEvents() refines any cell that overlaps a
-     * refinement box (peano4::grid::overlaps(), which works with closed
-     * intervals, i.e. touching is enough), and it refines such a cell by
-     * marking all of its @f$ 2^d @f$ vertices. As a cell is refined as soon as
-     * one of its vertices is refined (isSpacetreeNodeRefined()), this vertex
-     * rule alone refines a @f$ 3^d @f$ patch of cells per cell which has asked
-     * for refinement. That is inherent to Peano's vertex-based refinement.
+     * @ref exahype2_refinement_region "The documentation of exahype2::RefinementControl"
+     * walks through the whole way from a request to the refined region, with
+     * pictures.
      *
-     * A box which is not smaller than the cells which have asked for
-     * refinement however touches or overlaps all @f$ 3^d-1 @f$ neighbours of
-     * each of these cells, too. These neighbours then mark their vertices as
-     * well, and the vertex rule turns them into a @f$ 5^d @f$ patch: Each
-     * cell which asks for refinement grows by two cells in each direction
-     * instead of one. With multiple AMR levels on top of each other, the mesh
-     * explodes. For the Finite Volume version of the single black hole
-     * benchmark (benchmarks/exagrype/single-black-hole) as configured by its
-     * integration-study.py with two AMR levels, Peano reported 12,689 fine
-     * grid cells, which a model of the two rules reproduces exactly. With the
-     * vertex rule only, the model yields 4,473 cells, and the cells which ask
-     * for refinement alone span 1,249 cells.
+     * Spacetree::evaluateGridControlEvents() marks the vertices within a box or
+     * on its boundary, and a cell is refined as soon as one of its vertices is
+     * marked (isSpacetreeNodeRefined()). A box which is the exact union of the
+     * requesting cells hence refines these cells plus one layer of cells around
+     * them. A box whose faces move inwards by RelativeShrink times the
+     * triggering cell size contains the inner vertices only, i.e. it refines
+     * exactly the requesting cells: a cluster of @f$ 3^d @f$ requests refines
+     * @f$ 3^d @f$ cells instead of @f$ 5^d @f$.
      *
-     * The sketch shows the footprint of a single cell X which asks for
-     * refinement in 2d, with a box which touches or overlaps the neighbours,
-     * and with a box which lies strictly inside X:
+     * We shrink a box only if both of the following hold:
      *
-     * @dot
-     * digraph RefinementFootprint {
-     *   node [shape=plaintext, fontsize=10];
-     *   before [label=<<TABLE BORDER="0" CELLSPACING="2">
-     *     <TR><TD>box not inside X: 5x5 cells refined</TD></TR>
-     *     <TR><TD><TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
-     *       <TR><TD WIDTH="24" HEIGHT="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD><TD WIDTH="24" BGCOLOR="lightblue"></TD></TR>
-     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="lightblue"></TD></TR>
-     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="red">X</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="lightblue"></TD></TR>
-     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="orange">b</TD><TD BGCOLOR="lightblue"></TD></TR>
-     *       <TR><TD HEIGHT="24" BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD></TR>
-     *     </TABLE></TD></TR></TABLE>>];
-     *   after [label=<<TABLE BORDER="0" CELLSPACING="2">
-     *     <TR><TD>box strictly inside X: 3x3 cells refined</TD></TR>
-     *     <TR><TD><TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0">
-     *       <TR><TD WIDTH="24" HEIGHT="24"></TD><TD WIDTH="24"></TD><TD WIDTH="24"></TD><TD WIDTH="24"></TD><TD WIDTH="24"></TD></TR>
-     *       <TR><TD HEIGHT="24"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD></TD></TR>
-     *       <TR><TD HEIGHT="24"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="red">X</TD><TD BGCOLOR="lightblue"></TD><TD></TD></TR>
-     *       <TR><TD HEIGHT="24"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD BGCOLOR="lightblue"></TD><TD></TD></TR>
-     *       <TR><TD HEIGHT="24"></TD><TD></TD><TD></TD><TD></TD><TD></TD></TR>
-     *     </TABLE></TD></TR></TABLE>>];
-     *   legend [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4">
-     *     <TR><TD BGCOLOR="red">X</TD><TD ALIGN="LEFT">cell which asks for refinement</TD></TR>
-     *     <TR><TD BGCOLOR="orange">b</TD><TD ALIGN="LEFT">neighbour which the box touches or overlaps</TD></TR>
-     *     <TR><TD BGCOLOR="lightblue"></TD><TD ALIGN="LEFT">refined as one of its vertices is refined</TD></TR>
-     *   </TABLE>>];
-     *   {rank=same; before; after; legend;}
-     * }
-     * @enddot
+     * - It is at least two cells thick along every axis. Along an axis where
+     *   it is one cell thick, it has no inner vertices, i.e. the shrunk box
+     *   would contain no vertex at all and refine nothing.
+     * - It touches no other refinement box which asks for the same mesh size.
+     *   merge() fuses greedily along a fixed order of the axes, i.e. it
+     *   decomposes a region into boxes which depend on the region's
+     *   orientation: a plus shape of five cells becomes one column and two
+     *   single cells. If we shrank single boxes of such a composite region,
+     *   the refinement pattern would change under a rotation by 90 degrees
+     *   (tests::GridControlEventTest::testRotationalSymmetryOfRefinementPattern()).
      *
-     * Every box which is not an isolated request hence shrinks, even if it
-     * is only one cell thick along some axes, or if it is a single cell
-     * which touches another box: Each face moves inwards
-     * by RelativeShrink times the triggering cell size. The box then lies
-     * strictly inside the union of the cells which have asked for refinement,
-     * and it no longer touches their neighbours. As the triggering cell size
-     * of a merged box is the maximum over all boxes it fuses, the faces move
-     * inwards by at least RelativeShrink of the respective cell, so the shrink
-     * is never swallowed by the floating point tolerance of the overlap test,
-     * and with the default of 1% it stays far below the size of the finest
-     * contributing cell, i.e. no cell which has asked for refinement drops
-     * out of the box.
+     * All other boxes stay as they are, i.e. they refine one layer of cells
+     * around the requesting ones. Boxes which ask for other mesh sizes do not
+     * count, as the boxes of several levels of adaptive mesh refinement are
+     * nested and would otherwise never shrink.
+     *
+     * As the triggering cell size of a merged box is the maximum over all boxes
+     * it fuses, the faces move inwards by at least RelativeShrink of the
+     * respective cell, so the shrink is never swallowed by the floating point
+     * tolerance of the overlap test, and with the default of 1% it stays far
+     * below the size of the finest contributing cell.
      *
      *
      * ## Why isolated requests and boundary boxes are expanded
      *
-     * The 10% enlargement of the merger is applied for good only to isolated
-     * requests: final boxes which consist of one single cell and which do
-     * not touch any other refinement box, not even along an edge or in a
-     * corner (tested with the enlarged copies of the merger). A box counts as
-     * a single cell if it is narrower than 1.5 times its triggering cell size
-     * along every axis, as boxes are unions of whole cells. We do not shrink
-     * these, but expand them: Each face moves outwards by RelativeExpansion/2
-     * times the triggering cell size, i.e. the box grows by 10% with the
-     * default. The box then overlaps all neighbours of the cell, i.e.
-     * isolated requests keep the aggressive @f$ 5^d @f$ footprint from above.
-     *
-     * It is important that the decision does not depend on whether a box is a
-     * single cell only. merge() fuses greedily along a fixed order of the
-     * axes, i.e. it decomposes a region into boxes which depend on the
-     * region's orientation: a plus shape of five cells becomes one column and
-     * two single cells. If the single cells were expanded, the refinement
-     * pattern would change under a rotation by 90 degrees
-     * (tests::GridControlEventTest::testRotationalSymmetryOfRefinementPattern()).
-     * Whether a request is isolated, in contrast, is a property of the
-     * requests and not of their decomposition into boxes.
+     * Isolated requests are final boxes which consist of one single cell and
+     * which do not touch any other refinement box of the same mesh size, not
+     * even along an edge or in a corner (tested with the enlarged copies of the
+     * merger). A box counts as a single cell if it is narrower than 1.5 times
+     * its triggering cell size along every axis, as boxes are unions of whole
+     * cells. We expand these: Each face moves outwards by RelativeExpansion/2
+     * times the triggering cell size. The box then robustly contains the
+     * vertices of its cell, i.e. it refines @f$ 3^d @f$ cells.
      *
      * The same holds for every box which overlaps with or touches the domain
      * boundary, whatever its size. We want the mesh always to refine
      * aggressively along the domain boundary, as that is where the boundary
-     * conditions act. A shrunk box could furthermore pull away from the
-     * boundary.
+     * conditions act.
      *
      *
      * ## Why this has to be the very last step
@@ -582,7 +561,6 @@ namespace peano4 {
     std::string toString(SpacetreeState state);
 
     bool overlaps(const tarch::la::Vector<Dimensions, double>& x, const GridControlEvent& event);
-    bool overlaps(const AutomatonState& x, const GridControlEvent& event);
 
     /**
      * isContained() is defined over the closed interval, i.e. we look if x is

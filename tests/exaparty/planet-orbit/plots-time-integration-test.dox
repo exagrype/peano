@@ -3222,6 +3222,8 @@ print("Done reading all snapshots. Total= ", N_snapshot )
     Reading snapshot: particles-184.vtu
     time of simulation =  4.6000000000000005
     ********************************************
+
+
     <bound method Mesh.point_data_to_sets of <meshio mesh object>
       Number of points: 1
       Number of cells:

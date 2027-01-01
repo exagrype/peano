@@ -8,6 +8,7 @@
 #include "tarch/Assertions.h"
 #include "tarch/mpi/Lock.h"
 #include "tarch/mpi/Rank.h"
+#include "tarch/plotter/Helper.h"
 
 tarch::logging::Log tarch::plotter::griddata::blockstructured::PeanoBinaryPatchFileWriter::_log("tarch::plotter::"
                                                                                               "griddata::"
@@ -101,7 +102,7 @@ void tarch::plotter::griddata::blockstructured::PeanoBinaryPatchFileWriter::addN
   }
 
 
-  const std::string newEntry = "  include \"" + filename + "\"";
+  const std::string newEntry = "  include \"" + tarch::plotter::nameRelativeToIndexFile(filename, _indexFile) + "\"";
   lines[lines.size() - 1]    = newEntry;
   lines.push_back(Token_EndDataSet);
   std::ofstream indexFileOut;
@@ -142,8 +143,8 @@ tarch::plotter::griddata::blockstructured::PeanoBinaryPatchFileWriter::PeanoBina
   double             timeStamp,
   int                precision
 ):
-  _fileName(fileName),
-  _indexFile(indexFileName),
+  _fileName(tarch::plotter::prepareOutputFile(fileName)),
+  _indexFile(tarch::plotter::prepareOutputFile(indexFileName)),
   _writtenToFile(false),
   _dimensions(dimension) {
 

@@ -11,6 +11,104 @@ from .Helper import write_file
 from .CompileMode import CompileMode
 
 
+def _resolve_path(path, output_directory, is_valid, description):
+    """!
+
+    Find a path which may be relative to the output or the calling directory
+
+    A relative path is first interpreted relative to the output directory, as
+    this is where make reads the generated build files. If this fails, we
+    interpret it relative to the current working directory, i.e. the directory
+    from which the Python script is called.
+
+    ## Arguments:
+
+    @param path: str
+      Absolute or relative path. Absolute paths are not checked.
+    @param output_directory: str
+      Directory into which the code is generated. It does not have to exist yet.
+    @param is_valid: callable
+      Takes an absolute path and returns whether it holds what we search for.
+    @param description: str
+      What we search for. Only used within the error message.
+
+    ## Returns:
+
+    A tuple of two paths. The first one is to be written into the build files,
+    i.e. make reads it relative to the output directory. It is the argument
+    path unless we had to fall back to the current working directory, in which
+    case it is absolute. The second one is to be used to read files from Python.
+
+    """
+    if os.path.isabs(path):
+        return path, path
+
+    # realpath() resolves symbolic links and ".." as make does, and it also
+    # works if the output directory does not exist yet
+    from_output_directory = os.path.realpath(os.path.join(output_directory, path))
+    if is_valid(from_output_directory):
+        return path, from_output_directory
+
+    from_working_directory = os.path.realpath(path)
+    if is_valid(from_working_directory):
+        return from_working_directory, from_working_directory
+
+    raise Exception(
+        "Error: did not find "
+        + description
+        + " under the relative path "
+        + path
+        + ". We searched relative to the output directory ("
+        + from_output_directory
+        + ") and relative to the current working directory ("
+        + from_working_directory
+        + ")"
+    )
+
+
+def _is_configured_Peano_directory(directory):
+    """!
+
+    Check if a directory holds Peano sources which have been configured
+
+    ## Arguments:
+
+    @param directory: str
+      Candidate for Peano's root directory.
+
+    ## Returns:
+
+    True if there is src/peano4 and there is either an Autotools or a CMake
+    configuration, or the environment variable PEANO_CMAKE_BUILD_DIR points to a
+    build directory elsewhere.
+
+    """
+    if not os.path.isdir(os.path.join(directory, "src", "peano4")):
+        return False
+    if "PEANO_CMAKE_BUILD_DIR" in os.environ:
+        return True
+    return os.path.isfile(os.path.join(directory, "config.log")) or any(
+        os.path.isfile(os.path.join(directory, subdirectory, "PeanoTargets.cmake"))
+        for subdirectory in os.listdir(directory)
+    )
+
+
+def _is_CMake_build_directory(directory):
+    """!
+
+    Check if a directory is a CMake build directory
+
+    ## Arguments:
+
+    @param directory: str
+      Candidate for the build directory.
+
+    """
+    return os.path.isfile(os.path.join(directory, "CMakeCache.txt")) or os.path.isfile(
+        os.path.join(directory, "PeanoTargets.cmake")
+    )
+
+
 class Makefile(object):
     """Represents the created Makefile of a Peano 4 project"""
 
@@ -281,20 +379,44 @@ MLIR (xDSL). The idea is described in
     def set_linker_flags(self, value):
         self.d["LDFLAGS"] = value + " "
 
-    def parse_configure_script_outcome(self, directory):
-        """
-        directory should point to the directory which holds the ./configure script.
-        It furthermore has to be invoked after configure has passed successfully.
-        This script does not accept relative paths. We then search for the subdirectory
-        src and parse the Makefile there.
+    def parse_configure_script_outcome(self, directory, output_directory="."):
+        """!
+
+        Extract the build settings from a configured Peano installation
+
+        ## Arguments:
+
+        @param directory: str
+          Peano's root directory, i.e. the one which holds the configure script.
+          It has to be configured (Autotools) or hold a CMake build folder. A
+          relative path is first searched for relative to output_directory and
+          then relative to the current working directory. The environment
+          variable PEANO_SRC_ROOT_DIR overrules this argument, and
+          PEANO_CMAKE_BUILD_DIR selects a CMake build folder. Both follow the
+          same search order.
+        @param output_directory: str
+          Directory into which the Makefile is generated.
+
         """
         if 'PEANO_SRC_ROOT_DIR' in os.environ:
           directory = os.environ['PEANO_SRC_ROOT_DIR']
 
-        self.d["CONFIGUREPATH"] = directory
+        # written_directory goes into the build files, directory is used by us
+        written_directory, directory = _resolve_path(
+            directory,
+            output_directory,
+            _is_configured_Peano_directory,
+            "a configured Peano installation",
+        )
+        self.d["CONFIGUREPATH"] = written_directory
 
         if 'PEANO_CMAKE_BUILD_DIR' in os.environ: # If this environment flag has been set, favour CMake
-            self.d["CMAKE_BUILD_DIR"] = os.environ['PEANO_CMAKE_BUILD_DIR']
+            self.d["CMAKE_BUILD_DIR"], cmake_build_directory = _resolve_path(
+                os.environ["PEANO_CMAKE_BUILD_DIR"],
+                output_directory,
+                _is_CMake_build_directory,
+                "a CMake build directory",
+            )
         else: # If not, and an Automake configuration is present, favour this instead
           try:
               input_file = directory + "/config.log"
@@ -365,11 +487,22 @@ MLIR (xDSL). The idea is described in
                               print("Error in " + line + " for token " + constant)
               return
           except IOError:
-              self.d["CMAKE_BUILD_DIR"] = next((path for path in (os.path.join(directory, subdir) for subdir in os.listdir(directory)) if os.path.isfile(os.path.join(path, "PeanoTargets.cmake"))), "")
+              subdirectory = next(
+                  (
+                      subdir
+                      for subdir in os.listdir(directory)
+                      if os.path.isfile(os.path.join(directory, subdir, "PeanoTargets.cmake"))
+                  ),
+                  "",
+              )
+              self.d["CMAKE_BUILD_DIR"] = (
+                  os.path.join(written_directory, subdirectory) if subdirectory else ""
+              )
+              cmake_build_directory = os.path.join(directory, subdirectory)
               pass # If there is no Automake configuration we try CMake as last attempt
 
         if self.d["CMAKE_BUILD_DIR"] != "":
-            cmake_cache_file = self.d["CMAKE_BUILD_DIR"] + "/CMakeCache.txt"
+            cmake_cache_file = cmake_build_directory + "/CMakeCache.txt"
             if os.path.isfile(cmake_cache_file):
                 with open(cmake_cache_file, 'r') as input:
                      for line in input:

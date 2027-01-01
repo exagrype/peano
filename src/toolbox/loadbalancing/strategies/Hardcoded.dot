@@ -9,22 +9,25 @@ digraph Hardcoded {
   first  [label="First sweep only: keep splits whose\nsplitting tree lives on this rank"];
   sweep  [label="End of mesh sweep\n(finishStep)", fillcolor="#f6dcdc"];
   next   [label="Take next split k", fillcolor="#f6dcdc"];
+  ready  [label="Mesh ready?\nstationary, or finest mesh width\n<= maxMeshWidth[k]", shape=diamond, fillcolor="#ffffff"];
   exists [label="Splitting tree\nexists on this rank?", shape=diamond, fillcolor="#ffffff"];
   big    [label="Tree holds more than numberOfCells[k]\ncells (minus cells promised this sweep)?", shape=diamond, fillcolor="#ffffff"];
   mode   [label="Tree has not issued a split with\na different mode in this sweep?", shape=diamond, fillcolor="#ffffff"];
   peano  [label="Peano accepts split?\n(tree not busy splitting/joining)", shape=diamond, fillcolor="#ffffff"];
-  issue  [label="Issue split k", fillcolor="#dde9dd"];
+  issue  [label="Issue split k\n(restricted to firstCell..lastCell\nalong the Peano curve, if given)", fillcolor="#dde9dd"];
   wait   [label="Split k and all later splits\nwait for next sweep", fillcolor="#fbeed5"];
   done   [label="No splits left:\nswitch strategy off", fillcolor="#dde9dd"];
 
   list -> first -> sweep -> next;
-  next -> exists;
+  next -> ready;
   next -> done [label=" none left", style=dashed];
+  ready  -> exists [label=" yes"];
   exists -> big   [label=" yes"];
   big    -> mode  [label=" yes"];
   mode   -> peano [label=" yes"];
   peano  -> issue [label=" yes"];
   issue  -> next  [label=" k+1"];
+  ready  -> wait  [label=" no"];
   exists -> wait  [label=" no"];
   big    -> wait  [label=" no"];
   mode   -> wait  [label=" no"];

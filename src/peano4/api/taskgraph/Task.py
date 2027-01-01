@@ -321,6 +321,8 @@ class Task:
         self.cell_data_access: dict = {}
         self.face_data_access: dict = {}
         self.vertex_data_access: dict = {}
+        ## Filled by may_share_traversal_with()
+        self.fusable_predecessors: List["Task"] = []
         self.has_to_repeat = task_has_to_repeat
         self.may_spawn_background_tasks = may_spawn_background_tasks
         assert not (
@@ -410,6 +412,42 @@ class Task:
 
     def add_dependency(self, task: "Task"):
         self.dependencies.append(task)
+
+    def may_share_traversal_with(self, *predecessors: "Task"):
+        """!
+
+        Mark this task as one which may share a mesh traversal with some of
+        the tasks it runs after
+
+        peano4.api.taskgraph.compiler.FuseSteps keeps two tasks in separate
+        traversals if their events are in the wrong order or if their face or
+        vertex data are in conflict. It judges whole tasks and their declared
+        data, i.e. it does not know in which event a task writes a face. The
+        caller does, and for the named predecessors it takes over the
+        responsibility: FuseSteps applies neither of the two rules to them.
+
+        The mark adds no dependency and does not change the order of the tasks.
+        It holds for the named tasks only, i.e. a task which is inserted
+        between them and this task later on, or which reads the same face data
+        and is not named, still keeps the two apart.
+
+        The compiler cannot check the promise. If it is wrong, the code computes
+        with wrong face or vertex data and nothing reports it. Name a
+        predecessor only if
+
+        - each access of the predecessor to the face (vertex) data which this
+          task writes happens in an earlier event of the face (vertex) than
+          the write, and
+        - what this task does in events before the last event of the
+          predecessor needs nothing from the predecessor.
+
+        ## Arguments:
+
+        @param predecessors: peano4.api.taskgraph.Task
+          The tasks which this task may share a traversal with.
+
+        """
+        self.fusable_predecessors.extend(predecessors)
 
     def use_cell(
         self, submodel: "peano4.api.datamodel.DoF", qualifier: "Task.DataAccess"

@@ -100,17 +100,7 @@ class PlotCellDataInPeanoBlockFormat(ActionSet):
 
 
   __Template_EndTraversal = """
-  assertion(_dataWriter!=nullptr);
-  assertion1(_dataWriter!=nullptr,_treeNumber);
-  
-  _dataWriter->close();
-  _writer->writeToFile();
-  
-  delete _dataWriter;
-  delete _writer;
-
-  _dataWriter = nullptr;
-  _writer     = nullptr;
+  ::tarch::plotter::griddata::blockstructured::closeSnapshotWriter(_writer, _dataWriter);
 """
 
 
@@ -151,28 +141,26 @@ class PlotCellDataInPeanoBlockFormat(ActionSet):
   static int counter = -1;
   counter++;
 
-  const std::string snapshotFileName = tarch::plotter::snapshotFileName( "{{FILENAME}}", counter );
-
   {% if TIMESTAMP==\"""" + NoMetaFile + """\" %}
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName, "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::NoIndexFile,
+  _writer = ::tarch::plotter::griddata::blockstructured::createSnapshotWriter<::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter>(
+    Dimensions, "{{FILENAME}}", counter,
+    ::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::NoIndexFile,
     0.0
   );
   {% elif TIMESTAMP==\"""" + CountTimeSteps + """\" %}
   static int timeStep = -1;
   timeStep++;
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName, "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
+  _writer = ::tarch::plotter::griddata::blockstructured::createSnapshotWriter<::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter>(
+    Dimensions, "{{FILENAME}}", counter,
+    ::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
     timeStep
   );
   {% else %}
-  _writer = new tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter(
-    Dimensions, snapshotFileName, "{{FILENAME}}",
-    tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
+  _writer = ::tarch::plotter::griddata::blockstructured::createSnapshotWriter<::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter>(
+    Dimensions, "{{FILENAME}}", counter,
+    ::tarch::plotter::griddata::blockstructured::PeanoTextPatchFileWriter::IndexFileMode::AppendNewData,
     {{TIMESTAMP}}
-  );    
+  );
   {% endif %}
     
   _dataWriter = _writer->createCellDataWriter( 
@@ -222,7 +210,7 @@ class PlotCellDataInPeanoBlockFormat(ActionSet):
 #include "tarch/plotter/griddata/blockstructured/PeanoTextPatchFileWriter.h"
 #include "tarch/mpi/Lock.h"
 #include "tarch/mpi/BooleanSemaphore.h"
-#include "tarch/plotter/SnapshotFileName.h"
+#include "tarch/plotter/griddata/blockstructured/SnapshotWriter.h"
 #include "tarch/multicore/Lock.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 #include "peano4/utils/Loop.h"

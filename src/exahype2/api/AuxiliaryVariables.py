@@ -339,6 +339,7 @@ class AuxiliaryVariables:
         )
         self.patch_overlap_current_time_step.generator.includes += """
 #include "peano4/utils/Loop.h"
+#include "toolbox/blockstructured/Copy.h"
 """
         self.patch_overlap_current_time_step.generator.send_condition = (
             grid_selector.createFaceGuard()
@@ -640,19 +641,13 @@ def code_to_assemble_kernel_input(
     stride = solver.unknowns + solver.number_of_auxiliary_variables
     copies = "".join(
         f"""
-    for (int k=0; k<{auxiliary.size}; k++) {{
-      {buffer}[volume*{stride} + {solver.auxiliary_variable_offset(auxiliary)} + k] = {parameters_of(auxiliary)}[volume*{auxiliary.size} + k];
-    }}"""
+  ::exahype2::interleaveValues({buffer}Volumes, {auxiliary.size}, {parameters_of(auxiliary)}, {stride}, {solver.auxiliary_variable_offset(auxiliary)}, {buffer}.data());"""
         for auxiliary in solver.auxiliary_variables
     )
     return f"""
   const int {buffer}Volumes = {volumes};
   std::vector<double> {buffer}( {buffer}Volumes * {stride}, 0.0 );
-  for (int volume=0; volume<{buffer}Volumes; volume++) {{
-    for (int k=0; k<{solver.unknowns}; k++) {{
-      {buffer}[volume*{stride} + k] = {unknowns}[volume*{solver.unknowns} + k];
-    }}{copies}
-  }}
+  ::exahype2::interleaveValues({buffer}Volumes, {solver.unknowns}, {unknowns}, {stride}, 0, {buffer}.data());{copies}
 """
 
 
@@ -674,11 +669,7 @@ def code_to_copy_back_kernel_output(solver, buffer: str, unknowns: str) -> str:
         return ""
     stride = solver.unknowns + solver.number_of_auxiliary_variables
     return f"""
-  for (int volume=0; volume<{buffer}Volumes; volume++) {{
-    for (int k=0; k<{solver.unknowns}; k++) {{
-      {unknowns}[volume*{solver.unknowns} + k] = {buffer}[volume*{stride} + k];
-    }}
-  }}
+  ::exahype2::extractValues({buffer}Volumes, {solver.unknowns}, {buffer}.data(), {stride}, 0, {unknowns});
 """
 
 

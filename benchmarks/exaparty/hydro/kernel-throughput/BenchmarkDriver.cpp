@@ -308,7 +308,7 @@ void allocateParticles(int numberOfParticles) {
   for (int currentWorkItem=0; currentWorkItem<numberOfWorkItems; currentWorkItem++) {
     int numberOfParticlesForThisWorkItem = std::min( Benchmark_WorkItemSize, numberOfParticles-currentNumberOfParticles );
     // @todo We might want to allocate in managed memory
-    globaldata::HydroPart*    particles = tarch::allocateMemory<globaldata::HydroPart>(numberOfParticlesForThisWorkItem, tarch::MemoryLocation::Heap);
+    globaldata::HydroPart*    particles = tarch::allocateMemory<globaldata::HydroPart>(numberOfParticlesForThisWorkItem);
     for (int i=0; i<numberOfParticlesForThisWorkItem; i++) {
       workItemParticleSet[currentWorkItem].addParticle(particles+i);
     }
@@ -317,7 +317,7 @@ void allocateParticles(int numberOfParticles) {
 
   // initialise scattered memory
   currentNumberOfParticles = 0;
-  scatteredWorkItems = tarch::allocateMemory<globaldata::HydroPart>(numberOfParticles, tarch::MemoryLocation::Heap);
+  scatteredWorkItems = tarch::allocateMemory<globaldata::HydroPart>(numberOfParticles);
   auto scatteredWorkItemPtrs = std::vector<globaldata::HydroPart*>(numberOfParticles);
   for (int i = 0; i < numberOfParticles; i++) scatteredWorkItemPtrs[i] = scatteredWorkItems + i;
 
@@ -339,11 +339,11 @@ void deleteParticles(int numberOfParticles) {
   assertionEquals( numberOfParticles % Benchmark_WorkItemSize, 0);
 
   for (int currentWorkItem=0; currentWorkItem<numberOfWorkItems; currentWorkItem++) {
-    tarch::freeMemory(*workItemParticleSet[currentWorkItem].begin(), tarch::MemoryLocation::Heap);
+    tarch::freeMemory(*workItemParticleSet[currentWorkItem].begin());
   }
 
   delete[] workItemParticleSet;
-  delete[] scatteredWorkItems;
+  tarch::freeMemory(scatteredWorkItems);
   delete[] scatteredWorkItemParticleSet;
 }
 

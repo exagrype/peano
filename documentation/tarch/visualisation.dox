@@ -1,6 +1,6 @@
 /**
 
-@page documentation_tarch_visualisation Visualisation
+@page documentation_tarch_visualisation Visualisation and data postprocessing
 
 \tableofcontents 
 
@@ -12,6 +12,7 @@
 \li \subpage documentation_tarch_visualisation_paraview
 \li \subpage tarch_patch_file_format
 \li \subpage documentation_tarch_visualisation_tweaking-pictures
+\li \subpage documentation_tarch_visualisation_inspecting-data
 \li \subpage documentation_tarch_visualisation_probing-data
 \li \subpage documentation_tarch_visualisation_merging-data
 

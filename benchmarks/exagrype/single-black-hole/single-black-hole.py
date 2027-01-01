@@ -9,7 +9,7 @@ CCZ4 solver of the new Python API. Everything that matters for the benchmark
 is configurable on the command line:
 
 - the numerical scheme (--scheme, --rk-order, --ko-sigma, --lopsided),
-- the adaptive mesh refinement (--amr-levels, --amr-radius),
+- the adaptive mesh refinement (--amr-levels),
 - the task graph compiler (--compiler),
 - the build variant (--variant), which picks the compile mode and the size of
   the setup, and
@@ -29,13 +29,15 @@ The build variants are
   volumes of size 0.4, t=100). This one is far too big for a workstation.
 
 Each variant fixes the defaults of --domain-size, --volume-size and
---end-time. Pass them explicitly to override them.
+--end-time. Pass them explicitly to override them. The variant also fixes the
+radius of the adaptive mesh refinement (1 for debug and profile, 12 for
+production), which cannot be overridden.
 
 Adaptive mesh refinement respects the constraints of README.dox: the
 maximum volume size (--volume-size) is a hard bound, i.e. the mesh is never
 coarser than the regular mesh of this size. The refinement only ever
 subdivides cells around the black hole further, by --amr-levels levels of
-factor three each within --amr-radius of the puncture. It is available for
+factor three each within the radius of the variant around the puncture. It is available for
 both schemes, and both build the refined mesh before the first time step
 (SetupSimulationWithUserCodedRefinementCriterion of exahype2.api.fv and
 exahype2.api.rkfd4). The fd4 scheme cannot combine AMR with the Kreiss-Oliger
@@ -56,13 +58,13 @@ around the black hole are
 
     python3 single-black-hole.py --scheme fv --amr-levels 2 --variant profile
 
-The script writes two kinds of output into the output directory: binary
-checkpoints (--checkpoint-interval, every 10 time units by default) holding
-the whole solver state, and visualisation snapshots in Peano's patch file
-format (--plot-interval, every 1 time unit by default), i.e.
+The script can write two kinds of output into the output directory: binary
+checkpoints (--checkpoint-interval) holding the whole solver state, and
+visualisation snapshots in Peano's patch file format (--plot-interval), i.e.
 solution-CCZ4.peano-patch-file and its companion files. The snapshots
-contain all unknowns. probe-single-black-hole.py extracts profiles from
-them. Pass 0 to switch either kind off.
+contain all unknowns, see tarch.plotter.api for the tools which read them.
+Both are switched off by default. Pass a time interval to switch either
+kind on.
 
 """
 
@@ -94,18 +96,21 @@ Variants = {
         domain_size=18.0,
         volume_size=1.2,
         end_time=0.5,
+        amr_radius=1.0,
     ),
     "profile": dict(
         mode=peano4.api.output.CompileMode.STATS,
         domain_size=172.0,
         volume_size=1.2,
         end_time=1.0,
+        amr_radius=1.0,
     ),
     "production": dict(
         mode=peano4.api.output.CompileMode.RELEASE,
         domain_size=486.0,
         volume_size=0.4,
-        end_time=100.0,
+        end_time=10.0,
+        amr_radius=4.0,
     ),
 }
 
@@ -208,12 +213,6 @@ def parse_arguments():
         help="Number of additional mesh refinement levels (factor 3 each) around the black hole. 0 yields the regular mesh.",
     )
     mesh.add_argument(
-        "--amr-radius",
-        type=float,
-        default=12.0,
-        help="Radius around the puncture within which the mesh is refined to the finest level.",
-    )
-    mesh.add_argument(
         "--patch-size",
         type=int,
         default=6,
@@ -237,13 +236,13 @@ def parse_arguments():
     time.add_argument(
         "--checkpoint-interval",
         type=float,
-        default=10.0,
+        default=0.0,
         help="Time between two binary checkpoints. 0 switches checkpointing off.",
     )
     time.add_argument(
         "--plot-interval",
         type=float,
-        default=1.0,
+        default=0.0,
         help="Time between two visualisation snapshots. 0 switches the snapshots off.",
     )
     time.add_argument(
@@ -255,7 +254,7 @@ def parse_arguments():
     time.add_argument(
         "--plot-mesh",
         action="store_true",
-        help="Write one snapshot of the spacetree only (exahype2.api.PlotGrid, no solution data) at --first-checkpoint into the subdirectory meshes of the output directory.",
+        help="Write one snapshot of the spacetree only (exahype2.api.PlotGrid, no solution data) at --first-checkpoint into the subdirectory illustrations of the output directory.",
     )
     time.add_argument(
         "--plot-along-x-axis",
@@ -394,7 +393,7 @@ def parse_arguments():
     balancing.add_argument(
         "--mesh-file",
         default=None,
-        help="Index file of a mesh snapshot (the mesh-*.peano-patch-file which --plot-mesh writes into the subdirectory meshes). The offline load balancing decomposes this mesh instead of the regular one. The mesh has to be the one which the run constructs, i.e. use the same --domain-size, --volume-size, --patch-size and --amr-levels.",
+        help="Index file of a mesh snapshot (the mesh-*.peano-patch-file which --plot-mesh writes into the subdirectory illustrations). The offline load balancing decomposes this mesh instead of the regular one. The mesh has to be the one which the run constructs, i.e. use the same --domain-size, --volume-size, --patch-size and --amr-levels.",
     )
     balancing.add_argument(
         "--mesh-snapshot",
@@ -429,7 +428,13 @@ def parse_arguments():
         "--trees",
         type=int,
         default=os.cpu_count(),
-        help="Number of trees (subdomains) of the offline load balancing. They all live on rank 0, i.e. one tree per thread.",
+        help="Number of trees (subdomains) per rank of the offline load balancing. Use one tree per thread.",
+    )
+    balancing.add_argument(
+        "--ranks",
+        type=int,
+        default=1,
+        help="Number of MPI ranks of the run, over which the offline load balancing distributes the trees round robin. Has to match the number of ranks passed to mpirun.",
     )
 
     build = parser.add_argument_group("build")
@@ -481,7 +486,7 @@ def parse_arguments():
     arguments = parser.parse_args()
 
     for key, value in Variants[arguments.variant].items():
-        if key != "mode" and getattr(arguments, key) is None:
+        if key != "mode" and getattr(arguments, key, None) is None:
             setattr(arguments, key, value)
 
     if arguments.patch_size % 2 != 0:
@@ -502,8 +507,10 @@ def parse_arguments():
         and arguments.ko_sigma > 0.0
     ):
         parser.error("--amr-levels with --scheme fd4 does not support --ko-sigma yet")
-    if arguments.load_balancing == "offline" and arguments.trees < 2:
-        parser.error("--trees has to be at least 2 for the offline load balancing")
+    if arguments.trees < 1 or arguments.ranks < 1:
+        parser.error("--trees and --ranks have to be at least 1")
+    if arguments.load_balancing == "offline" and arguments.trees * arguments.ranks < 2:
+        parser.error("The offline load balancing needs at least 2 trees over all ranks")
     if arguments.mesh_file is not None and arguments.load_balancing != "offline":
         parser.error("--mesh-file requires --load-balancing offline")
     if arguments.quantised_tolerance < 0.0:
@@ -603,7 +610,7 @@ def create_numerical_scheme(solver, arguments):
             if arguments.mlir:
                 max_patch_size = pow(arguments.patch_size + 2, 3) * solver.unknowns
                 solver.numerical_scheme._generator = exahype2.api.rkfd4.CentralDifferencesWithRungeKuttaGenerator(solver, 
-                    [(exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllNested, [exahype2.api.ReuseMemRefAllocations(max_allocation_size=max_patch_size)])]
+                    {exahype2.api.KernelFusion.Off: [(exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllNested, [exahype2.api.ReuseMemRefAllocations(max_allocation_size=max_patch_size)])]}
                 )
 
 
@@ -637,7 +644,7 @@ def create_numerical_scheme(solver, arguments):
                 solver,
                 first_plot_time_stamp=arguments.first_checkpoint,
                 time_in_between_plots=1.0e9,
-                output_path=os.path.join(arguments.output_directory, "meshes"),
+                output_path=os.path.join(arguments.output_directory, "illustrations"),
             )
         )
     if arguments.plot_interval > 0.0:
@@ -764,10 +771,11 @@ def read_mesh_file(arguments):
 def create_load_balancing(arguments):
     """! Name and constructor arguments of the load balancing strategy
 
-    The offline load balancing splits the regular mesh into arguments.trees trees
-    of the same number of cells, i.e. the outcome SpreadOutOnceGridStagnates
+    The offline load balancing splits the regular mesh into arguments.trees trees per
+    rank of the same number of cells, i.e. the outcome SpreadOutOnceGridStagnates
     aims for. The splits are computed offline on a synthetic regular tree
-    along the space-filling curve, and all trees live on rank 0. AMR levels
+    along the space-filling curve, and the trees are distributed round robin
+    over arguments.ranks ranks. AMR levels
     do not enter, as the splits fire once the mesh has reached the regular
     mesh and are bottom-up.
 
@@ -781,6 +789,7 @@ def create_load_balancing(arguments):
             "new ::exahype2::LoadBalancingConfiguration()",
         )
 
+    number_of_trees = arguments.trees * arguments.ranks
     if arguments.mesh_file is not None:
         tree = read_mesh_file(arguments)
     else:
@@ -793,14 +802,14 @@ def create_load_balancing(arguments):
     if arguments.decomposition == "multiscale-quantised":
         decomposition = Decomposition.multiscale_quantised_splitting(
             peano_tree=tree,
-            number_of_subtrees=arguments.trees,
+            number_of_subtrees=number_of_trees,
             maximum_imbalance=arguments.quantised_tolerance,
             periodic_BC=[False, False, False],
         )
     else:
         decomposition = Decomposition.equidistant_splitting(
             peano_tree=tree,
-            number_of_subtrees=arguments.trees,
+            number_of_subtrees=number_of_trees,
         )
     SplitTrees.split_tree(
         tree,
@@ -811,13 +820,13 @@ def create_load_balancing(arguments):
         ],
     )
     # On adaptive meshes, the decomposition can yield fewer trees than the
-    # --trees requested (it cannot cut every chunk): the plan only holds the
+    # number requested (it cannot cut every chunk): the plan only holds the
     # trees which receive cells. The ranks are assigned to these.
     actual_trees = max((split.target for split in extract_split_plan(tree)), default=0) + 1
-    if actual_trees != arguments.trees:
-        print(f"The decomposition yields {actual_trees} trees, not the {arguments.trees} requested")
+    if actual_trees != number_of_trees:
+        print(f"The decomposition yields {actual_trees} trees, not the {number_of_trees} requested")
     destination_ranks = Hardcoded.assign_trees_to_ranks_round_Robin(
-        number_of_subtrees=actual_trees, max_ranks=1
+        number_of_subtrees=actual_trees, max_ranks=arguments.ranks
     )
     configuration, _ = Hardcoded.create_constructor_initialisation_string(
         tree, destination_ranks

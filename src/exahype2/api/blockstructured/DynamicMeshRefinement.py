@@ -40,6 +40,10 @@ class DynamicMeshRefinement(ActionSet):
     Incomplete sets of erase requests are dropped right away, so they never
     trigger the mesh adaptation phase.
 
+    A request concerns the whole cell, and the region which Peano refines is
+    usually bigger still, see
+    @ref exahype2_refinement_region "how the refinement region is built up".
+
     The action set collects the commands of one tree within a local
     ::exahype2::RefinementControl, merges it into the rank's
     ::exahype2::RefinementControlService at the end of the traversal, and
@@ -183,8 +187,6 @@ class DynamicMeshRefinement(ActionSet):
 """
 
     def get_body_of_operation(self, operation_name):
-        if operation_name == ActionSet.OPERATION_BEGIN_TRAVERSAL:
-            return "  _localRefinementControl.clear();\n"
         if operation_name == ActionSet.OPERATION_END_TRAVERSAL:
             return "  ::exahype2::RefinementControlService::getInstance().merge( _localRefinementControl );\n"
         if operation_name == self.CRITERION_OPERATION:
@@ -235,6 +237,17 @@ class DynamicMeshRefinement(ActionSet):
         return "  return ::exahype2::RefinementControlService::getInstance().createGridControlEventsForNextTraversal();\n"
 
     def get_attributes(self):
+        """!
+
+        The local list of refinement and erase requests
+
+        It starts empty in each mesh traversal, as Peano creates a new observer
+        for each tree and traversal. We hence do not reset it in
+        beginTraversal(): Such an event would tie the action set to the start of
+        a traversal, and its task could not follow the cell update within the
+        same traversal (@ref peano4.api.taskgraph.Task.Task.TraversalEvent).
+
+        """
         return """
     ::exahype2::RefinementControl         _localRefinementControl;
 """

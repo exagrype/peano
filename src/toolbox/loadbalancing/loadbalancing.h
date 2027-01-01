@@ -153,21 +153,12 @@ namespace toolbox {
  * - toolbox::loadbalancing::strategies::Hardcoded Don't do any analysis but hand out the
  *   partitioning instructions following a rulebook. This version allows you
  *   to create a reproducible load balancing scheme or to manually determine
- *   the splitting.
- *   \n
- *   Offline helpers (see @ref page_toolbox_loadbalancing_offline) yield an
- *   enumerated list of splits, i.e. four lists splittingTrees, numberOfCells,
- *   subTrees (subtree ids) and bottomUpFlags, where entry k describes the kth
- *   split. The strategy itself decides when to issue the kth split.
- *   Interpretation:
- *   - splittingTrees = unique parent subtree id for all introduced cells of the split,
- *     or 0 if ambiguous.
- *   - numberOfCells = number of cells that switch ownership across a parent–child
- *     edge (child is target subtree, parent exists and has a different subtree id). For level 0,
- *     it is the number of cells on level 0 that already belong to the target subtree.
- *   - subTrees = subtree identifiers (not MPI ranks); you must map them to destinationRanks for
- *     the Hardcoded constructor.
- *   - bottomUpFlags = whether the split is a bottom-up or top-down split.
+ *   the splitting. You can write down the list of splits yourself or derive
+ *   it with the offline helpers
+ *   (see @ref page_toolbox_loadbalancing_offline). Each split
+ *   (Hardcoded::Split) says which tree hands how many cells to which rank,
+ *   and optionally from which mesh width onwards it is due and which segment
+ *   of the Peano space-filling curve it hands over.
  * - toolbox::loadbalancing::strategies::SpreadOut Ensure that, if the problem is large
  *   enough, each thread on each rank gets one partition.
  * - toolbox::loadbalancing::strategies::SpreadOutHierarchically This strategy is very
@@ -177,6 +168,14 @@ namespace toolbox {
  * - toolbox::loadbalancing::strategies::RecursiveBipartition As the name suggests, the
  *   load balancing tries to identify oversized partitions and then splits
  *   these guys into two.
+ * - toolbox::loadbalancing::strategies::SpreadOutOnceGridStagnates Like
+ *   toolbox::loadbalancing::strategies::SpreadOut, but waits until the mesh
+ *   does not change anymore before it splits.
+ * - toolbox::loadbalancing::strategies::SplitOversizedTree Split trees which
+ *   exceed a maximum size. All new trees are children of the oversized tree,
+ *   i.e. the tree topology stays flat.
+ * - toolbox::loadbalancing::strategies::NoLoadBalancing A dummy which never
+ *   splits and never joins a tree.
  */
 namespace toolbox {
   namespace loadbalancing {

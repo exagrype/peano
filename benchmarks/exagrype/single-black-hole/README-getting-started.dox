@@ -1,0 +1,246 @@
+/** 
+
+@page benchmarks_exahype2_ccz4_single_black_hole_getting_started Getting started: Scaling the problem size up and adding AMR
+
+
+An initial run with 
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+yields plenty of output files. A simple
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+python3 -m tarch.plotter.api.render getting-started/solution-CCZ4.peano-patch-file
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+converts these files into VTK snapshots, so you can open them in Paraview.
+Details on this process are discussed on @ref documentation_tarch_visualisation_offline-conversion.
+@ref benchmarks_exagrype_single_black_hole_correctness_checks points out that
+we don't need the full snapshots to actually create the profiles we are interested
+in. For them, filtered, cut-down dumps along one coordinate axis are totally sufficient.
+
+
+# Profile meshes
+
+## No adaptive mesh refinement
+
+Without any adaptive meshing, i.e. with the setup 
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+from above, a cut through the domain yields a snapshot similar to 
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr0-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.11. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr0-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes.png "Lapse, conformal factor phi and x-component of the shift along the x-axis on the regular mesh." width=100%
+
+
+<div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
+Mastering massive amounts of data quickly becomes tricky for these workloads, and often the postprocessing is as challenging as the simulation run in our day-to-day work.
+For the present experiments, there are at least two tweaks:
+First, you might want to rerun the code with `--plot-along-x-axis` before you extract these data, as the
+   data production - for this simple setup - is cheaper than the postprocessing.
+Second, the cut through the domain here is rendered with a ParaView script, see
+   @ref documentation_tarch_visualisation_scripting "Scripting Paraview".
+   If you want to produce the same vis through a GUI, you need a rather decent workstation and you might quickly run 
+   into out-of-memory situations. So scripting is a way to push the feasibility boundaries.
+</div>
+
+
+## AMR=1 setup
+
+We now add one level of adaptive mesh refinement: 
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 --amr-levels 1 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+This time, a cut through the domain yields a snapshot similar to 
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr1-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+
+Qualitatively, the black hole looks the same, but we immediately spot that adaptive mesh refinement kicks in along the black hole.
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr1-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+and indeed it now is not only smoother, it also clearly doesn't fade away that quickly.
+The numerical experiment is closer to reality although obviously still wrong in the sense that the black hole continues to fade away over time.
+
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr1.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with one level of adaptive mesh refinement." width=100%
+
+We also see that the code always takes the terminal time as the minimal time.
+It progresses the simulation until the time stamp becomes bigger as the terminal time stamp.
+As the time step size depends on the mesh size, it is no wonder that the two simulations do not agree exactly on the final time step.
+If we study their outputs, we'll also observe that they do not even agree on the precise snapshots.
+
+
+<div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
+ The setup with one additional level of mesh refinement might already stress some standard
+ laptops and workstations. In principle, there's not much you can do: the problem is just
+ massive. However, you can switch to an alternative Peano memory manager (cmp @ref faq_runtime_memory),
+ which brings down the memory footprint and might just be enough to get this experiment and 
+ maybe even the next one through.
+</div>
+
+## AMR=2 setup
+
+With a second level of adaptive mesh refinement, we run 
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 --amr-levels 2 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+which writes around 15 GByte of snapshots.
+A cut through the domain now looks as follows:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr2-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole." width=100%
+
+The second level of refinement sits within the first one, directly around the black hole.
+Both levels are cubes, although the criterion refines within a radius of 1:
+this radius fits into one single cell, and Peano refines a block of 3x3x3
+cells around it
+(@ref exahype2_refinement_region "how the refinement region is built up").
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr2-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+The minimum of the lapse is deeper than with one level and it fills in more
+slowly, while the shift grows stronger.
+At the boundary of the finest mesh, around |x|=3.2, the lapse shows a small kink.
+It is not part of the initial data, but builds up over time.
+
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr2.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with two levels of adaptive mesh refinement." width=100%
+
+## AMR=3 setup
+
+A third level of adaptive mesh refinement is set up the same way:
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.sh}
+EXPERIMENT_DIR=getting-started
+rm -rf $EXPERIMENT_DIR
+mkdir -p $EXPERIMENT_DIR
+python3 single-black-hole.py --scheme fv --variant profile \
+  --plot-interval 0.2 --amr-levels 3 \
+  --output-directory $EXPERIMENT_DIR --peano-directory ../../../../
+$EXPERIMENT_DIR/single-black-hole
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The run writes around 16 GByte of snapshots.
+The finest volumes are now so small that we zoom in further than before:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/cut-amr3-lapse-shift.png "ParaView's Surface With Edges representation of the lapse (left) and the magnitude of the shift (right) at t=1.01. The domain is clipped at x=0. Top: the remaining half of the domain, seen slightly from the side. Bottom: the plane x=0 around the black hole, within 4 of the puncture instead of 16." width=100%
+
+The corresponding shift/lapse profile looks like:
+
+@image html benchmarks/exagrype/single-black-hole/illustrations/profiles-amr3-lapse-shift.png "Lapse and x-component of the shift along the x-axis, next to the black hole." width=100%
+
+The trend continues: the minimum of the lapse is deeper again and it fills in
+even more slowly, while the shift grows stronger.
+However, the boundaries between the mesh levels leave their mark, too.
+Around |x|=1.8 and |x|=3.2, the lapse and the shift show kinks which are not
+part of the initial data.
+
+Over the whole domain, and together with the conformal factor phi, the profiles read as follows:
+
+@image html benchmarks/exagrype/single-black-hole/profiles-finite-volumes-amr3.png "Lapse, conformal factor phi and x-component of the shift along the x-axis with three levels of adaptive mesh refinement." width=100%
+
+
+
+<div style="background-color: #f44 ; padding: 10px; border: 1px solid green;"> 
+ The present illustrations are all done with the profile setting. 
+ This setting seems to be reasonable for the present configuration (a single black hole), but there are two major issues:
+ First, the setup is not representative of the simulation of black hole mergers. 
+ Here, the domain would have to be significantly bigger.
+ Second, the setup is not long-term stable - an effect we haven't studied here.
+ Therefore, it is important to switch to the production setting, which actually simulates a way wider area and hence is represenative of a ***real*** black hole simulation.
+</div>
+
+# Load balancing
+
+By default, ExaGRyPE builds up the computational mesh first and then splits the 
+mesh up into a fixed number of chunks per MPI rank. This happens before the mesh 
+is populated with data and hence remains affordable - otherwise, we'd have all 
+of the data briefly on rank 0, which would likley not fit. You can control the 
+number of trees (partitions) per rank through 
+
+
+            --trees
+            
+on the command line. However, the arising domain decomposition might not be 
+optimal, notably for strong adaptive mesh refinement: Interpolation and 
+restriction along AMR resolution boundaries are not cheap, and splitting up the
+domain along AMR boundaries once the mesh is already in place is constrained
+in several ways.
+
+
+## Offline load balancing
+
+A better load balancing hence might result from using checkpointing with 
+offline load balancing. Here, the mesh is built up once with an arbitrary 
+(default) load balancing scheme. Once it is in place, we checkpoint it and 
+stop the simulation.
+
+Prior to the next restart, we use the offline load balancing in Python:
+Peano ships a Python script which can read a checkpoint, compute an optimal
+load balancing (for an arbitrary number of trees per rank) and then dumps 
+the arising splitting as a hard-coded string. We can take this string and 
+hand it over into Peano's hardcoded load balancing in return, and this way
+work with an optimal load balancing.
+  
+
+## Manual load balancing
+
+Obviously, nothing stops you from designing your own load balancing code.
+For this, you have to extend the Python script accordingly, but the key is
+to study @ref toolbox::loadbalancing::strategies::Hardcoded 's constructor,
+which can
+be befilled through the Python API with a simple string.
+
+
+
+
+*/

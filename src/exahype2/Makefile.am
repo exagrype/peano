@@ -11,6 +11,7 @@ ExaHyPE2Sources = \
   CheckpointReader.cpp \
   KernelBenchmark.cpp \
   LoadBalancingConfiguration.cpp \
+  MaxEigenvalueReduction.cpp \
   PlotFilter.cpp \
   RefinementControl.cpp \
   PrecisionControl.cpp \

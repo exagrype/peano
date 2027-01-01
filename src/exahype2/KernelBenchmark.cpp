@@ -29,14 +29,8 @@ void exahype2::setUpKernelBenchmarkPatches(
   const KernelBenchmarkInitialisation&         initialise
 ) {
   for (int i = 0; i < numberOfPatches; i++) {
-    patchData.QIn[i] = ::tarch::allocateMemory<double>(
-      numberOfInputEntriesPerPatch,
-      ::tarch::MemoryLocation::ManagedSharedAcceleratorDeviceMemory
-    );
-    patchData.QOut[i] = ::tarch::allocateMemory<double>(
-      numberOfOutputEntriesPerPatch,
-      ::tarch::MemoryLocation::ManagedSharedAcceleratorDeviceMemory
-    );
+    patchData.QIn[i] = ::tarch::allocateMemory<double>(numberOfInputEntriesPerPatch);
+    patchData.QOut[i] = ::tarch::allocateMemory<double>(numberOfOutputEntriesPerPatch);
     patchData.t[i]             = timeStamp;
     patchData.dt[i]            = timeStepSize;
     patchData.cellCentre[i]    = cellCentre;
@@ -63,14 +57,8 @@ void exahype2::tearDownKernelBenchmarkPatches(
   int                       numberOfPatches
 ) {
   for (int i = 0; i < numberOfPatches; i++) {
-    ::tarch::freeMemory(
-      patchData.QIn[i],
-      ::tarch::MemoryLocation::ManagedSharedAcceleratorDeviceMemory
-    );
-    ::tarch::freeMemory(
-      patchData.QOut[i],
-      ::tarch::MemoryLocation::ManagedSharedAcceleratorDeviceMemory
-    );
+    ::tarch::freeMemory(patchData.QIn[i]);
+    ::tarch::freeMemory(patchData.QOut[i]);
   }
 }
 

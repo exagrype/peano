@@ -53,6 +53,20 @@ Search for some common flaws in lots of projects:
    on the following lines. Sections are Markdown headings such as `## Arguments:`, never `Args:` and the like, and their names
    are spelled out wherever possible. Details are in the section on Python of conventions.dox.
 
+10. Helper scripts produced by Claude or another AI agent (job submission, parameter studies, analysis,
+   illustrations) do not belong into git. A script which only supplements the documentation relies predominantly
+   on Peano's existing visualisation tools; if it is shorter than 60 lines, it is embedded as plain text between
+   `~~~~~~~~~~~~~~~~~~~~~~~~~~` lines directly next to the picture which it generates, otherwise it is left out.
+   Benchmarks, tutorials, tests and their drivers are not helpers. Details are in the section "Helper scripts"
+   of conventions.dox.
+   Check this in every review before a commit, regardless of the limits on significant changes and on the number
+   of files above: for the files which the commit adds (`git diff --cached --name-status --diff-filter=A` and
+   `git status --porcelain`) and for the scripts in the repository already (`git ls-files '*.py' '*.sh'`).
+   Skip the exceptions listed in that section of conventions.dox.
+   For every other helper script, always print the recommendation to remove it because of this rule, and ask the
+   user to confirm the removal or to add an exception. Neither remove nor commit such a script before the user has
+   answered. Add each exception to the list in conventions.dox.
+
 If we find such flaws, report them to the user.
 
 

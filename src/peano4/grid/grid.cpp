@@ -67,16 +67,6 @@ bool peano4::grid::isContained(
 }
 
 bool peano4::grid::overlaps(
-  const peano4::grid::AutomatonState&   state,
-  const peano4::grid::GridControlEvent& event
-) {
-  return tarch::la::
-           allGreaterEquals(state.getX() + state.getH(), event.getOffset())
-         and tarch::la::
-           allSmallerEquals(state.getX(), event.getOffset() + event.getWidth());
-}
-
-bool peano4::grid::overlaps(
   const tarch::la::Vector<Dimensions, double>& x,
   const GridControlEvent&                      event
 ) {
@@ -212,6 +202,7 @@ std::vector<peano4::grid::GridControlEvent> peano4::grid::postprocessMergedRefin
 
     bool touchesDomainBoundary = false;
     bool isSingleCell          = true;
+    bool isThickAlongAllAxes   = true;
     for (int d = 0; d < Dimensions; d++) {
       assertion1(tarch::la::greater(event.getTriggeringCellSize(d), 0.0), event.toString());
       touchesDomainBoundary |= tarch::la::smallerEquals(event.getOffset(d), domainOffset(d));
@@ -219,24 +210,30 @@ std::vector<peano4::grid::GridControlEvent> peano4::grid::postprocessMergedRefin
         event.getOffset(d) + event.getWidth(d), domainOffset(d) + domainWidth(d)
       );
       // Boxes are unions of whole cells, i.e. a box which is narrower than
-      // 1.5 cells along every axis is one single cell
-      isSingleCell &= event.getWidth(d) < 1.5 * event.getTriggeringCellSize(d);
+      // 1.5 cells along an axis is one cell thick along this axis
+      const bool isOneCellThick = event.getWidth(d) < 1.5 * event.getTriggeringCellSize(d);
+      isSingleCell &= isOneCellThick;
+      isThickAlongAllAxes &= not isOneCellThick;
     }
 
-    // An isolated request is a single cell whose box touches no other
-    // refinement box, not even along an edge or in a corner
-    bool isIsolated = isSingleCell;
-    for (int j = 0; j < static_cast<int>(mergedEvents.size()) and isIsolated; j++) {
-      isIsolated &= j == i
-                    or mergedEvents[j].getRefinementControl() != GridControlEvent::RefinementControl::Refine
-                    or not internal::twoEventsOverlap(
-                      internal::enlargeForMerger(mergedEvents[i]), internal::enlargeForMerger(mergedEvents[j])
-                    );
+    // Only boxes which ask for the same mesh size count, as for the merger
+    bool touchesOtherBox = false;
+    for (int j = 0; j < static_cast<int>(mergedEvents.size()) and not touchesOtherBox; j++) {
+      touchesOtherBox = j != i
+                        and mergedEvents[j].getRefinementControl() == GridControlEvent::RefinementControl::Refine
+                        and tarch::la::equals(mergedEvents[j].getH(), mergedEvents[i].getH())
+                        and internal::twoEventsOverlap(
+                          internal::enlargeForMerger(mergedEvents[i]), internal::enlargeForMerger(mergedEvents[j])
+                        );
     }
 
     // Shrink by a positive margin, expand by a negative one
-    const double relativeMargin = (isIsolated or touchesDomainBoundary) ? -0.5 * RelativeExpansion
-                                                                        : RelativeShrink;
+    double relativeMargin = 0.0;
+    if (touchesDomainBoundary or (isSingleCell and not touchesOtherBox)) {
+      relativeMargin = -0.5 * RelativeExpansion;
+    } else if (isThickAlongAllAxes and not touchesOtherBox) {
+      relativeMargin = RelativeShrink;
+    }
     for (int d = 0; d < Dimensions; d++) {
       const double margin = relativeMargin * event.getTriggeringCellSize(d);
       event.setOffset(d, event.getOffset(d) + margin);
@@ -244,9 +241,9 @@ std::vector<peano4::grid::GridControlEvent> peano4::grid::postprocessMergedRefin
     }
     logDebug(
       "postprocessMergedRefinementBoxes(...)",
-      (relativeMargin > 0.0 ? "shrunk" : "expanded")
+      (relativeMargin > 0.0 ? "shrunk" : (relativeMargin < 0.0 ? "expanded" : "kept"))
         << " refinement box to " << event.toString() << " (touches boundary=" << touchesDomainBoundary
-        << ", isolated=" << isIsolated << ")"
+        << ", touches other box=" << touchesOtherBox << ")"
     );
   }
 

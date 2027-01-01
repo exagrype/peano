@@ -54,7 +54,6 @@ class AdaptMeshAndBalanceLoad(BlockStructuredAdaptMeshAndBalanceLoad):
                 self._solver._patch,
                 self._solver._patch_overlap_update,
                 guard=self._solver.grid_selector.createCellGuard(),
-                solver_name=self._solver.name,
                 includes=includes,
             )
         )
