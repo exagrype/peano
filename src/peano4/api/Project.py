@@ -97,6 +97,26 @@ class Project (object):
 
     self.is_extended = False
 
+    self._fusion_implementation = None
+
+
+  @property
+  def fusion_implementation(self):
+    """!
+    How the generated code fuses tasks
+
+    A member of peano4.api.FusionImplementation, or None (default) to keep
+    Peano's default orchestration. Only the main() of
+    peano4.api.runner.DefaultSequence reads the attribute; a project with a
+    main() of its own has to set the orchestration itself.
+    """
+    return self._fusion_implementation
+
+  @fusion_implementation.setter
+  def fusion_implementation(self, value):
+    from .FusionImplementation import FusionImplementation
+    self._fusion_implementation = FusionImplementation.validate(value)
+
 
   def __str__(self):
     return "(#steps=" + str(self.solversteps) + ",model=" + str(self.datamodel) + ")"
@@ -526,6 +546,11 @@ class Project (object):
       self._subdirectory = subproject._subdirectory
       self.is_extended = True
     self.main.merge(subproject.main)
+    if subproject.fusion_implementation is not None:
+      assert (
+          self.fusion_implementation in [None, subproject.fusion_implementation]
+      ), "the subproject being added uses another fusion implementation"
+      self.fusion_implementation = subproject.fusion_implementation
 
     # self.main.project = self
     # self.main.overwrite = subproject.main.overwrite

@@ -149,8 +149,26 @@ The default orchestration is determined through @ref tarch::multicore::orchestra
 It should also ready enable fusion. 
 
 
-You can reset the strategy manually. Most extension's Python interfaces provide
-a routine for this (e.g. ExaHyPE's exahype2.project.Project.set_multicore_orchestration()).
+If you only want to pick the implementation of the fusion, set it in the Python
+script. peano4.api.Project and exahype2.api.Project offer the attribute
+fusion_implementation, whose values carry the names of the enum
+@ref tarch::multicore::orchestration::FusionImplementation :
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+import peano4.api
+
+# project is a peano4.api.Project or an exahype2.api.Project
+project.fusion_implementation = peano4.api.FusionImplementation.LazyEvaluation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The generated main() then uses the default orchestration with this
+implementation. The default value None leaves the orchestration as it is. Set
+the attribute before you generate the code.
+
+You can also replace the whole strategy. Most extension's Python interfaces
+provide a routine for this (e.g. ExaHyPE's
+exahype2.api.Project.set_multicore_orchestration()), which excludes
+fusion_implementation.
 
 
 # Doublecheck that tasks are fused

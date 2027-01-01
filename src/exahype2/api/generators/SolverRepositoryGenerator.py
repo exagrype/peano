@@ -151,7 +151,7 @@ namespace {{ item }} {
             "LOAD_BALANCER_ARGUMENTS":  self.project._load_balancer_arguments,
             "LOG_FILTER_FILE":          self.project._log_filter_file,
             "NUMBER_OF_THREADS":        self.project._number_of_threads,
-            "MULTICORE_ORCHESTRATION":  self.project._multicore_orchestration,
+            "MULTICORE_ORCHESTRATION":  self.project.multicore_orchestration_expression,
             "TIMEOUT":                  self.project._timeout,
             "GPUS":                     self.project._gpus,
             "ADDITIONAL_INCLUDES":      self.project._additional_includes,

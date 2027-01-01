@@ -281,6 +281,14 @@ namespace tarch {
          */
         EagerConsumerTasks
       };
+
+      /**
+       * Default strategy with a fusion implementation of your choice
+       *
+       * Same as createDefaultStrategy(), i.e. the same device and number of
+       * tasks to fuse, but the fusion follows fusionImplementation.
+       */
+      Strategy* createDefaultStrategy(FusionImplementation fusionImplementation);
     } // namespace orchestration
   }   // namespace multicore
 } // namespace tarch

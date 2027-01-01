@@ -47,6 +47,8 @@ class DefaultSequence(object):
     self.d[ "HEADER_FILE_TEMPLATE" ] = os.path.basename(header_file_template)
     self.d[ "CPP_FILE_TEMPLATE" ] = os.path.basename(cpp_file_template)
     self.d[ "PROJECT_NAME" ] = self.project.project_name
+    fusion_implementation = self.project.fusion_implementation
+    self.d[ "MULTICORE_ORCHESTRATION" ] = fusion_implementation.create_orchestration_expression() if fusion_implementation else ""
     self.d[ "SUBNAMESPACE" ] = ""
     if self.project._subdirectory:
       self.d[ "SUBNAMESPACE" ] = self.project._subdirectory + "::"

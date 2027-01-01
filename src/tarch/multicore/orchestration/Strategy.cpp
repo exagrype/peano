@@ -16,3 +16,18 @@ tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::crea
 }
 
 
+tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::createDefaultStrategy(
+  FusionImplementation fusionImplementation
+) {
+  #if defined(GPUOffloadingOff)
+  return new Hardcoded(
+    16, // min tasks to fuse
+    16, // max tasks to fuse
+    tarch::multicore::Task::Host,
+    Hardcoded::NoNestedParallelism,
+    fusionImplementation
+  );
+  #else
+  return new AllOnGPU(0, fusionImplementation);
+  #endif
+}

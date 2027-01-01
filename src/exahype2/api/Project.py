@@ -65,6 +65,8 @@ class Project(object):
               add its own artefacts to it.
             """
 
+    _DEFAULT_MULTICORE_ORCHESTRATION = "tarch::multicore::orchestration::createDefaultStrategy()"
+
     def __init__(self, namespace, project_name, executable, directory=".", subdirectory="", abstract_overwrite=True):
         # Kept around only to construct the peano4.api.Project afresh each
         # time generate_Peano4_project() runs - see there. That project is a
@@ -89,7 +91,8 @@ class Project(object):
         self._load_balancer_arguments = ""
         self._log_filter_file         = "exahype2.log-filter"
         self._number_of_threads       = "tarch::multicore::Core::UseDefaultNumberOfThreads"
-        self._multicore_orchestration = "tarch::multicore::orchestration::createDefaultStrategy()"
+        self._multicore_orchestration = self._DEFAULT_MULTICORE_ORCHESTRATION
+        self._fusion_implementation   = None
         self._timeout                 = 3600
         self._gpus                    = []
         self._step_report_class       = "peano4::DefaultStepReport"
@@ -222,6 +225,47 @@ class Project(object):
         
         """
         self._multicore_orchestration = value
+
+
+    @property
+    def fusion_implementation(self):
+        """!
+
+        How the generated code fuses tasks
+
+        A member of peano4.api.FusionImplementation, or None (default) to keep
+        the orchestration of set_multicore_orchestration(). With a member, the
+        code uses Peano's default orchestration with this implementation, i.e.
+        you cannot combine it with set_multicore_orchestration().
+
+        """
+        return self._fusion_implementation
+
+    @fusion_implementation.setter
+    def fusion_implementation(self, value):
+        self._fusion_implementation = peano4.api.FusionImplementation.validate(value)
+
+
+    @property
+    def multicore_orchestration_expression(self):
+        """!
+
+        C++ expression which the main files use to create the orchestration
+
+        ## Returns
+
+        The expression of set_multicore_orchestration(), or the one which
+        fusion_implementation defines. Raises a ValueError if both have been
+        set.
+
+        """
+        if self._fusion_implementation is None:
+            return self._multicore_orchestration
+        if self._multicore_orchestration != self._DEFAULT_MULTICORE_ORCHESTRATION:
+            raise ValueError(
+                "set either fusion_implementation or set_multicore_orchestration(), as one would override the other"
+            )
+        return self._fusion_implementation.create_orchestration_expression()
 
 
     def set_timeout(self, value):
