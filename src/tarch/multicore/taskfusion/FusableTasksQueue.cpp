@@ -1,5 +1,6 @@
 #include "FusableTasksQueue.h"
 #include "ProcessOneReadyTask.h"
+#include "taskfusion.h"
 
 
 #include "tarch/Assertions.h"
@@ -77,6 +78,9 @@ void tarch::multicore::taskfusion::FusableTasksQueue::runningTaskFinished( TaskN
   tarch::multicore::Lock runningTaskLock(_runningTasksSemaphore);
   assertion( _runningTasks.count( taskNumber )==1 );
   _runningTasks.erase( taskNumber );
+  runningTaskLock.free();
+
+  fusedTaskFinished( taskNumber );
 }
 
 
@@ -131,7 +135,7 @@ void tarch::multicore::taskfusion::FusableTasksQueue::drainReadyTasks() {
 
     if (nextTaskNumber!=AnyTask) {
       tarch::multicore::Task* newProcessTask = new tarch::multicore::taskfusion::ProcessOneReadyTask(nextTaskNumber, *this);
-      tarch::multicore::spawnTask(
+      tarch::multicore::native::spawnTask(
         newProcessTask,
         {nextTaskNumber},
         nextTaskNumber

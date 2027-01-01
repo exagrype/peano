@@ -210,6 +210,40 @@ namespace tarch {
       void processAllReadyTasks();
 
       /**
+       * Make the native tasking aware of fused predecessors
+       *
+       * A fused task sits in a queue, or waits for its predecessors in front
+       * of the queue. The native tasking does not know that it still has to
+       * run, i.e. a native task depending on it could start too early. For
+       * each entry of inDependencies which belongs to an unfinished fused
+       * task, we spawn a native ProcessOneReadyTask with the task's number as
+       * in- and out-dependency. It terminates once the fused task has
+       * terminated, i.e. whoever depends on the number afterwards waits for
+       * the fused task. The routine does not block.
+       *
+       * All other dependencies are left to the native tasking.
+       *
+       * The fused task may hence be run on its own, before a batch has
+       * formed.
+       *
+       * tarch::multicore::spawnTask() calls this routine in front of each
+       * spawn with a task number, including NoOutDependencies.
+       */
+      void makeFusedPredecessorsNative(const std::set<TaskNumber>& inDependencies);
+
+      /**
+       * Remove a task from the record of unfinished fused tasks
+       *
+       * FusableTasksQueue::runningTaskFinished() calls this routine.
+       */
+      void fusedTaskFinished(TaskNumber taskNumber);
+
+      /**
+       * @return Whether any task handed to a fusion queue has not finished.
+       */
+      bool hasUnfinishedFusedTasks();
+
+      /**
        * Drain the queues but use task fusion where possible
        *
        * This is the cousin to processAllReadyTasks(). It ensures that the task

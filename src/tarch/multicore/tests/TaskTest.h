@@ -54,6 +54,15 @@ class tarch::multicore::tests::TaskTest: public tarch::tests::TestCase {
      */
     void testTaskNumberReusedAsInoutDependency();
 
+    /**
+     * Native tasks which depend on fused ones start after them
+     *
+     * The native tasking does not see fused tasks which are held back, see
+     * tarch::multicore::taskfusion::makeFusedPredecessorsNative(). The test
+     * also checks that waitForAllTasks() leaves no fused task behind.
+     */
+    void testNativeSuccessorsOfFusedTasks();
+
   public:
     TaskTest();
 

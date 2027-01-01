@@ -25,7 +25,7 @@ tarch::multicore::taskfusion::ProcessSetOfReadyTasks::ProcessSetOfReadyTasks(
 
 
 void tarch::multicore::taskfusion::ProcessSetOfReadyTasks::run() {
-  if ( _taskQueue.isTaskReadyOrRunning(_taskNumber, FusableTasksQueue::LockQueueAndReturnReliableResult) ) {
+  if ( _taskQueue.getNumberOfReadyTasks()>0 ) {
     tarch::multicore::orchestration::Strategy::FuseInstruction instruction = tarch::multicore::getOrchestration().fuse(_taskQueue.getType());
     assertion( instruction.minTasks>=1 );
     assertion( instruction.maxTasks>=1 );

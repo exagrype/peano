@@ -46,11 +46,11 @@ void tarch::multicore::taskfusion::ProcessOneReadyTask::run() {
 
       logDebug( "run()", "task " << _taskNumber << " seems to be running atm (grabbed by another consumer task)" );
 
-      TaskNumber taskNumberOfCurrentlyRunningFusion = _taskQueue.getTaskHandlingRunningTask( _taskNumber );
-
-      if (taskNumberOfCurrentlyRunningFusion!=NoOutDependencies) {
-        logDebug( "run(...)", "task " << _taskNumber << " has to wait for task " << taskNumberOfCurrentlyRunningFusion << " which seems to have grabbed its fusable task" );
-        native::waitForTasks({taskNumberOfCurrentlyRunningFusion});
+      // Successors depend on this task, so it may only terminate after the fused one
+      while ( _taskQueue.isTaskReadyOrRunning(_taskNumber, FusableTasksQueue::LockQueueAndReturnReliableResult) ) {
+        #if defined(SharedOMP)
+        #pragma omp taskyield
+        #endif
       }
     }
   }

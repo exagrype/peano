@@ -1,11 +1,13 @@
 #include "ProcessSetOfReadyTasks.h"
 #include "taskfusion.h"
 
+#include <atomic>
 #include <list>
 
 #include "tarch/Assertions.h"
 
 #include "tarch/multicore/multicore.h"
+#include "tarch/multicore/Lock.h"
 #include "tarch/multicore/MultiReadSingleWriteLock.h"
 #include "tarch/multicore/MultiReadSingleWriteSemaphore.h"
 #include "tarch/multicore/TaskEnumerator.h"
@@ -42,9 +44,62 @@ namespace {
   tarch::logging::Log _log("tarch::multicore::taskfusion");
 
   /**
-   * Used to administer helper tasks
+   * Numbers of the fused tasks which have not finished, and their queues
+   *
+   * It holds tasks which still wait for their predecessors, too, i.e. which
+   * are not in their queue yet. Guarded by unfinishedFusedTasksSemaphore.
    */
-  tarch::multicore::TaskEnumerator helperTaskEnumerator;
+  std::map<tarch::multicore::TaskNumber, tarch::multicore::taskfusion::FusableTasksQueue*>  unfinishedFusedTasks;
+
+  tarch::multicore::BooleanSemaphore  unfinishedFusedTasksSemaphore;
+
+  /**
+   * Size of unfinishedFusedTasks. Lets codes without fused tasks skip the lock.
+   */
+  std::atomic<int>  numberOfUnfinishedFusedTasks{0};
+
+  void rememberFusedTask(tarch::multicore::TaskNumber taskNumber, tarch::multicore::taskfusion::FusableTasksQueue& queue) {
+    if (taskNumber>=0) {
+      tarch::multicore::Lock lock(unfinishedFusedTasksSemaphore);
+      unfinishedFusedTasks[taskNumber] = &queue;
+      numberOfUnfinishedFusedTasks = unfinishedFusedTasks.size();
+    }
+  }
+}
+
+
+void tarch::multicore::taskfusion::fusedTaskFinished(TaskNumber taskNumber) {
+  tarch::multicore::Lock lock(unfinishedFusedTasksSemaphore);
+  unfinishedFusedTasks.erase(taskNumber);
+  numberOfUnfinishedFusedTasks = unfinishedFusedTasks.size();
+}
+
+
+bool tarch::multicore::taskfusion::hasUnfinishedFusedTasks() {
+  return numberOfUnfinishedFusedTasks>0;
+}
+
+
+void tarch::multicore::taskfusion::makeFusedPredecessorsNative(const std::set<TaskNumber>& inDependencies) {
+  if (numberOfUnfinishedFusedTasks==0) {
+    return;
+  }
+
+  std::vector< std::pair<TaskNumber, FusableTasksQueue*> > fusedPredecessors;
+  {
+    tarch::multicore::Lock lock(unfinishedFusedTasksSemaphore);
+    for (auto taskNumber: inDependencies) {
+      auto p = unfinishedFusedTasks.find(taskNumber);
+      if (p!=unfinishedFusedTasks.end()) {
+        fusedPredecessors.push_back(*p);
+      }
+    }
+  }
+
+  // Spawn outside of the critical section, as a spawn is a task scheduling point
+  for (auto& [taskNumber, queue]: fusedPredecessors) {
+    native::spawnTask(new ProcessOneReadyTask(taskNumber, *queue), {taskNumber}, taskNumber);
+  }
 }
 
 
@@ -62,10 +117,6 @@ void tarch::multicore::taskfusion::handleFusableTask(
   logDebug( "handleFusableTask(...)", "handle fusable task " << taskNumber << " with " << inDependencies.size() << " in-dependencies" );
 
   assertion1(task->getTaskType()>=0, task->getTaskType());
-
-  if ( not inDependencies.empty() ) {
-    taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks(inDependencies);
-  }
 
   const tarch::multicore::orchestration::Strategy::FuseInstruction instruction = tarch::multicore::getOrchestration().fuse(task->getTaskType());
 
@@ -102,6 +153,8 @@ void tarch::multicore::taskfusion::handleFusableTask(
     }
     FusableTasksQueue* taskQueue = fusableTaskQueue.at( task->getTaskType() );
     lock.free();
+
+    rememberFusedTask(taskNumber, *taskQueue);
 
     switch (tarch::multicore::getOrchestration().getFusionImplementation()) {
       case tarch::multicore::orchestration::FusionImplementation::DisableFusionAndMapOntoNativeTask:
@@ -161,12 +214,10 @@ void tarch::multicore::taskfusion::handleFusableTask_EagerConsumerTasks(
   const tarch::multicore::orchestration::Strategy::FuseInstruction&  fuseInstruction
 ) {
   if (taskQueue.getNumberOfReadyTasks()>=fuseInstruction.minTasks) {
-    ProcessSetOfReadyTasks* newFusionTask = new tarch::multicore::taskfusion::ProcessSetOfReadyTasks(ProcessSetOfReadyTasks::AdministerYourOwnTemporaryTaskLocalNumber, taskQueue);
-    tarch::multicore::spawnTask(
-      newFusionTask,
+    tarch::multicore::native::spawnTask(
+      new tarch::multicore::taskfusion::ProcessSetOfReadyTasks(tarch::multicore::NoOutDependencies, taskQueue),
       {taskNumber},
-//      tarch::multicore::NoInDependencies,
-      newFusionTask->getNumber()
+      tarch::multicore::NoOutDependencies
     );
   }
 }
@@ -211,14 +262,14 @@ void tarch::multicore::taskfusion::handleFusableTask_ProducerConsumerTaskSequenc
   );
   processTaskInDependencies.insert( newFusionTask->getNumber() );
 
-  tarch::multicore::spawnTask(
+  tarch::multicore::native::spawnTask(
     newFusionTask,
     processSetOfTasksInDependencies,
     newFusionTask->getNumber()
   );
 
   tarch::multicore::Task* newProcessTask = new tarch::multicore::taskfusion::ProcessOneReadyTask(taskNumber, taskQueue);
-  tarch::multicore::spawnTask(
+  tarch::multicore::native::spawnTask(
     newProcessTask,
     processTaskInDependencies,
     taskNumber
@@ -304,7 +355,7 @@ bool tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks_E
       for (auto queue: fusableTaskQueue) {
         if (queue.second->isTaskReadyOrRunning(taskNumber, FusableTasksQueue::LockQueueAndReturnReliableResult)) {
           tarch::multicore::Task* newProcessTask = new tarch::multicore::taskfusion::ProcessOneReadyTask(taskNumber, *(queue.second));
-          tarch::multicore::spawnTask(
+          tarch::multicore::native::spawnTask(
             newProcessTask,
             {taskNumber},
             taskNumber
@@ -336,15 +387,14 @@ bool tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks_L
       for (auto queue: fusableTaskQueue) {
         if (queue.second->isTaskReadyOrRunning(taskNumber, FusableTasksQueue::LockQueueAndReturnReliableResult)) {
           logDebug( "ensureHeldBackTasksAreMappedOntoNativeTasks_LazyEvaluation(std::set)", "fusable task " << taskNumber << " sits in queue and is ready or already running" );
-          ProcessSetOfReadyTasks* newFusionTask = new tarch::multicore::taskfusion::ProcessSetOfReadyTasks(ProcessSetOfReadyTasks::AdministerYourOwnTemporaryTaskLocalNumber, *(queue.second));
-          tarch::multicore::spawnTask(
-            newFusionTask,
+          tarch::multicore::native::spawnTask(
+            new tarch::multicore::taskfusion::ProcessSetOfReadyTasks(tarch::multicore::NoOutDependencies, *(queue.second)),
             tarch::multicore::NoInDependencies,
-            newFusionTask->getNumber()
+            tarch::multicore::NoOutDependencies
           );
 
           tarch::multicore::Task* newProcessTask = new tarch::multicore::taskfusion::ProcessOneReadyTask(taskNumber, *(queue.second));
-          tarch::multicore::spawnTask(
+          tarch::multicore::native::spawnTask(
             newProcessTask,
             {taskNumber},
             taskNumber

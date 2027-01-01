@@ -191,8 +191,12 @@ void tarch::multicore::spawnAndWait(const std::vector<Task*>& tasks) {
 
 
 void tarch::multicore::waitForAllTasks() {
-  tarch::multicore::taskfusion::processAllReadyTasks();
-  native::waitForAllTasks();
+  // A fused task can become ready while we wait for the native ones, i.e.
+  // drain the fusion queues until none is left
+  do {
+    tarch::multicore::taskfusion::processAllReadyTasks();
+    native::waitForAllTasks();
+  } while (tarch::multicore::taskfusion::hasUnfinishedFusedTasks());
 }
 
 
@@ -208,6 +212,11 @@ void tarch::multicore::spawnTask(
   tarch::logging::Statistics::getInstance().inc(SpawnedTasksStatisticsIdentifier, 1, false, true);
 
   std::set<TaskNumber> prunedDependencies = prune(inDependencies);
+
+  // The native runtime does not know fused tasks which are still held back
+  if (taskNumber!=ExecuteImmediately) {
+    taskfusion::makeFusedPredecessorsNative(prunedDependencies);
+  }
 
   if (taskNumber==ExecuteImmediately) {
     waitForTasks(prunedDependencies);
