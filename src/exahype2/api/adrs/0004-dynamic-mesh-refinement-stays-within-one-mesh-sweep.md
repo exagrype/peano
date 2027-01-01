@@ -29,10 +29,10 @@ cell update.
 
 ## Realisation
 
-The refinement task carries `Task.may_spawn_tasks_within_traversal`.
+The refinement task carries `Task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal`.
 
 - The producer-consumer compilers never split it. Where the sweep which hosts it also waits for
-  the tasks of an action set it depends on, `SpawnWithinTraversalActionSet` replaces the action
+  the tasks of an action set it depends on, `SpawnWithinTraversalAndThenWaitActionSet` replaces the action
   set and moves in front of this wait: `touchCellFirstTime()` spawns the criterion with a
   dependency on the cell's task, and `endTraversal()` waits for the numbers it has spawned, before
   the requests are merged. The criterion depends on the cell update only, i.e. it remains parallel

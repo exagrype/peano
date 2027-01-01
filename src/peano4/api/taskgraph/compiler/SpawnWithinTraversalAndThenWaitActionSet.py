@@ -5,13 +5,13 @@ from typing import List, Tuple
 from peano4.api.solversteps.ActionSet import ActionSet
 
 
-class SpawnWithinTraversalActionSet(ActionSet):
+class SpawnWithinTraversalAndThenWaitActionSet(ActionSet):
     """!
 
     Spawn the cell events of an action set as tasks and wait for them at the end of the very same mesh traversal
 
     The producer-consumer compilers use this wrapper for tasks which carry
-    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal. The
+    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal. The
     wrapper sits in the traversal which waits for the tasks that the wrapped
     action set depends on, in front of this wait:
 

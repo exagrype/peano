@@ -6,7 +6,9 @@ import peano4.api
 import peano4.api.solversteps
 
 from .SpawnCellTaskActionSet import SpawnCellTaskActionSet
-from .SpawnWithinTraversalActionSet import SpawnWithinTraversalActionSet
+from .SpawnWithinTraversalAndThenWaitActionSet import (
+    SpawnWithinTraversalAndThenWaitActionSet,
+)
 from .WaitForCellTaskActionSet import WaitForCellTaskActionSet
 
 
@@ -50,7 +52,7 @@ def report_compiled_step_sequence(
     The text report lists the chains of each step.
 
     A step can also spawn tasks which it waits for itself in endTraversal()
-    (@ref peano4.api.taskgraph.compiler.SpawnWithinTraversalActionSet.SpawnWithinTraversalActionSet).
+    (@ref peano4.api.taskgraph.compiler.SpawnWithinTraversalAndThenWaitActionSet.SpawnWithinTraversalAndThenWaitActionSet).
     The flow chart shows them above the step: a dashed arrow from the step into
     the task, a second one back labelled with endTraversal(), and solid arrows
     from the tasks it depends on.
@@ -128,7 +130,7 @@ def _action_set_lines(step) -> List[str]:
             line = f"{label} do / {action_set.get_action_set_name()}"
             if isinstance(action_set, SpawnCellTaskActionSet):
                 line += " «spawns task»"
-            elif isinstance(action_set, SpawnWithinTraversalActionSet):
+            elif isinstance(action_set, SpawnWithinTraversalAndThenWaitActionSet):
                 line += " «spawns task, awaits it in endTraversal()»"
             elif isinstance(action_set, WaitForCellTaskActionSet):
                 line += " «waits»"
@@ -153,7 +155,7 @@ def _spawned_task_chains(step) -> List[List[SpawnCellTaskActionSet]]:
     return list(chains.values())
 
 
-def _spawned_within(step) -> List[SpawnWithinTraversalActionSet]:
+def _spawned_within(step) -> List[SpawnWithinTraversalAndThenWaitActionSet]:
     """!
     The step's action sets which spawn tasks that the step itself waits for.
 
@@ -165,7 +167,7 @@ def _spawned_within(step) -> List[SpawnWithinTraversalActionSet]:
     return [
         action_set
         for action_set in step.action_sets
-        if isinstance(action_set, SpawnWithinTraversalActionSet)
+        if isinstance(action_set, SpawnWithinTraversalAndThenWaitActionSet)
     ]
 
 

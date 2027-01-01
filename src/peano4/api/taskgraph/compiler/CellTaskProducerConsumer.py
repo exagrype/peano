@@ -15,7 +15,9 @@ from ..Task import Task
 from . import FuseSteps
 from . import Sequential
 from .SpawnCellTaskActionSet import SpawnCellTaskActionSet
-from .SpawnWithinTraversalActionSet import SpawnWithinTraversalActionSet
+from .SpawnWithinTraversalAndThenWaitActionSet import (
+    SpawnWithinTraversalAndThenWaitActionSet,
+)
 from .ValidateTaskGraph import validate
 from .WaitForCellTaskActionSet import WaitForCellTaskActionSet
 
@@ -177,7 +179,7 @@ def _translate(
     the graph's tasks.
 
     A task with
-    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal is
+    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal is
     never split. It may spawn tasks which the traversal hosting it waits for
     itself
     (@ref peano4.api.taskgraph.compiler.CellTaskProducerConsumer._spawn_within_traversals()).
@@ -374,11 +376,11 @@ def _spawn_within_traversals(graph: Graph, steps):
     Let tasks which may spawn within one traversal do so in front of the wait for their dependencies
 
     A task with
-    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal is
+    @ref peano4.api.taskgraph.Task.Task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal is
     never split. Once the steps exist, we search for the step which hosts one
     of its action sets. If this step waits for tasks of an action set which the
     task depends on, we replace the action set by a
-    @ref peano4.api.taskgraph.compiler.SpawnWithinTraversalActionSet.SpawnWithinTraversalActionSet
+    @ref peano4.api.taskgraph.compiler.SpawnWithinTraversalAndThenWaitActionSet.SpawnWithinTraversalAndThenWaitActionSet
     and move it in front of the wait, so it can read the task labels before
     the wait releases them.
 
@@ -401,7 +403,7 @@ def _spawn_within_traversals(graph: Graph, steps):
 
     """
     for task in graph.tasks:
-        if not task.may_spawn_tasks_within_traversal:
+        if not task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal:
             continue
         ancestor_action_sets = [
             action_set
@@ -416,12 +418,14 @@ def _spawn_within_traversals(graph: Graph, steps):
         for action_set in task.action_sets:
             if (
                 not action_set.may_run_in_background_task()
-                or not SpawnWithinTraversalActionSet.spawned_operations(action_set)
+                or not SpawnWithinTraversalAndThenWaitActionSet.spawned_operations(
+                    action_set
+                )
             ):
                 continue
             body = "".join(
                 action_set.get_body_of_operation(operation)
-                for operation in SpawnWithinTraversalActionSet.spawned_operations(
+                for operation in SpawnWithinTraversalAndThenWaitActionSet.spawned_operations(
                     action_set
                 )
             )
@@ -462,7 +466,7 @@ def _spawn_within_traversals(graph: Graph, steps):
                                 dependencies.append((name, attribute))
                 if not dependencies:
                     continue
-                wrapper = SpawnWithinTraversalActionSet(
+                wrapper = SpawnWithinTraversalAndThenWaitActionSet(
                     action_set, labels_name, dependencies
                 )
                 wrapper.descend_invocation_order = first_wait.descend_invocation_order
@@ -890,7 +894,7 @@ def _split_cell_tasks(graph: Graph):
         producer_of_task[task] = _copy_task(task)
         if (
             task.may_spawn_background_tasks is False
-            or task.may_spawn_tasks_within_traversal
+            or task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal
             or not _exclusively_writes_cell_data(task)
         ):
             continue

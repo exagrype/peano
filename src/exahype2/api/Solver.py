@@ -228,7 +228,9 @@ class Solver(abc.ABC):
             if dynamic_mesh_refinement is not None:
                 refinement_task.use_cell(solver._patch, Access.READ_AND_WRITE)
                 refinement_task.add_action_set(dynamic_mesh_refinement)
-                refinement_task.may_spawn_tasks_within_traversal = True
+                refinement_task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal = (
+                    True
+                )
             for predecessor in updates if updates else sinks:
                 refinement_task.add_dependency(predecessor)
             time_step.add_task(refinement_task)

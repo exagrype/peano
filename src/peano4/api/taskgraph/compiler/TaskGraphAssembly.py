@@ -754,7 +754,10 @@ class _Assembly:
         split = {}
         for task in ordered:
             # Without concatenation, the consumer would wait in a later traversal
-            if task.may_spawn_tasks_within_traversal and not self.concatenate:
+            if (
+                task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal
+                and not self.concatenate
+            ):
                 continue
             reason = _reason_not_to_split(task)
             if reason is None:

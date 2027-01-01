@@ -37,7 +37,7 @@ namespace tarch {
  * time and are waited for by number, therefore has to draw all numbers from
  * one instance. The generated code of the producer-consumer task graph
  * compilers does so through a static instance in the task labels (see
- * peano4.api.taskgraph.compiler.SpawnWithinTraversalActionSet).
+ * peano4.api.taskgraph.compiler.SpawnWithinTraversalAndThenWaitActionSet).
  *
  * The number administration is thread-safe. The creation of the underlying
  * tarch::Enumerator objects is protected by a semaphore which allows multiple
