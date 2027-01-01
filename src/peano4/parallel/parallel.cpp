@@ -2,6 +2,7 @@
 
 #include "tarch/Assertions.h"
 #include "tarch/logging/Log.h"
+#include "tarch/logging/Statistics.h"
 #include "tarch/mpi/Rank.h"
 #include "tarch/multicore/BooleanSemaphore.h"
 #include "tarch/multicore/Lock.h"
@@ -22,6 +23,12 @@ int peano4::parallel::getTaskType(const std::string&  className) {
   tarch::multicore::Lock lock(taskTypeSemaphore);
   const int taskTypeCounter = static_cast<int>(classNamesForTaskType.size());
   classNamesForTaskType.push_back( className );
+
+  // The postprocessing scripts replace the type number with this name
+  tarch::logging::Statistics::getInstance().log(
+    "peano4::parallel::TaskTypes",
+    "task type " + std::to_string(taskTypeCounter) + " is " + className
+  );
 
   #if PeanoDebug>0
   std::cout << "assign task " << className << " id " << taskTypeCounter  << std::endl;

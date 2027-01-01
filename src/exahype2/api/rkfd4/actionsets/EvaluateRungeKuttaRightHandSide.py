@@ -44,6 +44,9 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
         self.stage = stage
         self.guard = guard
 
+    def get_task_type_name(self):
+        return f"{super().get_task_type_name()}::stage{self.stage}"
+
     def get_stateless_task_condition(self):
         instance = f"repositories::{self._solver.get_name_of_global_instance()}"
         relative_time_step_size = (

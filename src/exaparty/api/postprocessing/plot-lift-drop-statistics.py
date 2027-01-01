@@ -138,6 +138,8 @@ if __name__ == "__main__":
 
     axs[0].legend()
     axs[1].legend()
+    axs[0].set_ylabel("particles")
+    axs[1].set_ylabel("cells")
     plt.xlabel("Mesh sweeps")
     plt.savefig(args.file + ".pdf")
     plt.savefig(args.file + ".png")
