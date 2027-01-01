@@ -31,6 +31,8 @@ class UpdateCellWithDataMovement(AbstractFVActionSet):
 
     """
 
+    PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+
     def __init__(self, solver: Solver, guard, temporary_cell_data_structure: str):
         """!
 

@@ -23,6 +23,8 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
 
     """
 
+    PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+
     def __init__(self, solver, stage, guard):
         """!
 
@@ -41,6 +43,18 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
         AbstractRKFD4ActionSet.__init__(self, solver)
         self.stage = stage
         self.guard = guard
+
+    def get_stateless_task_condition(self):
+        instance = f"repositories::{self._solver.get_name_of_global_instance()}"
+        relative_time_step_size = (
+            self._solver.numerical_scheme.butcher_tableau.relative_time_step_sizes()[
+                self.stage
+            ]
+        )
+        return self._solver.get_stateless_task_condition(
+            self.PDE_TERMS,
+            f"{instance}.getMinTimeStamp() + {relative_time_step_size!r} * {instance}.getMinTimeStepSize()",
+        )
 
     def get_body_of_operation(self, operation_name):
         if (

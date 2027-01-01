@@ -23,6 +23,8 @@ class EvaluateRungeKuttaRightHandSideWithDataMovement(AbstractRKFD4ActionSet):
 
     """
 
+    PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+
     def __init__(self, solver, stage, guard, temporary_cell_data_structure: str):
         """!
 

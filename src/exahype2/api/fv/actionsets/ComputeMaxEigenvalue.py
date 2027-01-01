@@ -25,6 +25,8 @@ class ComputeMaxEigenvalue(AbstractFVActionSet):
 
     """
 
+    PDE_TERMS = ("maxEigenvalue",)
+
     def __init__(self, solver, guard, max_eigenvalue=None):
         """!
 

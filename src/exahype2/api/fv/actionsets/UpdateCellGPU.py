@@ -31,6 +31,8 @@ class UpdateCellGPU(AbstractFVActionSet):
 
     """
 
+    PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+
     def __init__(self, solver: Solver, guard):
         """!
 

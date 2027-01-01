@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import abc
 import re
-from typing import Callable, Dict, List, Tuple, Union
+from typing import Callable, Dict, List, Tuple, Union, Iterable, Optional
 
 import peano4.api
 import peano4.api.toolbox
@@ -1001,6 +1001,41 @@ class Solver(abc.ABC):
         <SolverName> if requires_user_class, Abstract<SolverName> otherwise.
         """
         return self._name if self.requires_user_class else "Abstract" + self._name
+
+    def get_stateless_task_condition(
+        self, term_names: Iterable[str], time_stamp: Optional[str] = None
+    ) -> Optional[str]:
+        """!
+
+        C++ condition under which a cell can use stateless PDE terms only
+
+        ## Arguments:
+
+        @param term_names: [str]
+          Kinds of PDE terms (PDETerm.NAME) which a task might call. Kinds
+          which the solver does not hold are ignored.
+
+        @param time_stamp: str or None
+          C++ expression for the time stamp which the task hands to the terms.
+          None stands for the solver's minimum time stamp.
+
+        ## Returns:
+
+        A call of cellCanUseStatelessPDETerms(), or None if the solver holds
+        none of these terms or lacks a stateless variant of one of them.
+
+        """
+        used = {term.NAME for term in self.pde_terms if term.NAME in term_names}
+        stateless = {term.NAME for term in self.pde_terms if term.stateless}
+        if not used or not used <= stateless:
+            return None
+        instance = f"repositories::{self.get_name_of_global_instance()}"
+        if time_stamp is None:
+            time_stamp = f"{instance}.getMinTimeStamp()"
+        return (
+            f"{instance}.cellCanUseStatelessPDETerms( marker.x(), marker.h(), "
+            f"{time_stamp}, {instance}.getMinTimeStepSize() )"
+        )
 
     def add_pde_term(self, term: PDETerm):
         """!

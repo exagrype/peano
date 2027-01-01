@@ -14,6 +14,15 @@ class AbstractRKFD4ActionSet(ActionSet):
 
     """
 
+    PDE_TERMS = ()
+    """! Kinds of PDE terms (PDETerm.NAME) which the events call"""
+
+    def get_stateless_task_condition(self):
+        return self._solver.get_stateless_task_condition(self.PDE_TERMS)
+
+    def get_task_type_name(self):
+        return f"{self._solver.name}::{type(self).__name__}"
+
     def __init__(self, solver):
         """!
 

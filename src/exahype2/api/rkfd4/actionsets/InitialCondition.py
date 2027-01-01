@@ -25,6 +25,8 @@ class InitialCondition(AbstractRKFD4ActionSet):
 
     """
 
+    PDE_TERMS = ("initPointWisely",)
+
     def __init__(self, solver, guard):
         """!
 

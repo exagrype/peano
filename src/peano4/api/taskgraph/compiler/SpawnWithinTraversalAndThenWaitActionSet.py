@@ -4,6 +4,8 @@ from typing import List, Tuple
 
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .TaskType import task_type_of_spawned_task
+
 
 class SpawnWithinTraversalAndThenWaitActionSet(ActionSet):
     """!
@@ -96,14 +98,17 @@ class SpawnWithinTraversalAndThenWaitActionSet(ActionSet):
 """
                 for _, attribute in self.dependencies
             )
+            statements, task_type = task_type_of_spawned_task(
+                self.action_set, operation
+            )
             result += f"""
-  if ({self.action_set.get_guard_of_operation(operation)}) {{
+  if ({self.action_set.get_guard_of_operation(operation)}) {{{statements}
     std::set<int> inDependencies;
 {dependencies}    const int taskNumber = {self._enumerator()}->getNumber();
     {self._numbers()}.insert( taskNumber );
     tarch::multicore::spawnTask(
       new tarch::multicore::TaskWithCopyOfFunctor(
-        tarch::multicore::Task::DontFuse,
+        {task_type},
         tarch::multicore::Task::DefaultPriority,
         [=]() mutable {{
 {self.action_set.get_body_of_operation(operation)}
@@ -175,5 +180,6 @@ class SpawnWithinTraversalAndThenWaitActionSet(ActionSet):
 #include <set>
 #include "tarch/multicore/multicore.h"
 #include "tarch/multicore/Task.h"
+#include "peano4/parallel/parallel.h"
 #include "tarch/multicore/TaskEnumerator.h"
 """

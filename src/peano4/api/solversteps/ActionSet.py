@@ -1,5 +1,6 @@
 # This file is part of the Peano project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
+from typing import Optional
 from abc import abstractmethod
 
 
@@ -173,6 +174,35 @@ class ActionSet(object):
         self.descend_invocation_order = descend_invocation_order
         self.parallel = parallel
         pass
+
+    def get_stateless_task_condition(self) -> Optional[str]:
+        """!
+
+        May the cell events of this action set run as fusable tasks?
+
+        A task graph compiler which spawns a cell event as task gives the task
+        a type of its own, such that Peano can fuse it with others, if the
+        action set does its work through stateless PDE terms
+        (@ref peano4.api.taskgraph.compiler.TaskType).
+
+        ## Returns:
+
+        None (default) if the tasks are never fused. Otherwise, a C++ boolean
+        expression which is evaluated per cell in front of the spawn. It can
+        use whatever the event's guard can use.
+
+        """
+        return None
+
+    def get_task_type_name(self) -> str:
+        """!
+
+        Name under which the tasks of this action set are registered with
+        peano4::parallel::getTaskType(). An orchestration can identify the
+        tasks through this name.
+
+        """
+        return self.get_action_set_name()
 
     @abstractmethod
     def get_constructor_body(self):

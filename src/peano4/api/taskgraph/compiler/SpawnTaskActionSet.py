@@ -5,6 +5,8 @@ from typing import Dict, List, Optional
 
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .TaskType import task_type_of_spawned_task
+
 from ..Task import Task
 
 VERTEX = "vertex"
@@ -545,10 +547,16 @@ class SpawnTaskActionSet(ActionSet):
         return f"    if ( not ({self._enclave_condition(kind)}) ) {{ tarch::multicore::waitForTask( {number} ); }}\n"
 
     def _spawn(self, operation_name: str, number: str, kind: str) -> str:
-        return f"""
+        statements, task_type = "", "tarch::multicore::Task::DontFuse"
+        # The condition is a statement about a cell
+        if kind == CELL:
+            statements, task_type = task_type_of_spawned_task(
+                self.action_set, operation_name
+            )
+        return f"""{statements}
     tarch::multicore::spawnTask(
       new tarch::multicore::TaskWithCopyOfFunctor(
-        tarch::multicore::Task::DontFuse,
+        {task_type},
         tarch::multicore::Task::DefaultPriority,
         [{self._lambda_captures()}]() mutable {{
 {self.action_set.get_body_of_operation(operation_name)}
@@ -764,6 +772,7 @@ class SpawnTaskActionSet(ActionSet):
 #include <set>
 #include "tarch/multicore/multicore.h"
 #include "tarch/multicore/Task.h"
+#include "peano4/parallel/parallel.h"
 #include "tarch/multicore/TaskEnumerator.h"
 #include "peano4/datamanagement/FaceHeapDataEnumerator.h"
 #include "peano4/datamanagement/VertexHeapDataEnumerator.h"

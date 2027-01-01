@@ -31,6 +31,8 @@ class InitialCondition(AbstractFVActionSet):
 
     """
 
+    PDE_TERMS = ("initPointWisely",)
+
     def __init__(self, solver, guard):
         """!
 

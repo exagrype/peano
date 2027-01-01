@@ -30,6 +30,8 @@ class UpdateCell(AbstractFVActionSet):
 
     """
 
+    PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+
     def __init__(self, solver, guard):
         """!
 
