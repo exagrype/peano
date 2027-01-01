@@ -4,20 +4,34 @@
 #include "tarch/multicore/Task.h"
 #include "tarch/accelerator/accelerator.h"
 
+int tarch::multicore::orchestration::Strategy::getMaxNumberOfHeldBackTasks() const {
+  return UnlimitedNumberOfHeldBackTasks;
+}
+
+
 tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::createDefaultStrategy() {
+  return createDefaultStrategy(Strategy::UnlimitedNumberOfHeldBackTasks);
+}
+
+
+tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::createDefaultStrategy(
+  int maxNumberOfHeldBackTasks
+) {
   #if defined(GPUOffloadingOff)
   return Hardcoded::createFuseAll(
     16, //  tasks to fuse
-    tarch::multicore::Task::Host
+    tarch::multicore::Task::Host,
+    maxNumberOfHeldBackTasks
   );
   #else
-  return new AllOnGPU(0);
+  return new AllOnGPU(0, FusionImplementation::LazyEvaluation, maxNumberOfHeldBackTasks);
   #endif
 }
 
 
 tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::createDefaultStrategy(
-  FusionImplementation fusionImplementation
+  FusionImplementation fusionImplementation,
+  int                  maxNumberOfHeldBackTasks
 ) {
   #if defined(GPUOffloadingOff)
   return new Hardcoded(
@@ -25,9 +39,10 @@ tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::crea
     16, // max tasks to fuse
     tarch::multicore::Task::Host,
     Hardcoded::NoNestedParallelism,
-    fusionImplementation
+    fusionImplementation,
+    maxNumberOfHeldBackTasks
   );
   #else
-  return new AllOnGPU(0, fusionImplementation);
+  return new AllOnGPU(0, fusionImplementation, maxNumberOfHeldBackTasks);
   #endif
 }

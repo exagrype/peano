@@ -145,6 +145,18 @@ orchestration:
 In short, the first function of the orchestration determines how the task 
 fusion is realised, while the second steers which tasks are offloaded when.
 
+A task which others depend on is fused, too: Peano keeps its successors back
+until it has finished, and makes sure that a helper task takes it off its queue,
+together with further ready tasks of its type (see the documentation of the
+namespace @ref tarch::multicore::taskfusion). Batches still require that tasks
+pile up in the queue, i.e. that they are spawned faster than they are processed.
+By default, the number of held-back tasks is unlimited. If a run exhausts its
+memory, limit it through your project:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.py}
+project.max_number_of_held_back_tasks = 10000
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 The default orchestration is determined through @ref tarch::multicore::orchestration::createDefaultStrategy().
 It should also ready enable fusion. 
 
@@ -235,7 +247,7 @@ Column 	| Counter
 5	|  tarch::multicore::SpawnedTasksStatisticsIdentifier
 6	|  tarch::multicore::taskfusion::DirectlyInsertFusedTaskIntoReadyQueueStatisticsIdentifier(0)
 7	|  tarch::multicore::taskfusion::FusableTasksQueue::SizeOfFusableTaskQueueStatisticsIdentifier(0)
-8	|  tarch::multicore::taskfusion::ProcessOneReadyTask::WaitedForOneReadyTaskFromFusableTasksStatisticsIdentifier(0)
+8	|  tarch::multicore::taskfusion::ProcessOneReadyTask::ProcessOneReadyTaskFromFusableTasksStatisticsIdentifier(0)
 9	|  tarch::multicore::taskfusion::ProcessSetOfReadyTasks::ProcessFusedTasksStatisticsIdentifier(0)
 10	|  grid-control-events
     
@@ -303,11 +315,8 @@ Finally, we plot the following quantities (maybe all in one go by picking column
   The quantity @ref tarch::multicore::taskfusion::ProcessOneReadyTask::ProcessOneReadyTaskFromFusableTasksStatisticsIdentifier 
   tells us how many fusable tasks have been manually removed from the fusable
   queue, as the runtime requested the task outcome asap.
-  Along the same lines, @ref tarch::multicore::taskfusion::ProcessOneReadyTask::WaitedForOneReadyTaskFromFusableTasksStatisticsIdentifier
-  tracks how often the runtime tried to extract a task from the queue but it 
-  had, at that point, already been processed by someone else. Both counters
-  should be low compared to the total number of tasks as explained in their
-  documentation.
+  The counter should be low compared to the total number of tasks as explained
+  in its documentation.
 
   @image html documentation/tarch/statistics-working-fusion.png
   

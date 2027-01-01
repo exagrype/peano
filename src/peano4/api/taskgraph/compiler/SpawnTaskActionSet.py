@@ -129,9 +129,11 @@ class SpawnTaskActionSet(ActionSet):
       the cell's number to the vertices and faces around the cell.
     - The destroy events of the entities wait for the tasks of the entity
       before they delegate, as the entity is gone afterwards.
-    - endTraversal() and unprepareTraversal() wait for all tasks before they
-      delegate, if the wrapped action set implements them. They realise
-      global activities which might use anything the tasks produce.
+    - endTraversal() waits for all tasks before it delegates, if the wrapped
+      action set implements it or unprepareTraversal(). Both realise global
+      activities which might use anything the tasks produce.
+      unprepareTraversal() follows the endTraversal() of all trees, i.e. it
+      does not wait itself.
 
     The spawned tasks capture their environment by value. The comments in
     @ref peano4.api.taskgraph.compiler.SpawnCellTaskActionSet.SpawnCellTaskActionSet
@@ -708,10 +710,7 @@ class SpawnTaskActionSet(ActionSet):
         return self.action_set.get_implementation_of_prepareTraversal()
 
     def get_body_of_unprepareTraversal(self):
-        body = self.action_set.get_implementation_of_unprepareTraversal()
-        if body.strip() == "":
-            return body
-        return "  tarch::multicore::waitForAllTasks();\n" + body
+        return self.action_set.get_implementation_of_unprepareTraversal()
 
     def get_body_of_operation(self, operation_name):
         # Not used, as get_implementation_of_operation() is overwritten
@@ -748,7 +747,12 @@ class SpawnTaskActionSet(ActionSet):
             return prefix + body
         if operation_name == ActionSet.OPERATION_END_TRAVERSAL:
             body = self.action_set.get_implementation_of_operation(operation_name)
-            if body.strip() == "" and not self.needs_end_barrier:
+            unprepare = self.action_set.get_implementation_of_unprepareTraversal()
+            if (
+                body.strip() == ""
+                and unprepare.strip() == ""
+                and not self.needs_end_barrier
+            ):
                 return body
             return "  tarch::multicore::waitForAllTasks();\n" + body
         return self.action_set.get_implementation_of_operation(operation_name)

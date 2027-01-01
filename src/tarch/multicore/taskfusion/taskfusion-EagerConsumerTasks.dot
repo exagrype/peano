@@ -1,0 +1,22 @@
+// Source of taskfusion-EagerConsumerTasks.svg/.png: dot -Tsvg taskfusion-EagerConsumerTasks.dot -o taskfusion-EagerConsumerTasks.svg; dot -Tpng -Gdpi=96 taskfusion-EagerConsumerTasks.dot -o taskfusion-EagerConsumerTasks.png
+digraph {
+  rankdir=TB; nodesep=0.5; ranksep=0.45; fontname="Helvetica";
+  node [shape=box, style=filled, fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+  spawn [label="spawnTask(task n)", fillcolor="#ffffff"];
+  log [label="LogReadyTask\n(only if task n has in-dependencies)", fillcolor="#d35f5f"];
+  queue [shape=record, fillcolor="#88ee88", label="{Fusion queue of the task type (ready tasks)|{ | |n| | | | }}"];
+  spawn -> log; log -> queue [style=dashed, label="inserts task n"];
+  spawn -> queue [style=dashed, label="no in-dependencies:\ninsert directly"];
+  succ [label="spawnTask(A, in: n)\nA is parked", fillcolor="#ffffff"];
+  a [label="Task A\nspawned once n has finished", fillcolor="#aade87"];
+  batch [label="ProcessSetOfReadyTasks\nno dependencies", fillcolor="#37abd4"];
+  one [label="ProcessOneReadyTask(n)\nno dependencies", fillcolor="#ffe680"];
+  queue -> batch [style=dotted, label="spawned if the queue\nholds enough tasks"];
+  batch -> queue [style=dashed, label="takes a batch"];
+  queue -> one [style=dotted, label="spawned once n is queued\nand has a successor"];
+  succ -> queue [style=dotted, label="n is wanted"];
+  one -> queue [style=dashed, label="takes n if still there"];
+  one -> a [label="n has finished"];
+  batch -> a [label="n has finished"];
+}

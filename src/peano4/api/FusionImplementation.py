@@ -28,25 +28,34 @@ class FusionImplementation(enum.Enum):
     ProducerConsumerTaskSequence = enum.auto()
     EagerConsumerTasks = enum.auto()
 
-    def create_orchestration_expression(self):
+    @staticmethod
+    def validate_max_number_of_held_back_tasks(value):
         """!
 
-        C++ expression which creates Peano's default orchestration with this
-        fusion implementation
+        Check a value which is assigned to an attribute
+        max_number_of_held_back_tasks
+
+        ## Arguments
+
+        @param value: int or None
+          The value to check. None stands for no limit.
 
         ## Returns
 
-        A string with an expression of the type
-        tarch::multicore::orchestration::Strategy*. The caller has to include
-        tarch/multicore/orchestration/Strategy.h.
+        The value. Raises a TypeError or ValueError otherwise.
 
         """
-        return (
-            "::tarch::multicore::orchestration::createDefaultStrategy("
-            "::tarch::multicore::orchestration::FusionImplementation::"
-            + self.name
-            + ")"
-        )
+        if value is None:
+            return value
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(
+                f"max_number_of_held_back_tasks has to be None or an int, not {value!r}"
+            )
+        if not 0 < value < 2**31:
+            raise ValueError(
+                f"max_number_of_held_back_tasks has to be positive and fit into a C++ int, not {value}"
+            )
+        return value
 
     @staticmethod
     def validate(value):
@@ -71,3 +80,41 @@ class FusionImplementation(enum.Enum):
                 f"fusion_implementation has to be None or a member of peano4.api.FusionImplementation ({members}), not {value!r}"
             )
         return value
+
+
+def create_orchestration_expression(
+    fusion_implementation, max_number_of_held_back_tasks
+):
+    """!
+
+    C++ expression which creates Peano's default orchestration with the given
+    fusion implementation and limit
+
+    ## Arguments
+
+    @param fusion_implementation: FusionImplementation or None
+      None keeps the implementation of the default orchestration.
+
+    @param max_number_of_held_back_tasks: int or None
+      None stands for no limit.
+
+    ## Returns
+
+    A string with an expression of the type
+    tarch::multicore::orchestration::Strategy*. The caller has to include
+    tarch/multicore/orchestration/Strategy.h.
+
+    """
+    arguments = []
+    if fusion_implementation is not None:
+        arguments.append(
+            "::tarch::multicore::orchestration::FusionImplementation::"
+            + fusion_implementation.name
+        )
+    if max_number_of_held_back_tasks is not None:
+        arguments.append(str(max_number_of_held_back_tasks))
+    return (
+        "::tarch::multicore::orchestration::createDefaultStrategy("
+        + ", ".join(arguments)
+        + ")"
+    )

@@ -86,3 +86,31 @@ def test_only_members_are_accepted(value, tmp_path):
         peano4.api.Project(["tests"], "test", str(tmp_path)).fusion_implementation = (
             value
         )
+
+
+def test_peano4_main_sets_the_limit(tmp_path, monkeypatch):
+    project = peano4.api.Project(["tests"], "test", str(tmp_path))
+    project.max_number_of_held_back_tasks = 1000
+    main = _generate_main(project, tmp_path, monkeypatch)
+    assert (
+        "tarch::multicore::setOrchestration(::tarch::multicore::orchestration::createDefaultStrategy(1000));"
+    ) in main
+
+
+def test_exahype2_orchestration_follows_the_limit():
+    project = _exahype2_project()
+    assert project.max_number_of_held_back_tasks is None
+    project.max_number_of_held_back_tasks = 1000
+    assert project.multicore_orchestration_expression.endswith(
+        "createDefaultStrategy(1000)"
+    )
+    project.fusion_implementation = peano4.api.FusionImplementation.LazyEvaluation
+    assert project.multicore_orchestration_expression.endswith(
+        "FusionImplementation::LazyEvaluation, 1000)"
+    )
+
+
+@pytest.mark.parametrize("value", [0, -1, 2**31, 1.5, "1000", True])
+def test_limit_has_to_be_a_positive_int(value):
+    with pytest.raises((TypeError, ValueError)):
+        _exahype2_project().max_number_of_held_back_tasks = value

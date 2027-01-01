@@ -75,12 +75,19 @@ tarch::multicore::TaskNumber tarch::multicore::taskfusion::FusableTasksQueue::ge
 
 
 void tarch::multicore::taskfusion::FusableTasksQueue::runningTaskFinished( TaskNumber taskNumber ) {
+  runningTasksFinished( {taskNumber} );
+}
+
+
+void tarch::multicore::taskfusion::FusableTasksQueue::runningTasksFinished( const std::vector<TaskNumber>& taskNumbers ) {
   tarch::multicore::Lock runningTaskLock(_runningTasksSemaphore);
-  assertion( _runningTasks.count( taskNumber )==1 );
-  _runningTasks.erase( taskNumber );
+  for (auto taskNumber: taskNumbers) {
+    assertion( _runningTasks.count( taskNumber )==1 );
+    _runningTasks.erase( taskNumber );
+  }
   runningTaskLock.free();
 
-  fusedTaskFinished( taskNumber );
+  fusedTasksFinished( taskNumbers );
 }
 
 
@@ -122,26 +129,21 @@ tarch::multicore::TaskNumber tarch::multicore::taskfusion::FusableTasksQueue::ge
 
 
 void tarch::multicore::taskfusion::FusableTasksQueue::drainReadyTasks() {
-  int nextTaskNumber = AnyTask+1;
-
-  while (nextTaskNumber!=AnyTask) {
+  std::vector<int> taskNumbers;
+  {
     tarch::multicore::Lock readyTaskLock(_readyTasksSemaphore);
     ::tarch::logging::Statistics::getInstance().log(SizeOfFusableTaskQueueStatisticsIdentifier + "(" + std::to_string(_type) + ")", _readyTasks.size());
-    nextTaskNumber = AnyTask;
-    if (not _readyTasks.empty()) {
-      nextTaskNumber = _readyTasks.begin()->first;
+    for (auto& p: _readyTasks) {
+      taskNumbers.push_back(p.first);
     }
-    readyTaskLock.free();
+  }
 
-    if (nextTaskNumber!=AnyTask) {
-      tarch::multicore::Task* newProcessTask = new tarch::multicore::taskfusion::ProcessOneReadyTask(nextTaskNumber, *this);
-      tarch::multicore::native::spawnTask(
-        newProcessTask,
-        {nextTaskNumber},
-        nextTaskNumber
-      );
-      tarch::multicore::waitForTask(nextTaskNumber, TaskWaitType::OnlyNativeTasks);
-    }
+  for (auto taskNumber: taskNumbers) {
+    tarch::multicore::native::spawnTask(
+      new tarch::multicore::taskfusion::ProcessOneReadyTask(taskNumber, *this),
+      tarch::multicore::NoInDependencies,
+      tarch::multicore::NoOutDependencies
+    );
   }
 }
 

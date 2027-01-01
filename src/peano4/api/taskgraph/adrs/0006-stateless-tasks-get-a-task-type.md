@@ -23,19 +23,21 @@ use for tasks which run without the state of the solver.
 - The tasks of faces and vertices (task graph assembly) and empty tasks are never fused,
   as the condition is a statement about a cell.
 - The native tasking does not know fused tasks which are held back.
-  `tarch::multicore::spawnTask()` therefore spawns a native task per unfinished fused
-  predecessor, which terminates after it
-  (`tarch::multicore::taskfusion::makeFusedPredecessorsNative()`). All other dependencies
-  are left to the native tasking.
+  `tarch::multicore::spawnTask()` therefore parks a task which depends on one, and spawns it
+  once its fused predecessors have finished
+  (`tarch::multicore::taskfusion::parkIfDependingOnHeldBackTask()`). All other dependencies are
+  left to the native tasking.
 
 ## Consequences
 
-- A fused task on which another task depends may be run on its own before a batch has
-  formed. How much fusion is left in a given task graph has to be measured.
+- No task waits within another one for a fused task, apart from explicit waits.
+- Failed attempts: First, a `ProcessOneReadyTask` per fused predecessor ran it on its own, i.e.
+  no cell update was ever fused (single black hole, Finite Volumes, one AMR level: 92 % of the
+  eigenvalue tasks in batches of 16, no update). Second, a `ProcessSetOfReadyTasks` in front of
+  it fused the updates, but the `ProcessOneReadyTask` polled while a batch held its task. With
+  `untied` tasks, a thread can stack such polls on top of the batch they wait for, and the
+  run deadlocked.
 - The refinement and the initial conditions are only fused if their terms are stateless,
   too.
 - A solver with state in one term which a task calls keeps this task unfused, even for
   cells for which the other terms are stateless.
-- The orchestration `ProducerConsumerTaskSequence` still takes numbers of its own for its
-  helper tasks, which can clash with the numbers of the application. Do not use it with
-  these task graphs.

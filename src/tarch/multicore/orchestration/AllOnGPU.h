@@ -29,6 +29,7 @@ private:
   int         _deviceToUse;
   bool        _isInBspSection;
   const FusionImplementation _fusionImplementation;
+  const int   _maxNumberOfHeldBackTasks;
 
   void toggleDevice();
 public:
@@ -39,8 +40,14 @@ public:
    *
    * @param device Either a nonnegative integer picking one device or
    *   RoundRobin.
+   * @param maxNumberOfHeldBackTasks See
+   *   Strategy::getMaxNumberOfHeldBackTasks().
    */
-  AllOnGPU(int device, FusionImplementation FusionImplementation = FusionImplementation::LazyEvaluation);
+  AllOnGPU(
+    int                  device,
+    FusionImplementation FusionImplementation = FusionImplementation::LazyEvaluation,
+    int                  maxNumberOfHeldBackTasks = Strategy::UnlimitedNumberOfHeldBackTasks
+  );
 
   virtual void startBSPSection(int nestedParallelismLevel) override;
   virtual void endBSPSection(int nestedParallelismLevel) override;
@@ -72,4 +79,6 @@ public:
    * Hardcoded to @ref tarch::multicore::orchestration::FusionImplementation::LazyEvaluation.
    */
   virtual FusionImplementation getFusionImplementation() const override;
+
+  virtual int getMaxNumberOfHeldBackTasks() const override;
 };

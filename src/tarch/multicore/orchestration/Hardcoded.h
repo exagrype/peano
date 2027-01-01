@@ -29,6 +29,7 @@ class tarch::multicore::orchestration::Hardcoded: public ::tarch::multicore::orc
     int  _deviceForFusedTasks;
     int  _maxNestedConcurrency;
     FusionImplementation       _fusionImplementation;
+    int                        _maxNumberOfHeldBackTasks;
 
   public:
     /**
@@ -60,9 +61,12 @@ class tarch::multicore::orchestration::Hardcoded: public ::tarch::multicore::orc
      *   remain stuck in the background queue and will stay there until processed
      *   lazily.
      * @param targetDevice Non-negative number or tarch::multicore::Task::Host.
+     * @param maxNumberOfHeldBackTasks See
+     *   Strategy::getMaxNumberOfHeldBackTasks().
      */
     static Hardcoded* createFuseAll(
-      int numberOfTasksToFuse, int targetDevice
+      int numberOfTasksToFuse, int targetDevice,
+      int  maxNumberOfHeldBackTasks = Strategy::UnlimitedNumberOfHeldBackTasks
     );
 
     static constexpr int                       NoNestedParallelism = 1;
@@ -83,7 +87,8 @@ class tarch::multicore::orchestration::Hardcoded: public ::tarch::multicore::orc
       int  maxTasksToFuse,
       int  deviceForFusedTasks,
       int  maxNestedConcurrency,
-      FusionImplementation fusionImplementation
+      FusionImplementation fusionImplementation,
+      int  maxNumberOfHeldBackTasks = Strategy::UnlimitedNumberOfHeldBackTasks
     );
     virtual ~Hardcoded() = default;
 
@@ -101,4 +106,6 @@ class tarch::multicore::orchestration::Hardcoded: public ::tarch::multicore::orc
     ) override;
 
     virtual FusionImplementation getFusionImplementation() const override;
+
+    virtual int getMaxNumberOfHeldBackTasks() const override;
 };

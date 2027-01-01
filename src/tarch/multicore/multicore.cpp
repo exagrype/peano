@@ -121,20 +121,9 @@ void tarch::multicore::waitForTasks(const std::set<TaskNumber>& inDependencies, 
     std::set<TaskNumber> prunedDependencies = prune(inDependencies);
     switch (taskWaitType) {
       case TaskWaitType::Mixed:
-        tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks(prunedDependencies);
-        tarch::multicore::native::waitForTasks(prunedDependencies);
-        break;
       case TaskWaitType::ExclusivelyFusedTasks:
-        {
-          bool checkNative = tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks(prunedDependencies);
-          if (checkNative) {
-            logDebug( "waitForTasks(...)", "have to tell runtime to wait for tasks " << toString(inDependencies) );
-            tarch::multicore::native::waitForTasks(prunedDependencies);
-          }
-          else {
-            logDebug( "waitForTasks(...)", "checked all fused tasks and will skip native ones" );
-          }
-        }
+        tarch::multicore::taskfusion::waitForHeldBackTasks(prunedDependencies);
+        tarch::multicore::native::waitForTasks(prunedDependencies);
         break;
       case TaskWaitType::OnlyNativeTasks:
         tarch::multicore::native::waitForTasks(prunedDependencies);
@@ -191,12 +180,18 @@ void tarch::multicore::spawnAndWait(const std::vector<Task*>& tasks) {
 
 
 void tarch::multicore::waitForAllTasks() {
-  // A fused task can become ready while we wait for the native ones, i.e.
-  // drain the fusion queues until none is left
-  do {
+  // First get rid of all tasks which are held back, i.e. they either have
+  // completed or are native tasks afterwards. Some of them might wait for
+  // native tasks, so we have to wait for these within the loop, too.
+  while (tarch::multicore::taskfusion::hasHeldBackTasks()) {
     tarch::multicore::taskfusion::processAllReadyTasks();
     native::waitForAllTasks();
-  } while (tarch::multicore::taskfusion::hasUnfinishedFusedTasks());
+    tarch::multicore::taskfusion::waitForReleasedTasks();
+  }
+
+  // Fused tasks without a task number are not counted as held back
+  tarch::multicore::taskfusion::processAllReadyTasks();
+  native::waitForAllTasks();
 }
 
 
@@ -213,23 +208,28 @@ void tarch::multicore::spawnTask(
 
   std::set<TaskNumber> prunedDependencies = prune(inDependencies);
 
-  // The native runtime does not know fused tasks which are still held back
-  if (taskNumber!=ExecuteImmediately) {
-    taskfusion::makeFusedPredecessorsNative(prunedDependencies);
-  }
-
   if (taskNumber==ExecuteImmediately) {
     waitForTasks(prunedDependencies);
     task->run();
     delete task;
+    return;
   }
-  else if (task->canFuse()) {
+
+  if (task->canFuse()) {
     tarch::logging::Statistics::getInstance().inc(SpawnedFusableTasksStatisticsIdentifier, 1, false, true);
-    taskfusion::handleFusableTask(task, prunedDependencies, taskNumber);
   }
-  else {
-    native::spawnTask(task, prunedDependencies, taskNumber);
+
+  // The native runtime does not know fused tasks, i.e. we keep their successors back
+  if (not taskfusion::parkIfDependingOnHeldBackTask(task, prunedDependencies, taskNumber)) {
+    if (task->canFuse()) {
+      taskfusion::handleFusableTask(task, prunedDependencies, taskNumber);
+    }
+    else {
+      native::spawnTask(task, prunedDependencies, taskNumber);
+    }
   }
+
+  taskfusion::limitNumberOfHeldBackTasks();
 }
 
 
