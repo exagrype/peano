@@ -54,6 +54,49 @@ class tarch::multicore::tests::TaskTest: public tarch::tests::TestCase {
      */
     void testTaskNumberReusedAsInoutDependency();
 
+    /**
+     * Native tasks which depend on fused ones start after them
+     *
+     * The native tasking does not see fused tasks which are held back, see
+     * tarch::multicore::taskfusion::parkIfDependingOnHeldBackTask(). The test
+     * also checks that waitForAllTasks() leaves no fused task behind. It runs
+     * with all fusion implementations.
+     */
+    void testNativeSuccessorsOfFusedTasks();
+
+    /**
+     * Fused tasks with native successors are still fused
+     *
+     * We spawn many fused tasks and then one successor each. For all fusion
+     * implementations, each fused task runs once and in front of its
+     * successor. With lazy evaluation, the backlog of fused tasks has to be
+     * processed in batches. The other implementations only report the
+     * largest batch, as it depends on how fast the threads consume the tasks.
+     */
+    void testFusionOfTasksWithNativeSuccessors();
+
+    /**
+     * Chains native -> fused -> fused -> native
+     *
+     * Every link but the first is parked if its predecessor has not finished
+     * yet. We wait for some chains while we spawn others.
+     */
+    void testChainsOfFusedAndNativeTasks();
+
+    /**
+     * The number of fused tasks which have not finished stays below the limit
+     * of the orchestration
+     */
+    void testLimitOfHeldBackTasks();
+
+    /**
+     * Fusing TaskWithCopyOfFunctor objects
+     *
+     * With a fuse functor, the functor gets the arguments of all tasks and
+     * none of them runs on its own. Without one, each task runs once.
+     */
+    void testFuseFunctor();
+
   public:
     TaskTest();
 

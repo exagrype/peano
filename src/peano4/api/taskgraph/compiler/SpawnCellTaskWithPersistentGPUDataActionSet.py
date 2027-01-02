@@ -2,6 +2,9 @@
 # use, please see the copyright notice at www.peano-framework.org
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .CreateTask import code_to_create_task
+from .TaskType import task_type_of_spawned_task
+
 
 class SpawnCellTaskWithPersistentGPUDataActionSet(ActionSet):
     """!
@@ -85,8 +88,10 @@ class SpawnCellTaskWithPersistentGPUDataActionSet(ActionSet):
         self._vertex_enumerators = list(vertex_enumerators)
         self._q_device_name = q_device_name
         self._q_with_halo_device_name = q_with_halo_device_name
-        if hasattr(self.action_set, "persistent_gpu_data_enabled"):
-            self.action_set.persistent_gpu_data_enabled = True
+        # The action set of a CellTask delegates to its loop bodies
+        for source in getattr(self.action_set, "loop_bodies", [self.action_set]):
+            if hasattr(source, "persistent_gpu_data_enabled"):
+                source.persistent_gpu_data_enabled = True
         
     def has_body_of(self, operation_name) -> bool:
         return self.action_set.get_body_of_operation(operation_name).strip() != ""
@@ -138,15 +143,15 @@ class SpawnCellTaskWithPersistentGPUDataActionSet(ActionSet):
         return ""
 
     def _spawn(self, operation_name: str, number: str, in_dependencies: str) -> str:
-        return f"""
+        statements, task_type = task_type_of_spawned_task(
+            self.action_set, operation_name
+        )
+        fused_statements, task = code_to_create_task(
+            self.action_set, operation_name, task_type, self._lambda_captures()
+        )
+        return f"""{statements}{fused_statements}
     tarch::multicore::spawnTask(
-      new tarch::multicore::TaskWithCopyOfFunctor(
-        tarch::multicore::Task::DontFuse,
-        tarch::multicore::Task::DefaultPriority,
-        [{self._lambda_captures()}]() mutable {{
-{self.action_set.get_body_of_operation(operation_name)}
-        }}
-      ),
+      {task},
       {in_dependencies},
       {number}
     );
@@ -264,6 +269,7 @@ class SpawnCellTaskWithPersistentGPUDataActionSet(ActionSet):
 #include "peano4/datamanagement/CellTaskDependencies.h"
 #include "tarch/multicore/multicore.h"
 #include "tarch/multicore/Task.h"
+#include "peano4/parallel/parallel.h"
 #include "tarch/multicore/TaskEnumerator.h"
 #include "peano4/datamanagement/FaceHeapDataEnumerator.h"
 #include "peano4/datamanagement/VertexHeapDataEnumerator.h"

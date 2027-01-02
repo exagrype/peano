@@ -440,7 +440,7 @@ class CentralDifferencesWithRungeKutta(Solver.NumericalScheme):
         # namespace
         self.kernel_namespace = None
         self.max_eigenvalue_kernel_call = None
-        self._generator = CentralDifferencesWithRungeKuttaGenerator(solver, {KernelFusion.Off: [(Target.Serial, False, OutputLanguage.CPP, MemoryLayout.AoS_AllNested, [])]})
+        self._generator = CentralDifferencesWithRungeKuttaGenerator(solver, {KernelFusion.SingleTask: [(Target.Serial, False, OutputLanguage.CPP, MemoryLayout.AoS_AllNested, [])]})
         self.__create_data_structures()
 
     @property
@@ -513,15 +513,15 @@ class CentralDifferencesWithRungeKutta(Solver.NumericalScheme):
         @return List[peano4.api.solversteps.ActionSet]
 
         """
-        if self._generator._configurations[KernelFusion.Off][0][2] == OutputLanguage.CPP:
-            if self._generator._configurations[KernelFusion.Off][0][0] == Target.Accelerator:
+        if self._generator._configurations[KernelFusion.SingleTask][0][2] == OutputLanguage.CPP:
+            if self._generator._configurations[KernelFusion.SingleTask][0][0] == Target.Accelerator:
                 action_set = EvaluateRungeKuttaRightHandSideWithDataMovement(
                     self._solver,
                     stage,
                     guard=cell_guard,
                     temporary_cell_data_structure="::exahype2::CopyCellDataGPU"
                 )
-            elif self._generator._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_AllFlattened or self._generator._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_CellDataFlattened_TemporariesNested:
+            elif self._generator._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_AllFlattened or self._generator._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_CellDataFlattened_TemporariesNested:
                 action_set = EvaluateRungeKuttaRightHandSideWithDataMovement(
                     self._solver,
                     stage,
@@ -531,7 +531,7 @@ class CentralDifferencesWithRungeKutta(Solver.NumericalScheme):
             else:
                 action_set = EvaluateRungeKuttaRightHandSide(self._solver, stage, guard=cell_guard)
         else:
-            if self._generator._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_AllNested or self._generator._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_CellDataNested_TemporariesFlattened:
+            if self._generator._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_AllNested or self._generator._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_CellDataNested_TemporariesFlattened:
                 action_set= EvaluateRungeKuttaRightHandSideWithDataMovement(
                         self._solver,
                         stage,
@@ -1157,16 +1157,14 @@ Patch overlap data
             ## (see adrs/0002-eigenvalue-follows-projection.md).
             eigenvalue_task = None
             if is_last_stage and self.has_adaptive_time_step_size:
-                eigenvalue_task = peano4.api.taskgraph.Task(
-                    name=f"{name}_Compute max eigenvalue", entity=Entity.CELL
+                eigenvalue_task = peano4.api.taskgraph.CellTask(
+                    name=f"{name}_Compute max eigenvalue"
                 )
                 eigenvalue_task.use_cell(output, Access.READ_AND_WRITE)
                 eigenvalue_task.use_cell(self._solver._max_eigenvalue, Access.WRITE)
                 for auxiliary in self._solver.auxiliary_variables:
                     eigenvalue_task.use_cell(auxiliary.patch, Access.READ_AND_WRITE)
-                eigenvalue_task.add_action_set(
-                    ComputeMaxEigenvalue(self._solver, guard=cell_guard)
-                )
+                eigenvalue_task.touch_first_time = ComputeMaxEigenvalue(self._solver, guard=cell_guard)
                 eigenvalue_task.add_dependency(combination_task)
                 time_step.add_task(eigenvalue_task)
                 reduction_task = peano4.api.taskgraph.Task(
@@ -1296,7 +1294,7 @@ class CentralDifferencesWithRungeKuttaGenerator(Solver.NumericalScheme.Numerical
 
         """
         result = []
-        accelerator_enabled = any([target == Target.Accelerator for (target, _,_,_,_) in self._configurations[KernelFusion.Off]])
+        accelerator_enabled = any([target == Target.Accelerator for (target, _,_,_,_) in self._configurations[KernelFusion.SingleTask]])
         cpu_variant_generated = False
 
         for pde_term in self._solver.pde_terms:
@@ -1306,14 +1304,14 @@ class CentralDifferencesWithRungeKuttaGenerator(Solver.NumericalScheme.Numerical
                 elif cpu_variant_generated == False:
                     cpu_variant_generated = True
                     result.append((Target.Serial, False, OutputLanguage.CPP, MemoryLayout.AoS_AllFlattened, []))
-        return {KernelFusion.Off: result}
+        return {KernelFusion.SingleTask: result}
 
     def construct_output(self, exahype2_project, peano_project, time_step, add_global_tasks=True):
         # Construct the calls first, as they validate the PDE terms' variants
-        self._solver.compute_kernel_call = self.__construct_kernel_calls()[0]
+        self._solver.single_task_kernel_call = self.__construct_kernel_calls()[0]
         if self._solver.numerical_scheme.has_adaptive_time_step_size:
             self._solver.numerical_scheme.max_eigenvalue_kernel_call = self.__construct_kernel_call(Target.Serial,
-                self._configurations[KernelFusion.Off][0][1],
+                self._configurations[KernelFusion.SingleTask][0][1],
                 OutputLanguage.CPP,
                 MemoryLayout.AoS_AllNested,
                 function_name=self._solver.numerical_scheme.max_eigenvalue_kernel_function_name
@@ -1425,7 +1423,7 @@ class CentralDifferencesWithRungeKuttaGenerator(Solver.NumericalScheme.Numerical
         stateless_kernel_generated=False
         non_stateless_kernel_generated=False
         mlir_kernel_generated=False
-        for (_, stateless, language, _, _) in self._configurations[KernelFusion.Off]:
+        for (_, stateless, language, _, _) in self._configurations[KernelFusion.SingleTask]:
             if stateless:
                 stateless_kernel_generated = True
             else:
@@ -1474,9 +1472,9 @@ class CentralDifferencesWithRungeKuttaGenerator(Solver.NumericalScheme.Numerical
               
         for (function, file_suffix, function_name) in kernels:
             if function_name != self._solver.numerical_scheme.right_hand_side_kernel_name:
-                configurations = [(Target.Serial, self._configurations[KernelFusion.Off][0][1], OutputLanguage.CPP, MemoryLayout.AoS_AllNested, [])]
+                configurations = [(Target.Serial, self._configurations[KernelFusion.SingleTask][0][1], OutputLanguage.CPP, MemoryLayout.AoS_AllNested, [])]
             else:
-                configurations = self._configurations[KernelFusion.Off]
+                configurations = self._configurations[KernelFusion.SingleTask]
             for (target, stateless, language, memory_layout, _) in configurations:
                 cell_data_type = dslhype.construct_cell_data_type(dimensions, target, language, memory_layout)
                 dslhype.translate_dslhype_function(
@@ -1536,7 +1534,7 @@ class CentralDifferencesWithRungeKuttaGenerator(Solver.NumericalScheme.Numerical
             if non_stateless_kernel_generated or mlir_kernel_generated:
                 peano4_project.output.makefile.add_cpp_file(os.path.join(kernels_directory, f"{self._solver.name}{file_suffix}.cpp"), generated=True)
 
-        for (target, stateless, language, memory_layout, passes) in self._configurations[KernelFusion.Off]:
+        for (target, stateless, language, memory_layout, passes) in self._configurations[KernelFusion.SingleTask]:
             if language == OutputLanguage.MLIR:
                 include_pass_used = False
                 for optional_pass in passes:
@@ -1553,7 +1551,7 @@ class CentralDifferencesWithRungeKuttaGenerator(Solver.NumericalScheme.Numerical
 
     def __construct_kernel_calls(self):
         kernel_calls = []
-        for (target, stateless, language, memory_layout, _) in self._configurations[KernelFusion.Off]:
+        for (target, stateless, language, memory_layout, _) in self._configurations[KernelFusion.SingleTask]:
             kernel_calls.append(self.__construct_kernel_call(target, stateless, language, memory_layout))
         return kernel_calls
     

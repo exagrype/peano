@@ -74,6 +74,13 @@ class Task:
       The compilers leave the task as it is without any further check or
       warning.
 
+    A further flag, may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal (False by default), states
+    that the task's cell events may run as tasks which the mesh traversal that
+    hosts the task waits for in endTraversal(). Such a task is never split into
+    producer and consumer, as its action sets hold state which lives for one
+    traversal only, and its cell events may run as early as the first touch of
+    the cell.
+
     ## Task tags
 
     Every task carries a set of tags, i.e. of plain strings. A task can carry
@@ -325,6 +332,7 @@ class Task:
         self.fusable_predecessors: List["Task"] = []
         self.has_to_repeat = task_has_to_repeat
         self.may_spawn_background_tasks = may_spawn_background_tasks
+        self.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal = False
         assert not (
             entity.is_global and task_has_to_repeat is not None
         ), f"Task {name} is global and hence may not repeat"

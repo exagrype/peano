@@ -357,6 +357,14 @@ namespace {"::".join(function.namespace)} {{
         del self.affine_dimension_map[for_loop.iteration_variable.name]
         self.nested_affine_level = self.nested_affine_level - 1
         self.builders.pop()
+        # Stack memory is only released once the kernel returns, i.e. an alloca
+        # within a loop overflows the stack if the kernel processes many patches.
+        # The sizes are fixed and the loops sequential, so all iterations share
+        # one buffer in front of the outermost loop
+        for op in list(body_block.ops):
+            if isinstance(op, memref.AllocaOp):
+                body_block.detach_op(op)
+                self.builders[-1].insert(op)
         self.builders[-1].insert(for_op)
 
     def print_construction(self, construction: Construction, indent_level: int = 0):

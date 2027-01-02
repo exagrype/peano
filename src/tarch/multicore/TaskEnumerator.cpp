@@ -20,12 +20,10 @@ tarch::multicore::TaskEnumerator::TaskEnumerator():
   tarch::multicore::MultiReadSingleWriteLock enumeratorSequenceLock( _enumeratorSequenceSemaphore(), tarch::multicore::MultiReadSingleWriteLock::Write );
 
   _enumeratorNumber = _enumerator.size();
-  _enumerator.push_back( new Enumerator() );
+  assertion1( _enumeratorNumber<MaxNumberOfEnumerators, _enumeratorNumber );
 
-  const int newMax = std::numeric_limits<int>::max() / _enumerator.size() - 2;
-  for (auto& p: _enumerator) {
-    p->setMax(newMax);
-  }
+  constexpr int NumbersPerEnumerator = std::numeric_limits<int>::max() / MaxNumberOfEnumerators;
+  _enumerator.push_back( new Enumerator( _enumeratorNumber*NumbersPerEnumerator, (_enumeratorNumber+1)*NumbersPerEnumerator ) );
 }
 
 

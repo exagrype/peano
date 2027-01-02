@@ -2,6 +2,8 @@
 // use, please see the copyright notice at www.peano-framework.org
 #pragma once
 
+#include <limits>
+
 namespace tarch {
   namespace multicore {
     namespace orchestration {
@@ -59,27 +61,19 @@ namespace tarch {
        * construct various task process patterns for fusion.
        *
        *
-       * ## Deprecated variants (lessons learned)
+       * ## Dependencies on fused tasks
        *
-       * Originally, I thought we'd need a couple of these
+       * The native tasking does not know a fused task which waits in a queue.
+       * We hence keep a task which depends on such a task back ("park" it) and
+       * spawn it once its fused predecessors have finished. All strategies do
+       * so, see the documentation of the namespace tarch::multicore::taskfusion.
        *
-       * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-       * while (queue.second->isTaskReadyOrRunning(taskNumber, false)) {
-       *   queue.second->processTasks();
-       * }
-       * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-       *
-       * whenever we have to ensure that a task is done. After all, someone else
-       * might just have used this one as part of task fusion. However, such a
-       * while is toxic. It can always lead to deadlocks. Instead, every task has
-       * to be mapped onto a task dependency, and we have to ensure that we can
-       * properly wait for tasks. It is fine if a task is already done, and in
-       * this case we can prune the DAG and omit a wait, but otherwise, we have
-       * to ensure that we work with task dependencies.
-       *
-       * So the punchline is: Polling does not work. Therefore, I don't offer
-       * a strategy using polling.
-       *
+       * The strategies share the way a task gets into its queue: Without
+       * in-dependencies it is inserted straightaway, otherwise a
+       * tarch::multicore::taskfusion::LogReadyTask does so once it is ready.
+       * They differ in who takes tasks out of the queue, and when. A task is
+       * __wanted__ once a task is parked behind it or someone waits for it.
+       * Batches form only if tasks pile up in the queue.
        *
        *
        * ## Offered variants
@@ -96,8 +90,7 @@ namespace tarch {
          * a normal task due to a call to tarch::multicore::native::spawnTask() in
          * tarch::multicore::taskfusion::handleFusableTask().
          * The operation
-         * tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks() deteriorates to
-         * nop.
+         * In this case, no task is ever held back.
          *
          * <div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
          * This variant might require OpenMP 6, as the tasks might have transparent incoming or outgoing dependencies.
@@ -122,24 +115,13 @@ namespace tarch {
         /**
          * All fusable tasks are parked in a big queue and we fuse lazily as we need the outcome
          *
-         * All fusable tasks are enqueued into a separate queue. When a new
-         * task with in-dependencies is launched, we doublecheck if the
-         * predecessing tasks is still pending in a fusable queue. If so, we
-         * process it, but we also might combine it with multiple other
-         * tasks.
+         * Nothing happens to a queued task before it is wanted. Once it is both
+         * queued and wanted, we spawn a
+         * tarch::multicore::taskfusion::ProcessSetOfReadyTasks for it, which
+         * takes it off the queue and, if there are enough ready tasks,
+         * further ones of its type. The helper has no dependencies.
          *
          * @image html src/tarch/multicore/taskfusion/taskfusion-LazyEvaluation.png
-         *
-         * After we know that they are either running or ready, we trigger the
-         * fusion. The core routines to study how this is all implemented are
-         *
-         * - tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks_LazyEvaluation() which
-         *   we use before we trigger a wait or handle a new task with incoming
-         *   dependencies;
-         * - tarch::multicore::taskfusion::handleFusableTask_LazyEvaluation() which
-         *   does all the enqueuing.
-         *
-         *
          *
          * #### Implementation support
          *
@@ -152,86 +134,43 @@ namespace tarch {
          * and EagerConsumerTasks, too. Notably ProducerConsumerTaskSequence
          * provides context about important implementational considerations.
          *
-         *
-         * #### Remark on task dependency modelling
-         *
-         * The set consumer tasks do logically not have to be in on the
-         * critical path, i.e. it is ok to spawn them as "freelancer" without
-         * any dependency on the log task and the actual individual task
-         * consumer. We just have to give the set task a unique number, so the
-         * task consumer can wait for it, should it have grabbed the one task
-         * that is needs to be sure is processed.
          */
         LazyEvaluation,
 
         /**
          * Timed execution
          *
-         * Timed execution really means lazy evaluation where all tasks are
-         * fused "manually" at a point which is determined by the user.
-         *
-         * There's no need for a dedicated timed execution variant:
-         * You can use the lazy task fusion strategy to collect fusable tasks
-         * and to handle then at one particular point in time, i.e. to issue
-         * the fusion manually. To do so, you have to invoke
-         * tarch::multicore::taskfusion::processAndFuseAllReadyTasks()
-         * manually.
-         *
-         * However, there is no built-in version for the timed execution, as
-         * the technical architecture cannot and should not know about the
-         * right point to issue the fusion. Therefore, we provide this option
-         * which is internally exactly the same as LazyEvaluation. However,
-         * using this flag, your main can determine if it wants to manually
-         * trigger
-         * tarch::multicore::taskfusion::processAndFuseAllReadyTasks()
-         * at a certain point. ExaHyPE for example does so.
+         * LazyEvaluation, where your code in addition triggers the fusion at a
+         * point in time of its choice through
+         * tarch::multicore::taskfusion::processAndFuseAllReadyTasks(). The
+         * routine drains the queues in batches and returns once their ready
+         * tasks have finished. Tasks which still wait for their
+         * predecessors are not ready, i.e. it does not cover them. Peano does
+         * not call the routine itself, as the technical architecture cannot
+         * know the right point in time.
          */
         TimedExecution,
 
         /**
          * Map each fusable task onto a producer-consumer task pair
          *
-         * Whenever we get a task (in the example below we get three yellow
-         * tasks) with dependencies that can be fused, we split this task up
-         * into three logical tasks:
+         * Each task is wanted from the start: As soon as it is in the queue, we
+         * spawn its ProcessSetOfReadyTasks, whether somebody needs the task or
+         * not. A task without a task number gets a helper which only acts if
+         * there are enough ready tasks.
          *
          * @image html src/tarch/multicore/taskfusion/taskfusion-ProducerConsumerTaskSequence.png
          *
-         * One task is a preparation task (red), and the other one is the
-         * actual processing (yellow). In-between there's a fusion task (blue).
-         *
-         * If we spawn a task without in-dependencies, i.e. a ready task, we
-         * deposit this task in a separate queue (an instance of FusableTaskQueue).
-         * If there in in-dependencies, we create a LogReadyTask instance with
-         * those in-dependencies, which takes the actual task and deposits it
-         * in the queue once it becomes ready.
-         *
-         * The fusion task comes next and grabs an arbitrary number of tasks
-         * to be fused. Also, it marks those tasks within FusableTaskQueue
-         * and leaves its task number. We need this to avoid deadlocks.
-         *
-         * The process task finally takes the particular task from the queue
-         * and handles it (unless it is done already).
-          *
          * <div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
          * This variant might require OpenMP 6.
          * </div>
          *
          *
-         * <div style="background-color: #cfc ; padding: 10px; border: 1px solid green;">
-         * This variant tripples the number of tasks pending in the system and hence
-         * has the potential to lead to out-of-memory situations.
-         * </div>
-         *
          * #### Related strategies
          *
-         * EagerConsumerTasks is similar but does not spawn the final process
-         * task yet. This is only spawned once we need it. Further to that, it
-         * spawns ProcessSetOfReadyTasks, i.e. the fusion, if and only if there
-         * are already enough ready tasks.
-         *
-         * LazyEvaluation moves this whole task sequence (besides the log ready
-         * task part) into a lazy evaluation.
+         * LazyEvaluation spawns the same helper, but only for wanted tasks.
+         * EagerConsumerTasks fuses upon insertion if the queue holds enough
+         * tasks.
          *
          * @see tarch::multicore::taskfusion::LogReadyTask
          * @see tarch::multicore::taskfusion::ProcessSetOfReadyTasks
@@ -248,6 +187,9 @@ namespace tarch {
          *
          * @image html src/tarch/multicore/taskfusion/taskfusion-EagerConsumerTasks.png
          *
+         * A wanted task gets a
+         * tarch::multicore::taskfusion::ProcessOneReadyTask, which runs it
+         * unless a batch has taken it.
          *
          * The arising task pattern can be similar to LazyEvaluation, but it
          * turns out to be significantly different: Lazy spawning of fusion
@@ -269,18 +211,30 @@ namespace tarch {
          * <div style="background-color: #fcc ; padding: 10px; border: 1px solid green;">
          * This variant might require OpenMP 6.
          * </div>
-         *
-         * #### Task dependency management
-         *
-         * Consult @ref handleFusableTask_EagerConsumerTasks() for details
-         * and notably rationale why the set consumer can run kind of
-         * independently. This mirrors decisions of the lazy tasking and means
-         * that the we don't model the set consumer task as part of the
-         * (critical) task graph, even though we need to be able to wait for
-         * it.
          */
         EagerConsumerTasks
       };
+
+      /**
+       * Default orchestration with a fusion implementation of your choice
+       *
+       * Same as createDefaultStrategy(), i.e. the same device and number of
+       * tasks to fuse, but the fusion follows fusionImplementation.
+       *
+       * @param maxNumberOfHeldBackTasks See
+       *   Strategy::getMaxNumberOfHeldBackTasks().
+       */
+      Strategy* createDefaultStrategy(
+        FusionImplementation fusionImplementation,
+        int                  maxNumberOfHeldBackTasks = std::numeric_limits<int>::max()
+      );
+
+      /**
+       * The default orchestration of createDefaultStrategy() with a limit on
+       * the number of held-back tasks, see
+       * Strategy::getMaxNumberOfHeldBackTasks().
+       */
+      Strategy* createDefaultStrategy(int maxNumberOfHeldBackTasks);
     } // namespace orchestration
   }   // namespace multicore
 } // namespace tarch
@@ -355,6 +309,22 @@ public:
   };
 
   virtual ~Strategy() = default;
+
+  static constexpr int UnlimitedNumberOfHeldBackTasks = std::numeric_limits<int>::max();
+
+  /**
+   * How many tasks may be held back
+   *
+   * Held-back tasks are fused tasks which have not finished, and tasks which
+   * are parked behind them (see tarch::multicore::taskfusion). Fused tasks
+   * without a task number are not counted. Once there are more, the thread
+   * which spawns a task processes a batch of ready fused tasks before it
+   * continues. The limit is soft: Parked tasks are not ready, and if no fused
+   * task is ready either, the spawn goes ahead, as waiting might deadlock.
+   *
+   * The default is UnlimitedNumberOfHeldBackTasks.
+   */
+  virtual int getMaxNumberOfHeldBackTasks() const;
 
   /**
    * Notifies the strategy that we enter a BSP section

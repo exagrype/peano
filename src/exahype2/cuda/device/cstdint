@@ -1,0 +1,6 @@
+// Stand-in for <cstdint> in the device code, see DeviceShim.h
+#pragma once
+
+namespace std {
+  using int64_t = long;
+} // namespace std

@@ -168,6 +168,9 @@ order, let the reduction read the eigenvalue before the kernel had written it.
 - `assembly-fusion` (no concatenation) needs one more traversal (FV 8, RK4 28), as the dynamic mesh
   refinement is now split into producer and consumer. `fusion` and the producer-consumer compilers
   are unchanged.
+  Update 2026-12-31: without concatenation, the refinement is not split anymore
+  (`src/exahype2/api/adrs/0004-dynamic-mesh-refinement-stays-within-one-mesh-sweep.md`). We have
+  not counted the traversals again.
 - Runtimes: see the measurements below (to be filled in).
 - A task fused behind other tasks no longer sees their results through the event order, but
   through the task dependencies. The footprints are found by searching for names in the source.

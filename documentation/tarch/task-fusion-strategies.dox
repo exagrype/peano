@@ -145,12 +145,44 @@ orchestration:
 In short, the first function of the orchestration determines how the task 
 fusion is realised, while the second steers which tasks are offloaded when.
 
+A task which others depend on is fused, too: Peano keeps its successors back
+until it has finished, and makes sure that a helper task takes it off its queue,
+together with further ready tasks of its type (see the documentation of the
+namespace @ref tarch::multicore::taskfusion). Batches still require that tasks
+pile up in the queue, i.e. that they are spawned faster than they are processed.
+By default, the number of held-back tasks is unlimited. If a run exhausts its
+memory, limit it through your project:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.py}
+project.max_number_of_held_back_tasks = 10000
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 The default orchestration is determined through @ref tarch::multicore::orchestration::createDefaultStrategy().
+It uses @ref tarch::multicore::orchestration::FusionImplementation::EagerConsumerTasks,
+with and without GPUs.
 It should also ready enable fusion. 
 
 
-You can reset the strategy manually. Most extension's Python interfaces provide
-a routine for this (e.g. ExaHyPE's exahype2.project.Project.set_multicore_orchestration()).
+If you only want to pick the implementation of the fusion, set it in the Python
+script. peano4.api.Project and exahype2.api.Project offer the attribute
+fusion_implementation, whose values carry the names of the enum
+@ref tarch::multicore::orchestration::FusionImplementation :
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+import peano4.api
+
+# project is a peano4.api.Project or an exahype2.api.Project
+project.fusion_implementation = peano4.api.FusionImplementation.LazyEvaluation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The generated main() then uses the default orchestration with this
+implementation. The default value None leaves the orchestration as it is. Set
+the attribute before you generate the code.
+
+You can also replace the whole strategy. Most extension's Python interfaces
+provide a routine for this (e.g. ExaHyPE's
+exahype2.api.Project.set_multicore_orchestration()), which excludes
+fusion_implementation.
 
 
 # Doublecheck that tasks are fused
@@ -163,27 +195,30 @@ Before you continue, it is key to validate that the fusion in principle is
 working. It makes no sense to directly start performance assessments or even
 tuning.
 For this, switch to Peano's statistics mode. 
-In Python, it is set through 
+In Python, ask for it explicitly:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-project.set_Peano4_installation(peano_dir,mode)
+project.set_Peano4_installation(peano_dir, peano4.api.output.CompileMode.STATS)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-but most people favour settting it through a string argument and to offer it
-to a script user to set it externally:
+Many scripts offer the mode to the user instead, such that it can be set
+externally:
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 parser.add_argument(
     "-m",   
     "--mode",               
     dest="mode",           
-    choices=peano4.output.CompileModes, default=peano4.output.CompileModes[0], help="|".join(peano4.output.CompileModes) 
+    choices=peano4.api.output.CompileModes, default=peano4.api.output.CompileModes[0], help="|".join(peano4.api.output.CompileModes) 
 )
 
 [...]
 
-project.set_Peano4_installation(peano_dir, peano4.output.string_to_mode(mode))
+project.set_Peano4_installation(peano_dir, peano4.api.output.string_to_mode(args.mode))
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In this case, you have to pass in STATS, as the default is the release mode,
+which records nothing.
 
 
 ## Prep the data
@@ -201,7 +236,7 @@ We follow the guidelines on @ref tarch_logging "logging and statistics":
 - We next inspect these statistics to identify the metrics that inform us about 
   the task fusion:
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-python3 ~/git/Peano/python/peano4/postprocessing/inspect-statistics.py statistics-rank-0.csv
+python3 ~/git/Peano/src/peano4/api/postprocessing/inspect-statistics.py statistics-rank-0.csv
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Column 	| Counter
@@ -214,7 +249,7 @@ Column 	| Counter
 5	|  tarch::multicore::SpawnedTasksStatisticsIdentifier
 6	|  tarch::multicore::taskfusion::DirectlyInsertFusedTaskIntoReadyQueueStatisticsIdentifier(0)
 7	|  tarch::multicore::taskfusion::FusableTasksQueue::SizeOfFusableTaskQueueStatisticsIdentifier(0)
-8	|  tarch::multicore::taskfusion::ProcessOneReadyTask::WaitedForOneReadyTaskFromFusableTasksStatisticsIdentifier(0)
+8	|  tarch::multicore::taskfusion::ProcessOneReadyTask::ProcessOneReadyTaskFromFusableTasksStatisticsIdentifier(0)
 9	|  tarch::multicore::taskfusion::ProcessSetOfReadyTasks::ProcessFusedTasksStatisticsIdentifier(0)
 10	|  grid-control-events
     
@@ -222,7 +257,7 @@ Column 	| Counter
   study. We next will refer to a series of plots of certain metrics, which we
   create through calls similar to
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
-python3 ~/git/Peano/python/peano4/postprocessing/plot-statistics.py -c 3 -scatter -o pdf statistics-rank-0.csv
+python3 ~/git/Peano/src/peano4/api/postprocessing/plot-statistics.py -c 3 -pt scatter -o pdf statistics-rank-0.csv
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
   We pass in a 3 here, but would refer to entry from column 3 in the table 
   above. The values in brackets in the table above allow you to distinguish 
@@ -282,11 +317,8 @@ Finally, we plot the following quantities (maybe all in one go by picking column
   The quantity @ref tarch::multicore::taskfusion::ProcessOneReadyTask::ProcessOneReadyTaskFromFusableTasksStatisticsIdentifier 
   tells us how many fusable tasks have been manually removed from the fusable
   queue, as the runtime requested the task outcome asap.
-  Along the same lines, @ref tarch::multicore::taskfusion::ProcessOneReadyTask::WaitedForOneReadyTaskFromFusableTasksStatisticsIdentifier
-  tracks how often the runtime tried to extract a task from the queue but it 
-  had, at that point, already been processed by someone else. Both counters
-  should be low compared to the total number of tasks as explained in their
-  documentation.
+  The counter should be low compared to the total number of tasks as explained
+  in its documentation.
 
   @image html documentation/tarch/statistics-working-fusion.png
   

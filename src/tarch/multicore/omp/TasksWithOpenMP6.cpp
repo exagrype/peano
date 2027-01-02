@@ -1,5 +1,8 @@
 // This file is part of the Peano project. For conditions of distribution and
 // use, please see the copyright notice at www.peano-framework.org
+#include <atomic>
+#include <limits>
+
 #include "tarch/multicore/Task.h"
 
 #include "multicore.h"
@@ -39,11 +42,15 @@ namespace {
   /**
    * Memory region to administer dependencies
    *
-   * Consult docu of tarch::multicore::omp::internal for details.
+   * We hold it in blocks of fixed size which we never move or free, as tasks
+   * which are in flight refer to their entries. A block is only allocated once
+   * a task number within it shows up, as the numbers of the
+   * tarch::multicore::TaskEnumerator instances lie far apart. Consult docu of
+   * tarch::multicore::omp::internal for details.
    */
-  tarch::multicore::omp::internal::DependencyTrackingDataType*  dependencyTrackingMemory = new tarch::multicore::omp::internal::DependencyTrackingDataType[DefaultSizeOfMemoryRegionUsedForDependencyTracking](TaskNumberNotUsedYet);
+  constexpr int NumberOfDependencyTrackingBlocks = std::numeric_limits<int>::max() / DefaultSizeOfMemoryRegionUsedForDependencyTracking + 1;
 
-  int dependencyTrackingMemorySize{DefaultSizeOfMemoryRegionUsedForDependencyTracking};
+  std::atomic<tarch::multicore::omp::internal::DependencyTrackingDataType*>  dependencyTrackingMemory[NumberOfDependencyTrackingBlocks];
 
   /**
    * We need a multi-read, single-write semaphores around the dependency
@@ -52,12 +59,6 @@ namespace {
    * noone else uses it at all.
    */
   tarch::multicore::MultiReadSingleWriteSemaphore dependencyTrackingSemaphore;
-
-  /**
-   * We need to keep track of the number of tasks in flight, so we can identify
-   * points where we can grow the dependency memory region.
-   */
-  int numberOfPendingTasks{0};
 } // empty (internal) namespace
 
 
@@ -66,7 +67,7 @@ void tarch::multicore::omp::internal::spawnTaskWithOpenMP6(
   const std::vector<tarch::multicore::TaskNumber>&  inDependencies,
   const std::vector<tarch::multicore::TaskNumber>&  outDependency
 ) {
-  #pragma omp task priority(job->getPriority()) depend(iterator(j=0:inDependencies.size()), in: dependencyTrackingMemory[inDependencies[j]]) depend(iterator(j=0:outDependency.size()), inout: dependencyTrackingMemory[outDependency[j]]) shared(numberOfPendingTasks) untied transparent
+  #pragma omp task priority(job->getPriority()) depend(iterator(j=0:inDependencies.size()), in: dependencyTrackingMemory[inDependencies[j]/DefaultSizeOfMemoryRegionUsedForDependencyTracking].load()[inDependencies[j]%DefaultSizeOfMemoryRegionUsedForDependencyTracking]) depend(iterator(j=0:outDependency.size()), inout: dependencyTrackingMemory[outDependency[j]/DefaultSizeOfMemoryRegionUsedForDependencyTracking].load()[outDependency[j]%DefaultSizeOfMemoryRegionUsedForDependencyTracking]) untied transparent
   {
     trackTaskEvent( "start", outDependency.empty() ? tarch::multicore::NoOutDependencies : outDependency[0], inDependencies );
     OTTER_TASK_START(task);
@@ -74,37 +75,16 @@ void tarch::multicore::omp::internal::spawnTaskWithOpenMP6(
     delete job;
     OTTER_TASK_END();
     trackTaskEvent( "end", outDependency.empty() ? tarch::multicore::NoOutDependencies : outDependency[0], inDependencies );
-    #pragma omp atomic
-    numberOfPendingTasks--;
   }
 }
 
 
 void tarch::multicore::omp::internal::reserveDependencyTrackingMemory( int taskNumber ) {
-  tarch::multicore::MultiReadSingleWriteSemaphore::Lock optimisticLock(dependencyTrackingSemaphore, tarch::multicore::MultiReadSingleWriteSemaphore::Lock::Read);
-  bool mightHaveToGrow = taskNumber>=dependencyTrackingMemorySize;
-  optimisticLock.free();
-
-  if (mightHaveToGrow) {
-    tarch::multicore::MultiReadSingleWriteSemaphore::Lock conservativeLock(dependencyTrackingSemaphore, tarch::multicore::MultiReadSingleWriteSemaphore::Lock::Write);
-    if (taskNumber>=dependencyTrackingMemorySize) {
-      int volatile currentNumberOfPendingTasks = 1;
-
-      while (currentNumberOfPendingTasks>0) {
-        #pragma omp taskyield
-
-        #pragma omp atomic read
-        currentNumberOfPendingTasks = numberOfPendingTasks;
-      }
-
-      int oldSize = dependencyTrackingMemorySize;
-
-      #pragma omp atomic write
-      dependencyTrackingMemorySize = (taskNumber+1)*2;
-
-      logInfo( "reserveDependencyTrackingMemory(int)", "allocated memory for task dependency management for up to " << (dependencyTrackingMemorySize+1) << " tasks (previously max " << oldSize << ")" );
-
-      dependencyTrackingMemory = new tarch::multicore::omp::internal::DependencyTrackingDataType[dependencyTrackingMemorySize](TaskNumberNotUsedYet);
+  if (taskNumber>=0 and not canServeDependencyEntry(taskNumber)) {
+    tarch::multicore::MultiReadSingleWriteSemaphore::Lock lock(dependencyTrackingSemaphore, tarch::multicore::MultiReadSingleWriteSemaphore::Lock::Write);
+    if (not canServeDependencyEntry(taskNumber)) {
+      dependencyTrackingMemory[taskNumber / DefaultSizeOfMemoryRegionUsedForDependencyTracking] = new tarch::multicore::omp::internal::DependencyTrackingDataType[DefaultSizeOfMemoryRegionUsedForDependencyTracking](TaskNumberNotUsedYet);
+      logInfo( "reserveDependencyTrackingMemory(int)", "memory for task dependency management covers the block of task number " << taskNumber << " now" );
     }
   }
 }
@@ -117,9 +97,6 @@ void tarch::multicore::native::spawnTask(
   const TaskNumber&            taskNumber
 ) {
   tarch::multicore::omp::internal::reserveDependencyTrackingMemory(taskNumber);
-
-  #pragma omp atomic
-  numberOfPendingTasks++;
 
   tarch::multicore::MultiReadSingleWriteSemaphore::Lock optimisticLock(dependencyTrackingSemaphore, tarch::multicore::MultiReadSingleWriteSemaphore::Lock::Read);
 
@@ -174,7 +151,7 @@ void tarch::multicore::native::waitForTasks(const std::set<TaskNumber>& inDepend
 
     OTTER_TASK_WAIT_START(children); //! (AT) Note - otter doesn't currently support taskwait with dependencies
 
-    #pragma omp taskwait depend(iterator(j=0:iterableExistingInDepencencies.size()), in: dependencyTrackingMemory[iterableExistingInDepencencies[j]])
+    #pragma omp taskwait depend(iterator(j=0:iterableExistingInDepencencies.size()), in: dependencyTrackingMemory[iterableExistingInDepencencies[j]/DefaultSizeOfMemoryRegionUsedForDependencyTracking].load()[iterableExistingInDepencencies[j]%DefaultSizeOfMemoryRegionUsedForDependencyTracking])
 
     OTTER_TASK_WAIT_END();
   }
@@ -182,7 +159,7 @@ void tarch::multicore::native::waitForTasks(const std::set<TaskNumber>& inDepend
 
 
 bool tarch::multicore::omp::internal::canServeDependencyEntry(int taskNumber) {
-  return taskNumber < dependencyTrackingMemorySize;
+  return taskNumber>=0 and dependencyTrackingMemory[taskNumber / DefaultSizeOfMemoryRegionUsedForDependencyTracking].load()!=nullptr;
 }
 
 

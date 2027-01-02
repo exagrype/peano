@@ -97,6 +97,47 @@ class Project (object):
 
     self.is_extended = False
 
+    self._fusion_implementation = None
+    self._max_number_of_held_back_tasks = None
+
+
+  @property
+  def fusion_implementation(self):
+    """!
+    How the generated code fuses tasks
+
+    A member of peano4.api.FusionImplementation, or None (default) to keep
+    Peano's default orchestration. Only the main() of
+    peano4.api.runner.DefaultSequence reads the attribute; a project with a
+    main() of its own has to set the orchestration itself.
+    """
+    return self._fusion_implementation
+
+  @fusion_implementation.setter
+  def fusion_implementation(self, value):
+    from .FusionImplementation import FusionImplementation
+    self._fusion_implementation = FusionImplementation.validate(value)
+
+
+  @property
+  def max_number_of_held_back_tasks(self):
+    """!
+    How many tasks may be held back
+
+    A positive int, or None (default) for no limit. Held-back tasks are fused
+    tasks which have not finished, and tasks which wait for them, see
+    tarch::multicore::orchestration::Strategy::getMaxNumberOfHeldBackTasks().
+    Lower it if a run exhausts its memory. The limit is soft.
+    As with fusion_implementation, only the main() of
+    peano4.api.runner.DefaultSequence reads the attribute.
+    """
+    return self._max_number_of_held_back_tasks
+
+  @max_number_of_held_back_tasks.setter
+  def max_number_of_held_back_tasks(self, value):
+    from .FusionImplementation import FusionImplementation
+    self._max_number_of_held_back_tasks = FusionImplementation.validate_max_number_of_held_back_tasks(value)
+
 
   def __str__(self):
     return "(#steps=" + str(self.solversteps) + ",model=" + str(self.datamodel) + ")"
@@ -526,6 +567,17 @@ class Project (object):
       self._subdirectory = subproject._subdirectory
       self.is_extended = True
     self.main.merge(subproject.main)
+    if subproject.fusion_implementation is not None:
+      assert (
+          self.fusion_implementation in [None, subproject.fusion_implementation]
+      ), "the subproject being added uses another fusion implementation"
+      self.fusion_implementation = subproject.fusion_implementation
+
+    if subproject.max_number_of_held_back_tasks is not None:
+      assert (
+          self.max_number_of_held_back_tasks in [None, subproject.max_number_of_held_back_tasks]
+      ), "the subproject being added uses another limit of held-back tasks"
+      self.max_number_of_held_back_tasks = subproject.max_number_of_held_back_tasks
 
     # self.main.project = self
     # self.main.overwrite = subproject.main.overwrite
