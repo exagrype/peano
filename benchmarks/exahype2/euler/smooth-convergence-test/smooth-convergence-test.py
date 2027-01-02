@@ -128,7 +128,7 @@ parser.add_argument(
     type=int,
     default=0,
     help="Fuse this many cell updates of the scheme fv (default: 0, no fusion). Peano then loops over the single "
-    "task kernel. With --gpu --mlir, a fused task kernel on the (CUDA) GPU 0 processes them instead. Needs a task "
+    "task kernel. With --gpu --mlir, a stateless tasks kernel on the (CUDA) GPU 0 processes them instead. Needs a task "
     "graph compiler which spawns tasks, such as producer-consumer-fusion",
 )
 parser.add_argument(
@@ -271,11 +271,11 @@ else:
     )
 configurations = {exahype2.api.KernelFusion.SingleTask: [kernel]}
 if args.fuse_cells > 0:
-    # Without a fused task kernel, Peano loops over the single task kernel
+    # Without a stateless tasks kernel, Peano loops over the single task kernel
     device = "::tarch::multicore::Task::Host"
     if args.gpu and args.mlir:
         device = "0"
-        configurations[exahype2.api.KernelFusion.FusedTasks] = [kernel]
+        configurations[exahype2.api.KernelFusion.StatelessTasks] = [kernel]
         configurations[exahype2.api.KernelFusion.SingleTask] = [
             exahype2.api.construct_kernel_configuration_case(
                 stateless=True, output_language=language

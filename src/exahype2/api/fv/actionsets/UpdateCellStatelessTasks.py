@@ -5,19 +5,19 @@ from typing import Optional
 from peano4.api.taskgraph.FusedLoopBody import FusedLoopBody
 
 
-class FusedUpdateCell(FusedLoopBody):
+class UpdateCellStatelessTasks(FusedLoopBody):
     """!
 
-    Update the patches of a set of cells with the fused task kernel
+    Update the patches of a set of cells with the stateless tasks kernel
 
     Counterpart of @ref exahype2.api.fv.actionsets.UpdateCell and
     UpdateCellWithDataMovement, which call the single task kernel: It collects
     the patches of all tasks of the set in one exahype2::CellData object and
-    calls the fused task kernel once for all of them.
+    calls the stateless tasks kernel once for all of them.
 
     The user chooses both kernels (@ref exahype2.api.KernelVariants.KernelFusion). The single
     task kernel is called once per task of the set if the set holds one task
-    only, or if the fused task kernel needs a device and the set has not been
+    only, or if the stateless tasks kernel needs a device and the set has not been
     deployed to one.
 
     Each task contributes pointers to its two patches, i.e. the patches are not
@@ -29,10 +29,10 @@ class FusedUpdateCell(FusedLoopBody):
     def __init__(
         self,
         solver,
-        fused_task_kernel_call: str,
+        stateless_tasks_kernel_call: str,
         single_task_kernel_call: str,
-        fused_task_kernel_needs_device: bool = False,
-        fused_task_cell_data_structure: Optional[str] = None,
+        stateless_tasks_kernel_needs_device: bool = False,
+        stateless_tasks_cell_data_structure: Optional[str] = None,
         single_task_cell_data_structure: Optional[str] = None,
     ):
         """!
@@ -43,18 +43,18 @@ class FusedUpdateCell(FusedLoopBody):
           Has to have solver._patch and solver._patch_with_halo, and no
           auxiliary variables.
 
-        @param fused_task_kernel_call: str
-          C++ call of the fused task kernel. It gets `patchData`, or
-          `temporaryPatchData` if fused_task_cell_data_structure is set.
+        @param stateless_tasks_kernel_call: str
+          C++ call of the stateless tasks kernel. It gets `patchData`, or
+          `temporaryPatchData` if stateless_tasks_cell_data_structure is set.
 
         @param single_task_kernel_call: str
           Counterpart for the single task kernel, whose data holds one patch.
 
-        @param fused_task_kernel_needs_device: bool
-          The fused task kernel cannot run on the host.
+        @param stateless_tasks_kernel_needs_device: bool
+          The stateless tasks kernel cannot run on the host.
 
-        @param fused_task_cell_data_structure: str
-          C++ class which the fused task kernel takes instead of
+        @param stateless_tasks_cell_data_structure: str
+          C++ class which the stateless tasks kernel takes instead of
           exahype2::CellData, or None. It has to offer copyBackAndDestroy().
 
         @param single_task_cell_data_structure: str
@@ -66,10 +66,10 @@ class FusedUpdateCell(FusedLoopBody):
         ), f"Solver {solver.name}: fused cell updates do not support auxiliary variables"
         super().__init__()
         self._solver = solver
-        self._fused_task_kernel_call = fused_task_kernel_call
+        self._stateless_tasks_kernel_call = stateless_tasks_kernel_call
         self._single_task_kernel_call = single_task_kernel_call
-        self._fused_task_kernel_needs_device = fused_task_kernel_needs_device
-        self._fused_task_cell_data_structure = fused_task_cell_data_structure
+        self._stateless_tasks_kernel_needs_device = stateless_tasks_kernel_needs_device
+        self._stateless_tasks_cell_data_structure = stateless_tasks_cell_data_structure
         self._single_task_cell_data_structure = single_task_cell_data_structure
 
     def get_argument_members(self):
@@ -110,14 +110,14 @@ class FusedUpdateCell(FusedLoopBody):
 """
 
     def get_code(self):
-        fused_task_kernel = self._code_to_call_kernel(
-            self._fused_task_kernel_call, self._fused_task_cell_data_structure
+        stateless_tasks_kernel = self._code_to_call_kernel(
+            self._stateless_tasks_kernel_call, self._stateless_tasks_cell_data_structure
         )
         single_task_kernel = self._code_to_call_kernel(
             self._single_task_kernel_call, self._single_task_cell_data_structure
         )
         condition = "arguments.size() > 1"
-        if self._fused_task_kernel_needs_device:
+        if self._stateless_tasks_kernel_needs_device:
             condition += " and targetDevice >= 0"
         return f"""
           const auto fillPatch = [](::exahype2::CellData<double,double>& patchData, int i, const FusedArgument& argument) {{
@@ -134,7 +134,7 @@ class FusedUpdateCell(FusedLoopBody):
             for (int i=0; i<patchData.numberOfCells; i++) {{
               fillPatch(patchData, i, *arguments[i]);
             }}
-{fused_task_kernel}
+{stateless_tasks_kernel}
           }} else {{
             for (const FusedArgument* argument : arguments) {{
               ::exahype2::CellData<double,double> patchData(1);

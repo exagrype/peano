@@ -23,7 +23,7 @@ which buys nothing for a kernel which could process many patches in one call.
   overrides `fuse()`. Without a fused body, Peano runs the tasks one by one as before.
 - The cell update and the maximum eigenvalue of the Finite Volumes and of Runge-Kutta
   Finite Differences (eigenvalue only) are `CellTask`s. For the explicit Finite Volumes, a
-  `KernelFusion.FusedTasks` configuration, i.e. a fused task kernel, gives the update a
+  `KernelFusion.StatelessTasks` configuration, i.e. a stateless tasks kernel, gives the update a
   fused body. By default there is none, i.e. Peano loops over the single task kernel
   (exahype2 ADR 0005).
 

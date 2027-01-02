@@ -12,7 +12,7 @@ from .ProjectPatchOntoFaces import ProjectPatchOntoFaces
 from .UpdateCell import UpdateCell
 from .UpdateCellGPU import UpdateCellGPU
 from .UpdateCellWithDataMovement import UpdateCellWithDataMovement
-from .FusedUpdateCell import FusedUpdateCell
+from .UpdateCellStatelessTasks import UpdateCellStatelessTasks
 from .ComputeGlobalCFLCondition import ComputeGlobalCFLCondition
 from .ComputeMaxEigenvalue import ComputeMaxEigenvalue
 from .ReduceMaxEigenvalue import ReduceMaxEigenvalue

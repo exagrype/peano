@@ -266,19 +266,19 @@ peano4_project.generate()
 
 The two keys stand for two kinds of kernels:
 - The __single task kernel__ (`SingleTask`) processes the data of one task.
-- The __fused task kernel__ (`FusedTasks`) processes all tasks of a fused set
+- The __stateless tasks kernel__ (`StatelessTasks`) processes all tasks of a fused set
   (@ref documentation_tarch_task_fusion_strategies) in one call. It is optional. Without it,
   Peano loops over the tasks of a set, and each one calls the single task kernel.
 
 You decide which kernels run where, as you pick their targets, and the orchestration picks
-the device of a set. Whether a fused task kernel pays off depends on the problem: the explicit
+the device of a set. Whether a stateless tasks kernel pays off depends on the problem: the explicit
 Finite Volumes with CCZ4 are faster on the CPU with the loop over the single task kernel, as
 the temporaries of a set do not fit into the caches. Only the explicit Finite Volumes use a
-fused task kernel so far.
+stateless tasks kernel so far.
 
 Note that `construct_kernel_configuration_case()` only returns a plain tuple. Nothing is generated, registered or
 changed when you call it; the tuple is merely a description. To make it effective, you have to
-1. put it into a list, and map the list onto a `exahype2.api.KernelFusion` value (`SingleTask` or `FusedTasks`) in a dictionary, and
+1. put it into a list, and map the list onto a `exahype2.api.KernelFusion` value (`SingleTask` or `StatelessTasks`) in a dictionary, and
 2. hand this dictionary to the generator of your numerical scheme (second argument of
    `RusanovWithExplicitEulerGenerator` above), and assign the generator to `solver.numerical_scheme._generator`
    before you call `generate_Peano4_project()`.
