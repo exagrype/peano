@@ -23,15 +23,16 @@ namespace tarch {
  * not conflict. The present enumerator tackles this problem:
  *
  * The class is a wrapper layer around a set of enumerators. It is aware of the
- * maximum number of tasks that our system can handle. Every time you construct
- * an instance of this class, it coordinates internally with all the other
- * instances of this class and ensures that each instance only hands out numbers
- * from its specific range.
+ * maximum number of tasks that our system can handle, and it splits this range
+ * into MaxNumberOfEnumerators equally sized parts. Every instance of this class
+ * only hands out numbers from its own part.
  *
- * If you had, for example, only numbers from 0 up to 10000-1, and you create
- * two instances of tarch::multicore::TaskEnumerator, then the first instance
- * would only hand out numbers from 0 to 5000-1, and the second one only from
- * 5000 to 10000-1. They ensure that there is no conflict.
+ * If you had, for example, only numbers from 0 up to 10000-1 and at most two
+ * instances of tarch::multicore::TaskEnumerator, then the first instance would
+ * only hand out numbers from 0 to 5000-1, and the second one only from 5000 to
+ * 10000-1. They ensure that there is no conflict. The parts do not depend on how
+ * many instances exist, as numbers handed out before the construction of another
+ * instance have to remain within the range of their instance.
  *
  * The actual task number administration is thread-safe, as we rely internally
  * on tarch::Enumerator instances on the heap. However, the creation of these
@@ -41,6 +42,8 @@ namespace tarch {
 class tarch::multicore::TaskEnumerator {
   public:
     static constexpr int NoNumber = -1;
+
+    static constexpr int MaxNumberOfEnumerators = 128;
 
     TaskEnumerator();
     void reset();

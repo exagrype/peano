@@ -28,7 +28,14 @@ class UpdateCell(AbstractFVActionSet):
     exahype2.api.fv.actionsets.ComputeGlobalCFLCondition derives the next
     time step size from it.
 
+    Variants which run the kernel on other data, such as
+    exahype2.api.fv.actionsets.UpdateCellGPU, are subclasses which overwrite
+    _code_to_invoke_kernel().
+
     """
+
+    PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+    """! Kinds of PDE terms (PDETerm.NAME) which the events call"""
 
     def __init__(self, solver, guard):
         """!
@@ -62,12 +69,55 @@ class UpdateCell(AbstractFVActionSet):
   double timeStepSize = repositories::{solver.get_name_of_global_instance()}.getMinTimeStepSize();
   {code_to_assemble_kernel_input(solver, "kernelIn", unknowns_in, solver.numerical_scheme.halo_size)}
   {code_to_allocate_kernel_output(solver, "kernelOut")}
-  ::exahype2::CellData patchData({kernel_in}, marker.x(), marker.h(), timeStamp, timeStepSize, {kernel_out});
-  {solver.compute_kernel_call}
+  {self._code_to_invoke_kernel(kernel_in, kernel_out)}
   {code_to_copy_back_kernel_output(solver, "kernelOut", unknowns_out)}
 
 """
         return result
+
+    def _code_to_declare_patch_data(self, kernel_in: str, kernel_out: str) -> str:
+        """!
+
+        C++ declaration of the kernel's argument patchData
+
+        """
+        return f"::exahype2::CellData patchData({kernel_in}, marker.x(), marker.h(), timeStamp, timeStepSize, {kernel_out});"
+
+    def _code_to_declare_strides(self) -> str:
+        """!
+
+        C++ declarations of inputStride and outputStride, i.e. the number of
+        doubles of one patch with and without halo, for the variants which
+        copy the patch data
+
+        """
+        stride_per_dof = self._solver.unknowns + self._solver.number_of_auxiliary_variables
+        input_dofs_per_axis = self._solver.numerical_scheme.patch_size + 2 * self._solver.numerical_scheme.halo_size
+        output_dofs_per_axis = self._solver.numerical_scheme.patch_size
+        return f"""#if Dimensions == 2
+    int inputStride = {stride_per_dof} * {input_dofs_per_axis} * {input_dofs_per_axis};
+    int outputStride = {stride_per_dof} * {output_dofs_per_axis} * {output_dofs_per_axis};
+  #else
+    int inputStride = {stride_per_dof} * {input_dofs_per_axis} * {input_dofs_per_axis} * {input_dofs_per_axis};
+    int outputStride = {stride_per_dof} * {output_dofs_per_axis} * {output_dofs_per_axis} * {output_dofs_per_axis};
+  #endif"""
+
+    def _code_to_invoke_kernel(self, kernel_in: str, kernel_out: str) -> str:
+        """!
+
+        C++ code which runs the kernel
+
+        ## Arguments:
+
+        @param kernel_in: str
+          C++ expression for the patch with halo which the kernel reads.
+
+        @param kernel_out: str
+          C++ expression for the patch which the kernel writes.
+
+        """
+        return f"""{self._code_to_declare_patch_data(kernel_in, kernel_out)}
+  {self._solver.compute_kernel_call}"""
 
     def get_guard_of_operation(self, operation_name):
         if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:

@@ -24,6 +24,9 @@ class _ActionSet:
     def get_action_set_name(self):
         return self.name
 
+    def get_stateless_task_condition(self):
+        return None
+
     def get_body_of_operation(self, operation_name):
         return self.bodies.get(operation_name, "")
 

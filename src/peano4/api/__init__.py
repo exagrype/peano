@@ -9,6 +9,7 @@ try:
     import peano4.api.taskgraph
     import peano4.api.actionsets
 
+    from .FusionImplementation import FusionImplementation
     from .Project import Project
     from .Logger import Logger
     from .Logger import LoggerPrintOption

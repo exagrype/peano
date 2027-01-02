@@ -894,6 +894,10 @@ def main():
     create_numerical_scheme(solver, arguments)
     project.add_solver(solver)
 
+    # Without a limit, some task graph compilers and fusion implementations
+    # hold back so many tasks during the setup that we run out of memory
+    project.max_number_of_held_back_tasks = 2000
+
     project.compiler = peano4.api.taskgraph.compiler.Compilers.COMPILERS[
         arguments.compiler
     ]

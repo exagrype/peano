@@ -11,6 +11,7 @@
 
 #include <map>
 #include <unordered_set>
+#include <vector>
 
 
 namespace tarch {
@@ -129,6 +130,14 @@ class tarch::multicore::taskfusion::FusableTasksQueue {
     Task*  extractReadyTask( TaskNumber taskNumber, TaskNumber handlingTask );
 
     void runningTaskFinished( TaskNumber taskNumber );
+
+    /**
+     * Mark a whole batch as finished
+     *
+     * All tasks leave the record before the first successor is spawned, as a
+     * spawn is a task scheduling point.
+     */
+    void runningTasksFinished( const std::vector<TaskNumber>& taskNumbers );
 
     TaskNumber getTaskHandlingRunningTask( TaskNumber taskNumber );
 

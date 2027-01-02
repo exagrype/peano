@@ -1,0 +1,18 @@
+// Source of taskfusion-ProducerConsumerTaskSequence.svg/.png: dot -Tsvg taskfusion-ProducerConsumerTaskSequence.dot -o taskfusion-ProducerConsumerTaskSequence.svg; dot -Tpng -Gdpi=96 taskfusion-ProducerConsumerTaskSequence.dot -o taskfusion-ProducerConsumerTaskSequence.png
+digraph {
+  rankdir=TB; nodesep=0.5; ranksep=0.45; fontname="Helvetica";
+  node [shape=box, style=filled, fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=10];
+  spawn [label="spawnTask(task n)", fillcolor="#ffffff"];
+  log [label="LogReadyTask\n(only if task n has in-dependencies)", fillcolor="#d35f5f"];
+  queue [shape=record, fillcolor="#88ee88", label="{Fusion queue of the task type (ready tasks)|{ | |n| | | | }}"];
+  spawn -> log; log -> queue [style=dashed, label="inserts task n"];
+  spawn -> queue [style=dashed, label="no in-dependencies:\ninsert directly"];
+  succ [label="spawnTask(A, in: n)\nA is parked", fillcolor="#ffffff"];
+  a [label="Task A\nspawned once n has finished", fillcolor="#aade87"];
+  set [label="ProcessSetOfReadyTasks(n)\nno dependencies", fillcolor="#37abd4"];
+  set -> queue [style=dashed, dir=back, label="takes n and further ready tasks"];
+  queue -> set [style=dotted, label="spawned as soon as\nn is queued"];
+  succ -> set [style=invis];
+  set -> a [label="n has finished"];
+}

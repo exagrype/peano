@@ -480,14 +480,9 @@ namespace tarch {
      * ## Optimisation
      *
      * If you know that you have exclusively native tasks, then we can skip
-     * the check if there are any fused tasks still pending that we have to map
-     * onto native tasks first.
-     *
-     * If you have exclusively fused tasks, then we can hand the baton on to
-     * the fusion subpackage, but in return ask it if there's a chance that
-     * some native tasks arise from the fusion. This is not the case for all
-     * fusion strategies. If so, we can skip the subsequent test for native
-     * tasks. See tarch::multicore::taskfusion::ensureHeldBackTasksAreMappedOntoNativeTasks().
+     * the check if there are any fused or parked tasks still pending. In all
+     * other cases, we first let the fusion subpackage wait for them, see
+     * tarch::multicore::taskfusion::waitForHeldBackTasks().
      *
      *
      * @param taskWaitType This is an optimisation hint. See description above.
@@ -693,9 +688,8 @@ namespace tarch {
        * tarch::multicore::omp::internal::reserveDependencyTrackingMemory()
        * first.
        *
-       * Next we increment numberOfPendingTasks, so noone else assumes that no
-       * tasks are pending. While we continue, we further block the memory
-       * region with a read semaphore, so noone reallocates it.
+       * While we continue, we block the memory region with a read semaphore,
+       * so noone grows it in parallel.
        *
        * OpenMP now has iterators in taskwait and dependency statements. Yet,
        * the set of in-dependencies is not iterable. So we create a vector into
@@ -712,21 +706,6 @@ namespace tarch {
        * tarch::multicore::omp::internal::spawnTaskWithOpenMP6()) and
        * TasksWithOpenMP5.cpp. The latter does not use the dependency memory
        * at all. See the documentation of tarch::multicore::omp::internal.
-       *
-       *
-       * ### Realisation pitfalls
-       *
-       * I originally had
-       *
-       * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-       * #pragma omp atomic
-       * numberOfSpawnedTasks++;
-       * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-       *
-       * outside of the if/else cascade. However, that means that the
-       * subsequent canServeDependencyEntry() calls will not increase the
-       * memory used. They assume that the task were already out. Therefore,
-       * it is important to increment this counter as late as possible.
        *
        *
        * ### Task dependencies

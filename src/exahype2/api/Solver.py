@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import abc
 import re
-from typing import Callable, Dict, List, Tuple, Union
+from typing import Callable, Dict, List, Tuple, Union, Iterable, Optional
 
 import peano4.api
 import peano4.api.toolbox
@@ -219,13 +219,18 @@ class Solver(abc.ABC):
             # The criterion may run in background tasks: it adds its commands thread-safely
             refinement_task = peano4.api.taskgraph.Task(
                 name=f"{solver.name}_{self.DYNAMIC_MESH_REFINEMENT_TASK_NAME}",
-                entity=Entity.CELL
-                if dynamic_mesh_refinement is not None
-                else Entity.GLOBAL,
+                entity=(
+                    Entity.CELL
+                    if dynamic_mesh_refinement is not None
+                    else Entity.GLOBAL
+                ),
             )
             if dynamic_mesh_refinement is not None:
                 refinement_task.use_cell(solver._patch, Access.READ_AND_WRITE)
                 refinement_task.add_action_set(dynamic_mesh_refinement)
+                refinement_task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal = (
+                    True
+                )
             for predecessor in updates if updates else sinks:
                 refinement_task.add_dependency(predecessor)
             time_step.add_task(refinement_task)
@@ -266,9 +271,7 @@ class Solver(abc.ABC):
             at a time.
             """
 
-            def __init__(
-                self, solver: Solver, configurations: KernelConfiguration
-            ):
+            def __init__(self, solver: Solver, configurations: KernelConfiguration):
                 self._solver = solver
                 self._configurations = configurations
                 if KernelFusion.On not in self._configurations:
@@ -998,6 +1001,41 @@ class Solver(abc.ABC):
         <SolverName> if requires_user_class, Abstract<SolverName> otherwise.
         """
         return self._name if self.requires_user_class else "Abstract" + self._name
+
+    def get_stateless_task_condition(
+        self, term_names: Iterable[str], time_stamp: Optional[str] = None
+    ) -> Optional[str]:
+        """!
+
+        C++ condition under which a cell can use stateless PDE terms only
+
+        ## Arguments:
+
+        @param term_names: [str]
+          Kinds of PDE terms (PDETerm.NAME) which a task might call. Kinds
+          which the solver does not hold are ignored.
+
+        @param time_stamp: str or None
+          C++ expression for the time stamp which the task hands to the terms.
+          None stands for the solver's minimum time stamp.
+
+        ## Returns:
+
+        A call of cellCanUseStatelessPDETerms(), or None if the solver holds
+        none of these terms or lacks a stateless variant of one of them.
+
+        """
+        used = {term.NAME for term in self.pde_terms if term.NAME in term_names}
+        stateless = {term.NAME for term in self.pde_terms if term.stateless}
+        if not used or not used <= stateless:
+            return None
+        instance = f"repositories::{self.get_name_of_global_instance()}"
+        if time_stamp is None:
+            time_stamp = f"{instance}.getMinTimeStamp()"
+        return (
+            f"{instance}.cellCanUseStatelessPDETerms( marker.x(), marker.h(), "
+            f"{time_stamp}, {instance}.getMinTimeStepSize() )"
+        )
 
     def add_pde_term(self, term: PDETerm):
         """!

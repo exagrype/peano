@@ -27,14 +27,16 @@ tarch::multicore::orchestration::Hardcoded* tarch::multicore::orchestration::Har
 
 tarch::multicore::orchestration::Hardcoded* tarch::multicore::orchestration::Hardcoded::createFuseAll(
   [[maybe_unused]] int   numberOfTasksToFuse,
-  [[maybe_unused]] int   targetDevice
+  [[maybe_unused]] int   targetDevice,
+  int   maxNumberOfHeldBackTasks
 ) {
   return new Hardcoded(
     numberOfTasksToFuse,               // tasksToFuse
     numberOfTasksToFuse,               // tasksToFuse
     targetDevice,                      // deviceForFusedTasks
     NoNestedParallelism,
-    FusionImplementation::EagerConsumerTasks
+    FusionImplementation::EagerConsumerTasks,
+    maxNumberOfHeldBackTasks
   );
 }
 
@@ -43,13 +45,15 @@ tarch::multicore::orchestration::Hardcoded::Hardcoded(
   int  maxTasksToFuse,
   int  deviceForFusedTasks,
   int  maxNestedConcurrency,
-  FusionImplementation fusionImplementation
+  FusionImplementation fusionImplementation,
+  int  maxNumberOfHeldBackTasks
 ):
   _minTasksToFuse(minTasksToFuse),
   _maxTasksToFuse(maxTasksToFuse),
   _deviceForFusedTasks(deviceForFusedTasks),
   _maxNestedConcurrency(maxNestedConcurrency),
-  _fusionImplementation(fusionImplementation)
+  _fusionImplementation(fusionImplementation),
+  _maxNumberOfHeldBackTasks(maxNumberOfHeldBackTasks)
 {}
 
 
@@ -91,4 +95,9 @@ void tarch::multicore::orchestration::Hardcoded::updateFuseStatistics(
 
 tarch::multicore::orchestration::FusionImplementation tarch::multicore::orchestration::Hardcoded::getFusionImplementation() const {
   return _fusionImplementation;
+}
+
+
+int tarch::multicore::orchestration::Hardcoded::getMaxNumberOfHeldBackTasks() const {
+  return _maxNumberOfHeldBackTasks;
 }

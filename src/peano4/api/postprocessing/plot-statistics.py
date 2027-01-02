@@ -5,6 +5,8 @@ import os
 
 import matplotlib.pyplot as plt
 
+from task_types import read_task_type_names, name_task_type
+
 
 Colours = [ "#ff0000",
             "#00ff00",
@@ -22,6 +24,67 @@ Markers = [
             "<",
             ">"
           ]
+
+## What the values of a metric mean. The key is a part of the metric's name.
+YLabels = {
+  "BSPConcurrencyLevel":     "concurrent fork-join tasks",
+  "SpawnedFusableTasks":     "tasks per sample",
+  "SpawnedTasks":            "tasks per sample",
+  "DirectlyInsertFusedTask": "tasks per sample",
+  "MapFusedTaskOntoNative":  "tasks per sample",
+  "ProcessFusedTaskDirectly":"tasks per sample",
+  "SubmitFusedTasks":        "tasks per sample",
+  "ProcessOneReadyTask":     "tasks per sample",
+  "SizeOfFusableTaskQueue":  "tasks in queue",
+  "ProcessFusedTasks":       "tasks per fused batch",
+  "mpi wait times":          "wait time [s]",
+}
+
+
+## Explains a metric whose name alone does not. The key is a part of the
+## metric's name.
+Titles = {
+  "ProcessOneReadyTaskFrom": "Pulled out: fusable, but run alone due to an urgent wait, a dependency or a barrier",
+}
+
+
+def get_title(metrics):
+  """!
+
+  Title of the plot, i.e. the explanations of the plotted metrics
+
+  ## Arguments:
+
+  @param metrics: [str]
+    Column headers of the plotted metrics.
+
+  """
+  titles = []
+  for metric in metrics:
+    for key, title in Titles.items():
+      if key in metric and title not in titles:
+        titles.append( title )
+  return "\n".join(titles)
+
+
+def get_y_label(metrics):
+  """!
+
+  Label of the y axis, which joins the meanings of all plotted metrics
+
+  ## Arguments:
+
+  @param metrics: [str]
+    Column headers of the plotted metrics.
+
+  """
+  labels = []
+  for metric in metrics:
+    label = next( (label for key, label in YLabels.items() if key in metric), "value" )
+    if label not in labels:
+      labels.append( label )
+  return ", ".join(labels)
+
 
 if __name__ == "__main__":
   """!
@@ -80,6 +143,9 @@ they have.
   columns = [ int(x) for x in args.columns.split(",") ]
   print( "Extract columns {}".format(columns) )
   
+  names   = read_task_type_names( args.file )
+  metrics = []
+
   if args.output=="pdf" or args.output=="png":    
     plt.clf()
 
@@ -106,7 +172,8 @@ they have.
         # If metric still equals None, then we are in the very
         # first line, and we use this first line to extract the
         # metric from the input file
-        metric = line.split( "," )[column]
+        metric = name_task_type( line.split( "," )[column].strip(), names )
+        metrics.append( metric )
         print( "parse metric {}".format(metric) )
       elif line.strip()!="":
         time_stamp = float(line.split( "," )[0])
@@ -159,9 +226,16 @@ they have.
 
   plt.rc('legend', fontsize = 6)
   
+  if args.output=="pdf" or args.output=="png":
+    plt.xlabel( "time [s]" )
+    plt.ylabel( get_y_label(metrics) )
+    plt.title( get_title(metrics), fontsize = 10 )
+  
   if args.output=="pdf":    
-    plt.legend()
-    plt.savefig( args.file + ".pdf" )
+    # Below the axes: the names of the metrics and tasks are long
+    plt.legend( loc="upper center", bbox_to_anchor=(0.5,-0.12) )
+    plt.savefig( args.file + ".pdf", bbox_inches="tight" )
   if args.output=="png":    
-    plt.legend()
-    plt.savefig( args.file + ".png" )
+    # Below the axes: the names of the metrics and tasks are long
+    plt.legend( loc="upper center", bbox_to_anchor=(0.5,-0.12) )
+    plt.savefig( args.file + ".png", bbox_inches="tight" )
