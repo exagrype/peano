@@ -24,6 +24,7 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
     """
 
     PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
+    """! Kinds of PDE terms (PDETerm.NAME) which the events call"""
 
     def __init__(self, solver, stage, guard):
         """!
@@ -94,9 +95,30 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
   double* estimate = fineGridCell{self._solver._rhs_estimates.name}.value + {self.stage * unknowns * n * n * n};
   #endif
   {code_to_assemble_kernel_input(self._solver, "kernelIn", f"fineGridCell{self._solver._patch_with_halo.name}.value", scheme.HALO_SIZE)}
-  ::exahype2::CellData patchData({"kernelIn.data()" if self._solver.auxiliary_variables else f"fineGridCell{self._solver._patch_with_halo.name}.value"}, marker.x(), marker.h(), timeStamp, timeStepSize, estimate);
-  {self._solver.compute_kernel_call}
+  {self._code_to_invoke_kernel("kernelIn.data()" if self._solver.auxiliary_variables else f"fineGridCell{self._solver._patch_with_halo.name}.value")}
 """
+
+    def _code_to_declare_patch_data(self, kernel_in: str) -> str:
+        """!
+
+        C++ declaration of the kernel's argument patchData
+
+        """
+        return f"::exahype2::CellData patchData({kernel_in}, marker.x(), marker.h(), timeStamp, timeStepSize, estimate);"
+
+    def _code_to_invoke_kernel(self, kernel_in: str) -> str:
+        """!
+
+        C++ code which runs the kernel. It writes into estimate.
+
+        ## Arguments:
+
+        @param kernel_in: str
+          C++ expression for the patch with halo which the kernel reads.
+
+        """
+        return f"""{self._code_to_declare_patch_data(kernel_in)}
+  {self._solver.compute_kernel_call}"""
 
     def get_guard_of_operation(self, operation_name):
         if (
