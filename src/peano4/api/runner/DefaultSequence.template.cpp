@@ -4,6 +4,9 @@
 #include "tarch/logging/Log.h"
 #include "tarch/logging/LogFilter.h"
 #include "tarch/multicore/multicore.h"
+{% if MULTICORE_ORCHESTRATION -%}
+#include "tarch/multicore/orchestration/Strategy.h"
+{% endif -%}
 
 #include "peano4/peano.h"
 #include "peano4/grid/Spacetree.h"
@@ -111,6 +114,9 @@ int main(int argc, char** argv) {
   #endif
 
   peano4::initParallelEnvironment(&argc,&argv);
+  {% if MULTICORE_ORCHESTRATION -%}
+  tarch::multicore::setOrchestration({{MULTICORE_ORCHESTRATION}});
+  {% endif -%}
   peano4::fillLookupTables();
   {{NAMESPACE | join("::")}}::repositories::DataRepository::initDatatypes();
   peano4::initSingletons(

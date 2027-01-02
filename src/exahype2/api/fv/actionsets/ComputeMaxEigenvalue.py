@@ -1,12 +1,11 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
-from .AbstractFVActionSet import AbstractFVActionSet
+from .AbstractFVLoopBody import AbstractFVLoopBody
 
 from ...AuxiliaryVariables import code_to_assemble_kernel_input
-import peano4.api
 
 
-class ComputeMaxEigenvalue(AbstractFVActionSet):
+class ComputeMaxEigenvalue(AbstractFVLoopBody):
     """!
 
     Store the maximum eigenvalue over the volumes of a patch
@@ -25,6 +24,8 @@ class ComputeMaxEigenvalue(AbstractFVActionSet):
 
     """
 
+    PDE_TERMS = ("maxEigenvalue",)
+
     def __init__(self, solver, guard, max_eigenvalue=None):
         """!
 
@@ -34,25 +35,19 @@ class ComputeMaxEigenvalue(AbstractFVActionSet):
           @see exahype2.api.fv.RusanovWithExplicitEuler.
 
         @param guard: str
-          C++ boolean expression, evaluated per cell in touchCellFirstTime.
+          C++ boolean expression, evaluated per cell.
 
         @param max_eigenvalue: peano4.api.datamodel.DaStGen2
           The cell data the maximum eigenvalue goes into (first entry).
           Defaults to solver._max_eigenvalue.
 
         """
-        AbstractFVActionSet.__init__(self, solver)
-        self.guard = guard
+        AbstractFVLoopBody.__init__(self, solver, guard)
         self._max_eigenvalue = (
             max_eigenvalue if max_eigenvalue is not None else solver._max_eigenvalue
         )
 
-    def get_body_of_operation(self, operation_name):
-        if (
-            operation_name
-            != peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
-        ):
-            return ""
+    def get_code(self):
         solver = self._solver
         unknowns = f"fineGridCell{solver._patch.name}.value"
         has_parameters = len(solver.auxiliary_variables) > 0
@@ -71,13 +66,5 @@ class ComputeMaxEigenvalue(AbstractFVActionSet):
   fineGridCell{self._max_eigenvalue.name}.setMaxEigenvalue( 0, patchData.maxEigenvalue[0] );
 """
 
-    def get_guard_of_operation(self, operation_name):
-        if (
-            operation_name
-            == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
-        ):
-            return self.guard
-        return "true"
-
-    def get_action_set_name(self):
+    def get_name(self):
         return __name__.replace(".py", "").replace(".", "_")

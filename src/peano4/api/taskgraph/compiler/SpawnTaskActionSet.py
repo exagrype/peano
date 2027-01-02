@@ -5,6 +5,9 @@ from typing import Dict, List, Optional
 
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .CreateTask import code_to_create_task
+from .TaskType import task_type_of_spawned_task
+
 from ..Task import Task
 
 VERTEX = "vertex"
@@ -127,9 +130,11 @@ class SpawnTaskActionSet(ActionSet):
       the cell's number to the vertices and faces around the cell.
     - The destroy events of the entities wait for the tasks of the entity
       before they delegate, as the entity is gone afterwards.
-    - endTraversal() and unprepareTraversal() wait for all tasks before they
-      delegate, if the wrapped action set implements them. They realise
-      global activities which might use anything the tasks produce.
+    - endTraversal() waits for all tasks before it delegates, if the wrapped
+      action set implements it or unprepareTraversal(). Both realise global
+      activities which might use anything the tasks produce.
+      unprepareTraversal() follows the endTraversal() of all trees, i.e. it
+      does not wait itself.
 
     The spawned tasks capture their environment by value. The comments in
     @ref peano4.api.taskgraph.compiler.SpawnCellTaskActionSet.SpawnCellTaskActionSet
@@ -545,15 +550,18 @@ class SpawnTaskActionSet(ActionSet):
         return f"    if ( not ({self._enclave_condition(kind)}) ) {{ tarch::multicore::waitForTask( {number} ); }}\n"
 
     def _spawn(self, operation_name: str, number: str, kind: str) -> str:
-        return f"""
+        statements, task_type = "", "tarch::multicore::Task::DontFuse"
+        # The condition is a statement about a cell
+        if kind == CELL:
+            statements, task_type = task_type_of_spawned_task(
+                self.action_set, operation_name
+            )
+        fused_statements, task = code_to_create_task(
+            self.action_set, operation_name, task_type, self._lambda_captures()
+        )
+        return f"""{statements}{fused_statements}
     tarch::multicore::spawnTask(
-      new tarch::multicore::TaskWithCopyOfFunctor(
-        tarch::multicore::Task::DontFuse,
-        tarch::multicore::Task::DefaultPriority,
-        [{self._lambda_captures()}]() mutable {{
-{self.action_set.get_body_of_operation(operation_name)}
-        }}
-      ),
+      {task},
       inDependencies,
       {number}
     );
@@ -700,10 +708,7 @@ class SpawnTaskActionSet(ActionSet):
         return self.action_set.get_implementation_of_prepareTraversal()
 
     def get_body_of_unprepareTraversal(self):
-        body = self.action_set.get_implementation_of_unprepareTraversal()
-        if body.strip() == "":
-            return body
-        return "  tarch::multicore::waitForAllTasks();\n" + body
+        return self.action_set.get_implementation_of_unprepareTraversal()
 
     def get_body_of_operation(self, operation_name):
         # Not used, as get_implementation_of_operation() is overwritten
@@ -740,7 +745,12 @@ class SpawnTaskActionSet(ActionSet):
             return prefix + body
         if operation_name == ActionSet.OPERATION_END_TRAVERSAL:
             body = self.action_set.get_implementation_of_operation(operation_name)
-            if body.strip() == "" and not self.needs_end_barrier:
+            unprepare = self.action_set.get_implementation_of_unprepareTraversal()
+            if (
+                body.strip() == ""
+                and unprepare.strip() == ""
+                and not self.needs_end_barrier
+            ):
                 return body
             return "  tarch::multicore::waitForAllTasks();\n" + body
         return self.action_set.get_implementation_of_operation(operation_name)
@@ -764,6 +774,7 @@ class SpawnTaskActionSet(ActionSet):
 #include <set>
 #include "tarch/multicore/multicore.h"
 #include "tarch/multicore/Task.h"
+#include "peano4/parallel/parallel.h"
 #include "tarch/multicore/TaskEnumerator.h"
 #include "peano4/datamanagement/FaceHeapDataEnumerator.h"
 #include "peano4/datamanagement/VertexHeapDataEnumerator.h"

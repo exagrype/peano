@@ -1,12 +1,11 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
 from ...AuxiliaryVariables import code_to_assemble_kernel_input
-import peano4.api
 
-from .AbstractRKFD4ActionSet import AbstractRKFD4ActionSet
+from .AbstractRKFD4LoopBody import AbstractRKFD4LoopBody
 
 
-class ComputeMaxEigenvalue(AbstractRKFD4ActionSet):
+class ComputeMaxEigenvalue(AbstractRKFD4LoopBody):
     """!
 
     Store the maximum eigenvalue over all grid cells of a patch
@@ -23,6 +22,8 @@ class ComputeMaxEigenvalue(AbstractRKFD4ActionSet):
 
     """
 
+    PDE_TERMS = ("maxEigenvalue",)
+
     def __init__(self, solver, guard):
         """!
 
@@ -32,18 +33,12 @@ class ComputeMaxEigenvalue(AbstractRKFD4ActionSet):
           constructed its kernel calls.
 
         @param guard: str
-          C++ boolean expression, evaluated per cell in touchCellFirstTime.
+          C++ boolean expression, evaluated per cell.
 
         """
-        AbstractRKFD4ActionSet.__init__(self, solver)
-        self.guard = guard
+        AbstractRKFD4LoopBody.__init__(self, solver, guard)
 
-    def get_body_of_operation(self, operation_name):
-        if (
-            operation_name
-            != peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
-        ):
-            return ""
+    def get_code(self):
         instance = self._solver.get_name_of_global_instance()
         unknowns = f"fineGridCell{self._solver._patch.name}.value"
         return f"""
@@ -60,13 +55,5 @@ class ComputeMaxEigenvalue(AbstractRKFD4ActionSet):
   fineGridCell{self._solver._max_eigenvalue.name}.setMaxEigenvalue( 0, patchData.maxEigenvalue[0] );
 """
 
-    def get_guard_of_operation(self, operation_name):
-        if (
-            operation_name
-            == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
-        ):
-            return self.guard
-        return "true"
-
-    def get_action_set_name(self):
+    def get_name(self):
         return __name__.replace(".py", "").replace(".", "_")

@@ -14,19 +14,34 @@ class ClearFaceProjections(ActionSet):
 
     Clear the face data which a projection writes and a restriction accumulates
 
-    The action set plugs into touchFaceFirstTime() and clears both halves of
-    each face which passes the guard
-    (::toolbox::blockstructured::clearHaloLayerAoS()). It belongs to
-    toolbox.blockstructured.api.RestrictHangingFaces with averaging, which
-    adds the fine data onto the coarse faces. Use
+    The action set plugs into touchFaceFirstTime() and createHangingFace() and
+    clears both halves of a face
+    (::toolbox::blockstructured::clearHaloLayerAoS()). Persistent faces are
+    cleared if they pass the guard, hanging faces are always cleared. It
+    belongs to toolbox.blockstructured.api.RestrictHangingFaces with averaging,
+    which adds the fine data onto the coarse faces. Use
     @ref toolbox.blockstructured.api.ClearFaceProjections.add_clearing_action_sets()
     to add the action set to the tasks which restrict.
+
+    ## Why hanging faces have to be cleared, too
+
+    Where two neighbouring cells differ by two or more refinement levels, the
+    face which a fine hanging face is restricted onto is a hanging face itself.
+    Peano does not invoke touchFaceFirstTime() for it, and its data are
+    whatever its memory has held before. Without the clearing in
+    createHangingFace(), the restriction accumulates onto these values and
+    hands them on to the coarse face.
+
+    The clearing wipes both halves of the face. A task must hence not
+    interpolate and restrict the very same face data: The restriction is meant
+    for the update of the face data, the interpolation for the data of the
+    current time step.
 
     """
 
     Template = jinja2.Template(
         """
-  logTraceInWith1Argument( "touchFaceFirstTime(...)---ClearFaceProjections", marker.toString() );
+  logTraceInWith1Argument( "{{EVENT}}(...)---ClearFaceProjections", marker.toString() );
   ::toolbox::blockstructured::clearHaloLayerAoS(
     marker,
     {{DOFS_PER_AXIS}},
@@ -34,7 +49,7 @@ class ClearFaceProjections(ActionSet):
     {{UNKNOWNS}},
     fineGridFace{{FACE_NAME}}.value
   );
-  logTraceOut( "touchFaceFirstTime(...)---ClearFaceProjections" );
+  logTraceOut( "{{EVENT}}(...)---ClearFaceProjections" );
 """
     )
 
@@ -65,7 +80,11 @@ class ClearFaceProjections(ActionSet):
 
     def get_body_of_operation(self, operation_name):
         if operation_name == ActionSet.OPERATION_TOUCH_FACE_FIRST_TIME:
-            return self.Template.render(**self.restriction.d)
+            return self.Template.render(
+                EVENT="touchFaceFirstTime", **self.restriction.d
+            )
+        if operation_name == ActionSet.OPERATION_CREATE_HANGING_FACE:
+            return self.Template.render(EVENT="createHangingFace", **self.restriction.d)
         return ""
 
     def get_guard_of_operation(self, operation_name):
@@ -128,8 +147,8 @@ def add_clearing_action_sets(graph: "peano4.api.taskgraph.Graph") -> list:
     adaptive meshes, coarse faces held NaNs, and the mesh differed from the one
     of the compiler fusion.
 
-    The clearing acts in touchFaceFirstTime(). A compiler which orders tasks by
-    their events hence cannot let the projection task follow, within one
+    The clearing acts in the first event of a face. A compiler which orders
+    tasks by their events hence cannot let the projection task follow, within one
     traversal, a task which acts in cell events. The history and the
     measured costs are in
     src/peano4/api/taskgraph/adrs/0003-clearing-the-face-projections.md.

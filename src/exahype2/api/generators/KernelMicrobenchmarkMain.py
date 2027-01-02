@@ -470,7 +470,7 @@ int main(int argc, char** argv) {
             "SUBNAMESPACE": self.project._subdirectory + "::" if self.project._subdirectory else "",
             "TIMEOUT": self.exahype_project._timeout,
             "NUMBER_OF_THREADS": self.exahype_project._number_of_threads,
-            "MULTICORE_ORCHESTRATION": self.exahype_project._multicore_orchestration,
+            "MULTICORE_ORCHESTRATION": self.exahype_project.multicore_orchestration_expression,
             "GPUS": self.exahype_project._gpus,
             "LOG_FILTER_FILE": self.exahype_project._log_filter_file,
             "SOLVER_NAME": self.exahype_project._solvers[0].name,

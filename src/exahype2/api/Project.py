@@ -1,5 +1,6 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
+from peano4.api.FusionImplementation import create_orchestration_expression
 import peano4.api
 import toolbox.blockstructured.api
 import peano4.api.output.Jinja2TemplatedHeaderImplementationFilePair
@@ -65,6 +66,8 @@ class Project(object):
               add its own artefacts to it.
             """
 
+    _DEFAULT_MULTICORE_ORCHESTRATION = "tarch::multicore::orchestration::createDefaultStrategy()"
+
     def __init__(self, namespace, project_name, executable, directory=".", subdirectory="", abstract_overwrite=True):
         # Kept around only to construct the peano4.api.Project afresh each
         # time generate_Peano4_project() runs - see there. That project is a
@@ -89,7 +92,9 @@ class Project(object):
         self._load_balancer_arguments = ""
         self._log_filter_file         = "exahype2.log-filter"
         self._number_of_threads       = "tarch::multicore::Core::UseDefaultNumberOfThreads"
-        self._multicore_orchestration = "tarch::multicore::orchestration::createDefaultStrategy()"
+        self._multicore_orchestration = self._DEFAULT_MULTICORE_ORCHESTRATION
+        self._fusion_implementation   = None
+        self._max_number_of_held_back_tasks = None
         self._timeout                 = 3600
         self._gpus                    = []
         self._step_report_class       = "peano4::DefaultStepReport"
@@ -222,6 +227,71 @@ class Project(object):
         
         """
         self._multicore_orchestration = value
+
+
+    @property
+    def fusion_implementation(self):
+        """!
+
+        How the generated code fuses tasks
+
+        A member of peano4.api.FusionImplementation, or None (default) to keep
+        the orchestration of set_multicore_orchestration(). With a member, the
+        code uses Peano's default orchestration with this implementation, i.e.
+        you cannot combine it with set_multicore_orchestration().
+
+        """
+        return self._fusion_implementation
+
+    @fusion_implementation.setter
+    def fusion_implementation(self, value):
+        self._fusion_implementation = peano4.api.FusionImplementation.validate(value)
+
+
+    @property
+    def max_number_of_held_back_tasks(self):
+        """!
+
+        How many tasks may be held back
+
+        A positive int, or None (default) for no limit. Held-back tasks are fused
+        tasks which have not finished, and tasks which wait for them, see
+        tarch::multicore::orchestration::Strategy::getMaxNumberOfHeldBackTasks().
+        Lower it if a run exhausts its memory. The limit is soft.
+        You cannot combine it with set_multicore_orchestration().
+
+        """
+        return self._max_number_of_held_back_tasks
+
+    @max_number_of_held_back_tasks.setter
+    def max_number_of_held_back_tasks(self, value):
+        self._max_number_of_held_back_tasks = (
+            peano4.api.FusionImplementation.validate_max_number_of_held_back_tasks(value)
+        )
+
+
+    @property
+    def multicore_orchestration_expression(self):
+        """!
+
+        C++ expression which the main files use to create the orchestration
+
+        ## Returns
+
+        The expression of set_multicore_orchestration(), or the one which
+        fusion_implementation defines. Raises a ValueError if both have been
+        set.
+
+        """
+        if self._fusion_implementation is None and self._max_number_of_held_back_tasks is None:
+            return self._multicore_orchestration
+        if self._multicore_orchestration != self._DEFAULT_MULTICORE_ORCHESTRATION:
+            raise ValueError(
+                "set either fusion_implementation/max_number_of_held_back_tasks or set_multicore_orchestration(), as one would override the other"
+            )
+        return create_orchestration_expression(
+            self._fusion_implementation, self._max_number_of_held_back_tasks
+        )
 
 
     def set_timeout(self, value):

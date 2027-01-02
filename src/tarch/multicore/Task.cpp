@@ -67,8 +67,46 @@ tarch::multicore::TaskWithCopyOfFunctor::TaskWithCopyOfFunctor(
   #endif
 {}
 
+tarch::multicore::TaskWithCopyOfFunctor::TaskWithCopyOfFunctor(
+    int taskType,
+    int priority,
+    const std::function<void()>& taskFunctor,
+    const std::shared_ptr<void>& fuseArgument,
+    const FuseFunctor&           fuseFunctor
+    #if PeanoDebug>0
+    , const std::string&           taskDescription
+    #endif
+  ):
+  Task(taskType, priority),
+  _taskFunctor(taskFunctor),
+  _fuseArgument(fuseArgument),
+  _fuseFunctor(fuseFunctor)
+  #if PeanoDebug>0
+  , _taskDescription(taskDescription)
+  #endif
+{}
+
+
 void tarch::multicore::TaskWithCopyOfFunctor::run() {
   _taskFunctor();
+}
+
+
+void tarch::multicore::TaskWithCopyOfFunctor::fuse(const std::vector<Task*>& otherTasks, int targetDevice) {
+  if (not _fuseFunctor) {
+    Task::fuse(otherTasks, targetDevice);
+    return;
+  }
+
+  assertion(canFuse());
+  std::vector<void*> arguments;
+  arguments.reserve(otherTasks.size() + 1);
+  for (auto* task : otherTasks) {
+    assertion(dynamic_cast<TaskWithCopyOfFunctor*>(task) != nullptr);
+    arguments.push_back(static_cast<TaskWithCopyOfFunctor*>(task)->_fuseArgument.get());
+  }
+  arguments.push_back(_fuseArgument.get());
+  _fuseFunctor(arguments, targetDevice);
 }
 
 std::string tarch::multicore::TaskWithCopyOfFunctor::toString() const {

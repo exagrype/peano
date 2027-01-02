@@ -53,5 +53,7 @@ class DynamicMeshRefinementWithGradients(DynamicMeshRefinement):
     }
 """
 
+    PDE_TERMS = ("refineEraseWithGradient",)
+
     def get_action_set_name(self):
         return __name__.replace(".py", "").replace(".", "_")

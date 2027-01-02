@@ -60,7 +60,7 @@ class InitialConditionsGenerator(Solver.NumericalScheme.NumericalSchemeGenerator
 """
         stateless_kernel_generated=False
         non_stateless_kernel_generated=False
-        for (_, stateless, _, _, _) in self._configurations[KernelFusion.Off]:
+        for (_, stateless, _, _, _) in self._configurations[KernelFusion.SingleTask]:
             if stateless:
                 stateless_kernel_generated = True
             else:
@@ -98,7 +98,7 @@ class InitialConditionsGenerator(Solver.NumericalScheme.NumericalSchemeGenerator
                 dslhype.Name("I"): dslhype.TArray(dslhype.TFloat(), 1)}))
         }
 
-        for (target, stateless, output_language, memory_layout, _) in self._configurations[KernelFusion.Off]:
+        for (target, stateless, output_language, memory_layout, _) in self._configurations[KernelFusion.SingleTask]:
             dslhype.translate_dslhype_function(
                 solver=self._solver,
                 function = initalise_centre_of_patch,

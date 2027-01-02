@@ -179,6 +179,11 @@ The target decides which kernel is written:
   (`undefined reference to tarch::accelerator::GPUMemoryManager`). How to configure it with Clang is described
   on @ref documentation_toolchains_llvm.
 
+__Routines which use a library that is not GPU-ready have to be "not stateless".__
+Register such a PDE term or initial condition with `stateless=False`, which is the default, e.g. the
+black hole initial data of ExaGRyPE, which call TwoPunctures and therefore GSL. The kernel analysis then keeps the routine
+on the host: its task gets no type for task fusion, and no device code calls the term.
+
 Code which ends up on a GPU should use `std::fmax` and `std::fabs` rather than `std::max` and `std::abs`.
 The latter two are often buggy in device code.
 
@@ -246,7 +251,7 @@ kernel fusion. The following snippet replaces the generator of a Finite Volume s
 writes the MLIR variant above (without kernel fusion), and then generates the code as usual:
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 solver.numerical_scheme._generator = exahype2.api.fv.RusanovWithExplicitEulerGenerator(
-  solver, {exahype2.api.KernelFusion.Off: [config]}
+  solver, {exahype2.api.KernelFusion.SingleTask: [config]}
 )
 
 peano4_project = project.generate_Peano4_project()
@@ -255,13 +260,25 @@ peano4_project.generate()
 
 <div align="center" style="background-color: #ccf ; padding: 10px; border: 1px solid green;">
   The generator is given a list of configurations and each configuration is tied to a key 
-  (exahype2.api.KernelFusion.Off in the example above). This allows ExaHyPE to work with 
+  (exahype2.api.KernelFusion.SingleTask in the example above). This allows ExaHyPE to work with 
   several configurations, e.g. one for the host and one for an accelerator.
 </div>
 
+The two keys stand for two kinds of kernels:
+- The __single task kernel__ (`SingleTask`) processes the data of one task.
+- The __stateless tasks kernel__ (`StatelessTasks`) processes all tasks of a fused set
+  (@ref documentation_tarch_task_fusion_strategies) in one call. It is optional. Without it,
+  Peano loops over the tasks of a set, and each one calls the single task kernel.
+
+You decide which kernels run where, as you pick their targets, and the orchestration picks
+the device of a set. Whether a stateless tasks kernel pays off depends on the problem: the explicit
+Finite Volumes with CCZ4 are faster on the CPU with the loop over the single task kernel, as
+the temporaries of a set do not fit into the caches. Only the explicit Finite Volumes use a
+stateless tasks kernel so far.
+
 Note that `construct_kernel_configuration_case()` only returns a plain tuple. Nothing is generated, registered or
 changed when you call it; the tuple is merely a description. To make it effective, you have to
-1. put it into a list, and map the list onto a `exahype2.api.KernelFusion` value (`Off` or `On`) in a dictionary, and
+1. put it into a list, and map the list onto a `exahype2.api.KernelFusion` value (`SingleTask` or `StatelessTasks`) in a dictionary, and
 2. hand this dictionary to the generator of your numerical scheme (second argument of
    `RusanovWithExplicitEulerGenerator` above), and assign the generator to `solver.numerical_scheme._generator`
    before you call `generate_Peano4_project()`.

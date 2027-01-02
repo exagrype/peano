@@ -1,5 +1,6 @@
 # This file is part of the Peano project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
+from peano4.api.FusionImplementation import create_orchestration_expression
 import os
 import peano4.api.output.Jinja2TemplatedHeaderImplementationFilePair
 
@@ -47,6 +48,11 @@ class DefaultSequence(object):
     self.d[ "HEADER_FILE_TEMPLATE" ] = os.path.basename(header_file_template)
     self.d[ "CPP_FILE_TEMPLATE" ] = os.path.basename(cpp_file_template)
     self.d[ "PROJECT_NAME" ] = self.project.project_name
+    fusion_implementation = self.project.fusion_implementation
+    max_number_of_held_back_tasks = self.project.max_number_of_held_back_tasks
+    self.d[ "MULTICORE_ORCHESTRATION" ] = ""
+    if fusion_implementation is not None or max_number_of_held_back_tasks is not None:
+      self.d[ "MULTICORE_ORCHESTRATION" ] = create_orchestration_expression(fusion_implementation, max_number_of_held_back_tasks)
     self.d[ "SUBNAMESPACE" ] = ""
     if self.project._subdirectory:
       self.d[ "SUBNAMESPACE" ] = self.project._subdirectory + "::"

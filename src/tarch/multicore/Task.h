@@ -5,6 +5,7 @@
 #include <functional>
 #include <limits>
 #include <list>
+#include <memory>
 #include <set>
 #include <string>
 #include <tuple>
@@ -215,6 +216,24 @@ namespace tarch {
        */
       std::function<void()> _taskFunctor;
 
+    public:
+      /**
+       * Functor which processes a whole set of tasks in one rush
+       *
+       * It is handed the arguments of all the tasks of the set, and the
+       * device on which they are to be processed (see Task::fuse()).
+       */
+      using FuseFunctor = std::function<void(const std::vector<void*>& arguments, int targetDevice)>;
+
+    private:
+      /**
+       * Argument which this task contributes to a fused execution, and the
+       * functor which processes a set of these arguments. Both are empty for
+       * tasks without a bespoke fusion.
+       */
+      std::shared_ptr<void> _fuseArgument;
+      FuseFunctor           _fuseFunctor;
+
       #if PeanoDebug>0
       std::string           _taskDescription;
       #endif
@@ -287,7 +306,35 @@ namespace tarch {
         #endif
       );
 
+      /**
+       * Create new task from a functor, with a bespoke fusion
+       *
+       * @param taskFunctor Processes this task on its own, which is what
+       *   happens if Peano does not fuse it.
+       * @param fuseArgument What this task contributes to a fused execution.
+       *   The task holds the object as long as it lives.
+       * @param fuseFunctor Processes the arguments of a set of tasks. All tasks
+       *   of one task type have to get the same functor, as one of them is
+       *   picked to process the whole set.
+       */
+      TaskWithCopyOfFunctor(
+        int taskType,
+        int priority,
+        const std::function<void()>& taskFunctor,
+        const std::shared_ptr<void>& fuseArgument,
+        const FuseFunctor&           fuseFunctor
+        #if PeanoDebug>0
+        , const std::string&           taskDescription = ""
+        #endif
+      );
+
       virtual void run() override;
+
+      /**
+       * Hand the arguments of all tasks to the fuse functor. Without such a
+       * functor, the tasks run one after another (Task::fuse()).
+       */
+      virtual void fuse(const std::vector<Task*>& otherTasks, int targetDevice = Host) override;
 
       virtual std::string toString() const override;
     };
