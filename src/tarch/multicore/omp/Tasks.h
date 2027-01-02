@@ -228,8 +228,8 @@ namespace tarch {
          * that we use to administer task dependencies could host the task
          * number.
          *
-         * As we know that sizeOfMemoryRegionUsedForDependencyTracking is
-         * monotonously growing, we can work with a simple read atomic.
+         * As we never free a block of the region once it has been allocated, we
+         * can work with a simple read atomic.
          */
         bool canServeDependencyEntry(int taskNumber);
 

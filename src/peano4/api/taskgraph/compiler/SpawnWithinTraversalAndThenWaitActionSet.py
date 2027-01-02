@@ -26,8 +26,7 @@ class SpawnWithinTraversalAndThenWaitActionSet(ActionSet):
 
     The set of numbers belongs to the action set object, i.e. to one tree and
     one mesh traversal. The task numbers stem from the enumerator of the task
-    labels, as the numbers of two enumerators are not disjoint and the
-    dependencies refer to numbers only.
+    labels.
 
     """
 

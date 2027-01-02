@@ -37,9 +37,7 @@ The refinement task carries `Task.may_spawn_tasks_within_traversal_but_has_to_wa
   dependency on the cell's task, and `endTraversal()` waits for the numbers it has spawned, before
   the requests are merged. The criterion depends on the cell update only, i.e. it remains parallel
   to the maximum eigenvalue, also if both are one chain.
-- The task numbers come from the enumerator of the task labels. The numbers of two
-  `tarch::multicore::TaskEnumerator` instances are not disjoint (see its class documentation),
-  and dependencies refer to numbers only.
+- The task numbers come from the enumerator of the task labels.
 - The task graph assembly without concatenation does not split the task. With concatenation, the
   split remains, as the consumer disappears and `SpawnTaskActionSet` waits in `endTraversal()` of
   the same sweep. It waits for all tasks.
