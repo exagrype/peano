@@ -1,16 +1,15 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
-from .AbstractFVActionSet import AbstractFVActionSet
+from .AbstractFVLoopBody import AbstractFVLoopBody
 
 from ...AuxiliaryVariables import (
     code_to_assemble_kernel_input,
     code_to_allocate_kernel_output,
     code_to_copy_back_kernel_output,
 )
-import peano4.api
 
 
-class UpdateCell(AbstractFVActionSet):
+class UpdateCell(AbstractFVLoopBody):
     """!
 
     Update a Finite Volume patch (solver._patch) from its halo-augmented
@@ -52,19 +51,16 @@ class UpdateCell(AbstractFVActionSet):
           peano4.api.toolbox.GridSelector).
 
         """
-        AbstractFVActionSet.__init__(self, solver)
-        self.guard = guard
+        AbstractFVLoopBody.__init__(self, solver, guard)
 
-    def get_body_of_operation(self, operation_name):
-        result = ""
-        if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
-            solver = self._solver
-            unknowns_in  = f"fineGridCell{solver._patch_with_halo.name}.value"
-            unknowns_out = f"fineGridCell{solver._patch.name}.value"
-            has_parameters = len(solver.auxiliary_variables) > 0
-            kernel_in  = "kernelIn.data()" if has_parameters else unknowns_in
-            kernel_out = "kernelOut.data()" if has_parameters else unknowns_out
-            result = f"""
+    def get_code(self):
+        solver = self._solver
+        unknowns_in  = f"fineGridCell{solver._patch_with_halo.name}.value"
+        unknowns_out = f"fineGridCell{solver._patch.name}.value"
+        has_parameters = len(solver.auxiliary_variables) > 0
+        kernel_in  = "kernelIn.data()" if has_parameters else unknowns_in
+        kernel_out = "kernelOut.data()" if has_parameters else unknowns_out
+        result = f"""
   double timeStamp    = repositories::{solver.get_name_of_global_instance()}.getMinTimeStamp();
   double timeStepSize = repositories::{solver.get_name_of_global_instance()}.getMinTimeStepSize();
   {code_to_assemble_kernel_input(solver, "kernelIn", unknowns_in, solver.numerical_scheme.halo_size)}
@@ -117,12 +113,7 @@ class UpdateCell(AbstractFVActionSet):
 
         """
         return f"""{self._code_to_declare_patch_data(kernel_in, kernel_out)}
-  {self._solver.compute_kernel_call}"""
+  {self._solver.single_task_kernel_call}"""
 
-    def get_guard_of_operation(self, operation_name):
-        if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
-            return self.guard
-        return "true"
-
-    def get_action_set_name(self):
+    def get_name(self):
         return __name__.replace(".py", "").replace(".", "_")

@@ -89,6 +89,14 @@ class tarch::multicore::tests::TaskTest: public tarch::tests::TestCase {
      */
     void testLimitOfHeldBackTasks();
 
+    /**
+     * Fusing TaskWithCopyOfFunctor objects
+     *
+     * With a fuse functor, the functor gets the arguments of all tasks and
+     * none of them runs on its own. Without one, each task runs once.
+     */
+    void testFuseFunctor();
+
   public:
     TaskTest();
 

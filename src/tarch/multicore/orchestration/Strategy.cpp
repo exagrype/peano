@@ -24,7 +24,7 @@ tarch::multicore::orchestration::Strategy* tarch::multicore::orchestration::crea
     maxNumberOfHeldBackTasks
   );
   #else
-  return new AllOnGPU(0, FusionImplementation::LazyEvaluation, maxNumberOfHeldBackTasks);
+  return new AllOnGPU(0, FusionImplementation::EagerConsumerTasks, maxNumberOfHeldBackTasks);
   #endif
 }
 

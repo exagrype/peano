@@ -109,4 +109,4 @@ def test_kernel_call_takes_no_dissipation_argument(tmp_path):
     # dslhype2 builds the halo of the scheme into the kernel (as H), i.e. the call
     # has no template arguments. The functors follow patchData directly.
     assert solver.numerical_scheme.overlap == 3
-    assert re.search(r"\(\n    patchData,\n\s*\[&\]\(", solver.compute_kernel_call)
+    assert re.search(r"\(\n    patchData,\n\s*\[&\]\(", solver.single_task_kernel_call)

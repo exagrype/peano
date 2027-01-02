@@ -76,6 +76,7 @@ int main(int argc, char** argv);
 #include "tarch/mpi/Rank.h"
 #include "tarch/multicore/Core.h"
 #include "tarch/multicore/orchestration/Strategy.h"
+#include "tarch/multicore/orchestration/Hardcoded.h"
 #include "peano4/peano.h"
 #include "peano4/DefaultStepReport.h"
 #include "exahype2/LoadBalancingConfiguration.h"

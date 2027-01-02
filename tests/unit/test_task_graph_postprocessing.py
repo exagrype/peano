@@ -281,7 +281,7 @@ def test_constraint_enforcement_costs_explicit_finite_volumes_no_traversal(tmp_p
     [step] = FuseSteps.translate(graph, "S", None, None)
 
     # Whatever reads the solution of a cell follows its enforcement
-    names = [type(action_set).__name__ for action_set in step.action_sets]
+    names = [_kind(action_set) for action_set in step.action_sets]
     positions = [
         names.index(name)
         for name in [
@@ -292,6 +292,12 @@ def test_constraint_enforcement_costs_explicit_finite_volumes_no_traversal(tmp_p
         ]
     ]
     assert positions == sorted(positions), names
+
+
+def _kind(action_set):
+    """! Class of an action set, or of the loop body of a CellTask"""
+    bodies = getattr(action_set, "loop_bodies", None)
+    return type(bodies[0] if bodies else action_set).__name__
 
 
 def test_constraint_enforcement_rejects_unknown_scheme(tmp_path):
@@ -366,7 +372,9 @@ def test_remove_redundant_edges_removes_shortcuts_only():
     "scheme_factory, grid_construction_factory, anchor",
     [
         (
-            lambda solver: exahype2.api.fv.RusanovWithExplicitEuler(solver, patch_size=6),
+            lambda solver: exahype2.api.fv.RusanovWithExplicitEuler(
+                solver, patch_size=6
+            ),
             _fv_grid,
             "Update cell",
         ),

@@ -124,6 +124,19 @@ parser.add_argument(
     help="Enable GPU usage for fused kernels",
 )
 parser.add_argument(
+    "--fuse-cells",
+    type=int,
+    default=0,
+    help="Fuse this many cell updates of the scheme fv (default: 0, no fusion). Peano then loops over the single "
+    "task kernel. With --gpu --mlir, a stateless tasks kernel on the (CUDA) GPU 0 processes them instead. Needs a task "
+    "graph compiler which spawns tasks, such as producer-consumer-fusion",
+)
+parser.add_argument(
+    "--mlir",
+    action="store_true",
+    help="Generate the kernels of the scheme fv through MLIR",
+)
+parser.add_argument(
     "-m",
     "--build-mode",
     default="release",
@@ -242,28 +255,37 @@ if not args.periodic:
     )
 
 cfl_constant = CFL_CONSTANTS[args.scheme]
-# To be changed once cell fusion is implemented
-fusion_enabled = False
+language = (
+    exahype2.api.OutputLanguage.MLIR if args.mlir else exahype2.api.OutputLanguage.CPP
+)
 if args.gpu:
-    if fusion_enabled:
-        configurations = {
-            exahype2.api.KernelFusion.On: [exahype2.api.construct_kernel_configuration_case(target=exahype2.api.Target.Accelerator, stateless=True, memory_layout=exahype2.api.MemoryLayout.AoS_AllFlattened)],
-            exahype2.api.KernelFusion.Off: [exahype2.api.construct_kernel_configuration_case(target=exahype2.api.Target.Accelerator, stateless=True, memory_layout=exahype2.api.MemoryLayout.AoS_AllFlattened)],
-        }
-    else:
-        configurations = {
-            exahype2.api.KernelFusion.Off: [exahype2.api.construct_kernel_configuration_case(target=exahype2.api.Target.Accelerator, stateless=True, memory_layout=exahype2.api.MemoryLayout.AoS_AllFlattened)],
-        }
+    kernel = exahype2.api.construct_kernel_configuration_case(
+        target=exahype2.api.Target.Accelerator,
+        stateless=True,
+        output_language=language,
+        memory_layout=exahype2.api.MemoryLayout.AoS_AllFlattened,
+    )
 else:
-    if fusion_enabled:
-        configurations = {
-            exahype2.api.KernelFusion.On: [exahype2.api.construct_kernel_configuration_case(stateless=True)],
-            exahype2.api.KernelFusion.Off: [exahype2.api.construct_kernel_configuration_case(stateless=True)]
-        }
-    else:
-        configurations = {
-            exahype2.api.KernelFusion.Off: [exahype2.api.construct_kernel_configuration_case(stateless=True)]
-        }
+    kernel = exahype2.api.construct_kernel_configuration_case(
+        stateless=True, output_language=language
+    )
+configurations = {exahype2.api.KernelFusion.SingleTask: [kernel]}
+if args.fuse_cells > 0:
+    # Without a stateless tasks kernel, Peano loops over the single task kernel
+    device = "::tarch::multicore::Task::Host"
+    if args.gpu and args.mlir:
+        device = "0"
+        configurations[exahype2.api.KernelFusion.StatelessTasks] = [kernel]
+        configurations[exahype2.api.KernelFusion.SingleTask] = [
+            exahype2.api.construct_kernel_configuration_case(
+                stateless=True, output_language=language
+            )
+        ]
+    project.set_multicore_orchestration(
+        f"new ::tarch::multicore::orchestration::Hardcoded({args.fuse_cells}, {args.fuse_cells}, "
+        f"{device}, ::tarch::multicore::orchestration::Hardcoded::NoNestedParallelism, "
+        "::tarch::multicore::orchestration::FusionImplementation::EagerConsumerTasks)"
+    )
 
 if is_finite_volume:
     scheme_class = {

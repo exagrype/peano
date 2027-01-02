@@ -17,8 +17,9 @@ namespace tarch {
  * Deploy all tasks to GPU
  *
  * This is a very simple orchestration which tries to get all tasks over
- * to a GPU. For this, it relies on @ref tarch::multicore::orchestration::FusionImplementation::LazyEvaluation
- * as orchestration strategy. The class puts no restrictions on the number of
+ * to a GPU. By default, it uses
+ * @ref tarch::multicore::orchestration::FusionImplementation::EagerConsumerTasks,
+ * like the defaults of the CPU builds. The class puts no restrictions on the number of
  * tasks that it can fuse. Depending on how the object is initialised, all
  * tasks either go on one GPU, or the routine runs round robin through all
  * accelerators.
@@ -45,7 +46,7 @@ public:
    */
   AllOnGPU(
     int                  device,
-    FusionImplementation FusionImplementation = FusionImplementation::LazyEvaluation,
+    FusionImplementation FusionImplementation = FusionImplementation::EagerConsumerTasks,
     int                  maxNumberOfHeldBackTasks = Strategy::UnlimitedNumberOfHeldBackTasks
   );
 
@@ -76,7 +77,7 @@ public:
   ) override;
 
   /**
-   * Hardcoded to @ref tarch::multicore::orchestration::FusionImplementation::LazyEvaluation.
+   * The implementation handed to the constructor.
    */
   virtual FusionImplementation getFusionImplementation() const override;
 

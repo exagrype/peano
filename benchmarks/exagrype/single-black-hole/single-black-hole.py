@@ -571,7 +571,7 @@ def create_numerical_scheme(solver, arguments):
             max_patch_size = pow(arguments.patch_size + 2, 3) * solver.unknowns
             layout, passes = MLIRFlavours[arguments.mlir_flavour](max_patch_size)
             solver.numerical_scheme._generator = exahype2.api.fv.RusanovWithExplicitEulerGenerator(solver,
-                {exahype2.api.KernelFusion.Off: [
+                {exahype2.api.KernelFusion.SingleTask: [
                     (exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, layout, passes)
                     ]}
             )
@@ -608,7 +608,7 @@ def create_numerical_scheme(solver, arguments):
             if arguments.mlir:
                 max_patch_size = pow(arguments.patch_size + 2, 3) * solver.unknowns
                 solver.numerical_scheme._generator = exahype2.api.rkfd4.CentralDifferencesWithRungeKuttaGenerator(solver, 
-                    {exahype2.api.KernelFusion.Off: [(exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllNested, [exahype2.api.ReuseMemRefAllocations(max_allocation_size=max_patch_size)])]}
+                    {exahype2.api.KernelFusion.SingleTask: [(exahype2.api.Target.Serial, True, exahype2.api.OutputLanguage.MLIR, exahype2.api.MemoryLayout.AoS_AllNested, [exahype2.api.ReuseMemRefAllocations(max_allocation_size=max_patch_size)])]}
                 )
 
 
