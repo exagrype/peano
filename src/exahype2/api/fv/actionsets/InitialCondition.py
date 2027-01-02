@@ -24,12 +24,17 @@ class InitialCondition(AbstractFVActionSet):
     kernel (@ref exahype2.api.fv.InitialConditionsKernel). The action set
     sets the unknowns only, i.e. no auxiliary variables.
 
+    The initial condition only goes to a GPU if the term is stateless. A term
+    which calls a library that is not GPU-ready is not.
+
     Checkpoint-restart support (restart_from_checkpoint/loading_scheme in
     the legacy version) has deliberately not been ported: it relies on
     Solver attributes (CheckpointTimeStamp, CheckpointFilesOf...) that do
     not exist in the new exahype2.api yet.
 
     """
+
+    PDE_TERMS = ("initPointWisely",)
 
     def __init__(self, solver, guard):
         """!
@@ -64,6 +69,7 @@ class InitialCondition(AbstractFVActionSet):
                 "UNKNOWN_IDENTIFIER": self._solver._unknown_identifier(),
                 "SOLVER_INSTANCE": self._solver.get_name_of_global_instance(),
                 "SOLVER_NAME": self._solver.name,
+                "STATELESS": self.get_stateless_task_condition() is not None,
             }
             result = jinja2.Template(self.TemplateInitialCondition).render(**d)
 
@@ -79,6 +85,7 @@ class InitialCondition(AbstractFVActionSet):
 
     TemplateInitialCondition = """
   logTraceIn( "touchCellFirstTime(...)---InitialCondition" );
+{% if STATELESS %}
   #if defined (OMPUnifiedSharedMemory)
     if (device != tarch::accelerator::Device::HostDevice){
       cpp::flattened::{{SOLVER_NAME}}_initialiseCentreOfPatchStateless<Abstract{{SOLVER_NAME}}>(device, fineGridCell{{UNKNOWN_IDENTIFIER}}.value, marker.x());
@@ -91,12 +98,15 @@ class InitialCondition(AbstractFVActionSet):
       cpp::flattened::{{SOLVER_NAME}}_initialiseCentreOfPatch(fineGridCell{{UNKNOWN_IDENTIFIER}}.value, marker.x(), marker.h(), initFunction);
     }
   #else
+{% endif %}
     std::function<void(const tarch::la::Vector<Dimensions, double>&, double* __restrict__)> initFunction =
     [&](const tarch::la::Vector<Dimensions, double>& x, double* __restrict__ I) -> void {
         repositories::{{SOLVER_INSTANCE}}.initPointWisely(x, I);
     };
     cpp::flattened::{{SOLVER_NAME}}_initialiseCentreOfPatch(fineGridCell{{UNKNOWN_IDENTIFIER}}.value, marker.x(), marker.h(), initFunction);
+{% if STATELESS %}
   #endif
+{% endif %}
 
   logTraceOut( "touchCellFirstTime(...)---InitialCondition" );
 """

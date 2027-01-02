@@ -17,6 +17,7 @@ def translate(
     identifier: str,
     peano_project: "peano4.api.Project",
     non_fusable_task_pairs: Optional[List[Tuple[Task, Task]]] = None,
+    postprocess_steps=None,
 ) -> List["peano4.api.solversteps.Step"]:
     """!
 
@@ -428,6 +429,9 @@ def translate(
     steps = [_create_step(group, identifier) for group in groups]
 
     peano4.api.Logger().new_section(f"Compile task graph '{identifier}'")
+    if postprocess_steps is not None:
+        postprocess_steps(steps)
+
     report_compiled_step_sequence(steps, title=f"Compiled task graph for {identifier}")
 
     return steps

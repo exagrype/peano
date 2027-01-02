@@ -1,0 +1,290 @@
+#include "tarch/logging/Log.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
+#include <string>
+
+
+namespace exahype2 {
+  namespace cuda {
+    namespace detail {
+      /**
+       * The routines of the CUDA driver which we use
+       */
+      struct Driver {
+        using Result = int;
+
+        Result (*init)(unsigned);
+        Result (*deviceGet)(int*, int);
+        Result (*primaryContextRetain)(void**, int);
+        Result (*contextSetCurrent)(void*);
+        Result (*contextSetLimit)(int, std::size_t);
+        Result (*moduleLoadData)(void**, const void*, unsigned, int*, void**);
+        Result (*moduleGetFunction)(void**, void*, const char*);
+        Result (*memoryAllocate)(unsigned long long*, std::size_t);
+        Result (*memoryFree)(unsigned long long);
+        Result (*memoryAllocateHost)(void**, std::size_t);
+        Result (*memoryFreeHost)(void*);
+        Result (*copyToDevice)(unsigned long long, const void*, std::size_t, void*);
+        Result (*copyFromDevice)(void*, unsigned long long, std::size_t, void*);
+        Result (*streamCreate)(void**, unsigned);
+        Result (*streamSynchronise)(void*);
+        Result (*launchKernel)(void*, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, void*, void**, void**);
+        Result (*getErrorString)(Result, const char**);
+      };
+
+
+      inline void fail(const std::string& message) {
+        static tarch::logging::Log _log("exahype2::cuda");
+        logError("PatchKernel", message);
+        std::abort();
+      }
+
+
+      inline const Driver& driver() {
+        static const Driver result = []() {
+          void* library = dlopen("libcuda.so.1", RTLD_NOW);
+          if (library == nullptr) {
+            fail("cannot open the CUDA driver libcuda.so.1");
+          }
+          Driver driver;
+          auto   get = [library](auto& routine, const char* name) {
+            routine = reinterpret_cast<std::remove_reference_t<decltype(routine)>>(dlsym(library, name));
+            if (routine == nullptr) {
+              fail(std::string("CUDA driver lacks ") + name);
+            }
+          };
+          get(driver.init, "cuInit");
+          get(driver.deviceGet, "cuDeviceGet");
+          get(driver.primaryContextRetain, "cuDevicePrimaryCtxRetain");
+          get(driver.contextSetCurrent, "cuCtxSetCurrent");
+          get(driver.contextSetLimit, "cuCtxSetLimit");
+          get(driver.moduleLoadData, "cuModuleLoadDataEx");
+          get(driver.moduleGetFunction, "cuModuleGetFunction");
+          get(driver.memoryAllocate, "cuMemAlloc_v2");
+          get(driver.memoryFree, "cuMemFree_v2");
+          get(driver.memoryAllocateHost, "cuMemAllocHost_v2");
+          get(driver.memoryFreeHost, "cuMemFreeHost");
+          get(driver.copyToDevice, "cuMemcpyHtoDAsync_v2");
+          get(driver.copyFromDevice, "cuMemcpyDtoHAsync_v2");
+          get(driver.streamCreate, "cuStreamCreate");
+          get(driver.streamSynchronise, "cuStreamSynchronize");
+          get(driver.launchKernel, "cuLaunchKernel");
+          get(driver.getErrorString, "cuGetErrorString");
+          return driver;
+        }();
+        return result;
+      }
+
+
+      inline void check(int result, const char* operation) {
+        if (result != 0) {
+          const char* text = "unknown error";
+          driver().getErrorString(result, &text);
+          fail(std::string(operation) + " failed: " + text);
+        }
+      }
+
+
+      inline void makeContextCurrent(int device) {
+        static std::once_flag initialised;
+        std::call_once(initialised, []() { check(driver().init(0), "cuInit"); });
+        thread_local int currentDevice = -1;
+        if (currentDevice != device) {
+          int   handle  = 0;
+          void* context = nullptr;
+          check(driver().deviceGet(&handle, device), "cuDeviceGet");
+          check(driver().primaryContextRetain(&context, handle), "cuDevicePrimaryCtxRetain");
+          check(driver().contextSetCurrent(context), "cuCtxSetCurrent");
+          currentDevice = device;
+        }
+      }
+
+
+      /**
+       * Make the local memory of each thread at least this big
+       *
+       * The limit holds for all kernels of the context, i.e. we must never
+       * lower it for a kernel which needs less than another one.
+       */
+      inline void reserveLocalMemory(long bytes) {
+        static std::mutex           mutex;
+        static long                 reserved = 0;
+        std::lock_guard<std::mutex> lock(mutex);
+        if (bytes > reserved) {
+          check(driver().contextSetLimit(0 /* CU_LIMIT_STACK_SIZE */, bytes), "cuCtxSetLimit");
+          reserved = bytes;
+        }
+      }
+
+
+      /**
+       * Stream and buffers of one thread
+       */
+      struct ThreadResources {
+        void*              stream       = nullptr;
+        void*              hostBuffer   = nullptr;
+        unsigned long long deviceBuffer = 0;
+        std::size_t        hostSize     = 0;
+        std::size_t        deviceSize   = 0;
+
+        void reserve(std::size_t newHostSize, std::size_t newDeviceSize) {
+          if (stream == nullptr) {
+            check(driver().streamCreate(&stream, 0), "cuStreamCreate");
+          }
+          if (newHostSize > hostSize) {
+            if (hostBuffer != nullptr) {
+              check(driver().memoryFreeHost(hostBuffer), "cuMemFreeHost");
+            }
+            check(driver().memoryAllocateHost(&hostBuffer, newHostSize), "cuMemAllocHost");
+            hostSize = newHostSize;
+          }
+          if (newDeviceSize > deviceSize) {
+            if (deviceBuffer != 0) {
+              check(driver().memoryFree(deviceBuffer), "cuMemFree");
+            }
+            check(driver().memoryAllocate(&deviceBuffer, newDeviceSize), "cuMemAlloc");
+            deviceSize = newDeviceSize;
+          }
+        }
+      };
+
+
+      inline ThreadResources& threadResources() {
+        thread_local ThreadResources result;
+        return result;
+      }
+    } // namespace detail
+  } // namespace cuda
+} // namespace exahype2
+
+
+inline exahype2::cuda::PatchKernel::
+  PatchKernel(const char* ptx, const char* entryName, long scratchPerPatch, long localMemoryPerThread):
+  _ptx(ptx),
+  _entryName(entryName),
+  _scratchPerPatch(scratchPerPatch),
+  _localMemoryPerThread(localMemoryPerThread),
+  _function(nullptr),
+  _threadsPerBlock(128) {
+  const char* threadsPerBlock = std::getenv("PEANO_CUDA_THREADS_PER_BLOCK");
+  if (threadsPerBlock != nullptr and std::atoi(threadsPerBlock) > 0) {
+    _threadsPerBlock = std::atoi(threadsPerBlock);
+  }
+}
+
+
+inline void exahype2::cuda::PatchKernel::load(int device) {
+  // Log of the just-in-time compiler, see cuModuleLoadDataEx
+  static char log[8192];
+  int         options[] = {5 /* CU_JIT_ERROR_LOG_BUFFER */, 6 /* CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES */};
+  void*       values[]  = {log, reinterpret_cast<void*>(sizeof(log))};
+
+  if (_localMemoryPerThread > 0) {
+    // The default stack of a thread holds a few kBytes only
+    detail::reserveLocalMemory(_localMemoryPerThread + 4096);
+  }
+
+  void*     module = nullptr;
+  const int result = detail::driver().moduleLoadData(&module, _ptx, 2, options, values);
+  if (result != 0) {
+    detail::fail(std::string("cannot load kernel: ") + log);
+  }
+  detail::check(detail::driver().moduleGetFunction(&_function, module, _entryName), "cuModuleGetFunction");
+}
+
+
+inline void exahype2::cuda::PatchKernel::
+  launch(::exahype2::CellData<double, double>& patchData, int inputStride, int outputStride, int device) {
+  detail::makeContextCurrent(device);
+  std::call_once(_loadFlag, [this, device]() { load(device); });
+
+  const long numberOfPatches = patchData.numberOfCells;
+
+  // Both the host and the device buffer start with the input data
+  const std::size_t inputSize    = static_cast<std::size_t>(inputStride) * numberOfPatches;
+  const std::size_t centreOffset = inputSize;
+  const std::size_t sizeOffset   = centreOffset + Dimensions * numberOfPatches;
+  const std::size_t tOffset      = sizeOffset + Dimensions * numberOfPatches;
+  const std::size_t dtOffset     = tOffset + numberOfPatches;
+  const std::size_t outputOffset = dtOffset + numberOfPatches;
+  const std::size_t lambdaOffset = outputOffset + static_cast<std::size_t>(outputStride) * numberOfPatches;
+  const std::size_t hostDoubles  = lambdaOffset + numberOfPatches;
+
+  detail::ThreadResources& resources = detail::threadResources();
+  // Allocate generously, such that slightly bigger batches do not reallocate
+  const std::size_t hostSize   = hostDoubles * sizeof(double);
+  const std::size_t deviceSize = hostSize + static_cast<std::size_t>(_scratchPerPatch) * numberOfPatches;
+  if (hostSize > resources.hostSize or deviceSize > resources.deviceSize) {
+    resources.reserve(hostSize + hostSize / 2, deviceSize + deviceSize / 2);
+  }
+
+  double* host = static_cast<double*>(resources.hostBuffer);
+  for (long i = 0; i < numberOfPatches; i++) {
+    std::memcpy(host + i * inputStride, patchData.QIn[i], inputStride * sizeof(double));
+    for (int d = 0; d < Dimensions; d++) {
+      host[centreOffset + i * Dimensions + d] = patchData.cellCentre[i](d);
+      host[sizeOffset + i * Dimensions + d]   = patchData.cellSize[i](d);
+    }
+    host[tOffset + i]  = patchData.t[i];
+    host[dtOffset + i] = patchData.dt[i];
+  }
+
+  const unsigned long long base = resources.deviceBuffer;
+  detail::check(
+    detail::driver().copyToDevice(base, host, outputOffset * sizeof(double), resources.stream),
+    "cuMemcpyHtoD"
+  );
+
+  auto address = [base](std::size_t offset) { return base + offset * sizeof(double); };
+
+  unsigned long long QIn           = address(0);
+  unsigned long long QOut          = address(outputOffset);
+  unsigned long long cellCentre    = address(centreOffset);
+  unsigned long long cellSize      = address(sizeOffset);
+  unsigned long long t             = address(tOffset);
+  unsigned long long dt            = address(dtOffset);
+  unsigned long long maxEigenvalue = address(lambdaOffset);
+  unsigned long long scratch       = address(hostDoubles);
+  long               input         = inputStride;
+  long               output        = outputStride;
+  long               scratchStride = _scratchPerPatch;
+  long               patches       = numberOfPatches;
+  void*              arguments[]   = {
+    &QIn,
+    &QOut,
+    &cellCentre,
+    &cellSize,
+    &t,
+    &dt,
+    &maxEigenvalue,
+    &scratch,
+    &input,
+    &output,
+    &scratchStride,
+    &patches
+  };
+
+  const unsigned blocks = (numberOfPatches + _threadsPerBlock - 1) / _threadsPerBlock;
+  detail::check(
+    detail::driver()
+      .launchKernel(_function, blocks, 1, 1, _threadsPerBlock, 1, 1, 0, resources.stream, arguments, nullptr),
+    "cuLaunchKernel"
+  );
+
+  detail::check(
+    detail::driver().copyFromDevice(
+      host + outputOffset,
+      address(outputOffset),
+      (lambdaOffset - outputOffset) * sizeof(double),
+      resources.stream
+    ),
+    "cuMemcpyDtoH"
+  );
+  detail::check(detail::driver().streamSynchronise(resources.stream), "cuStreamSynchronize");
+
+  for (long i = 0; i < numberOfPatches; i++) {
+    std::memcpy(patchData.QOut[i], host + outputOffset + i * outputStride, outputStride * sizeof(double));
+  }
+}

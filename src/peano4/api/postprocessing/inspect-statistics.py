@@ -5,6 +5,8 @@ import os
 
 import matplotlib.pyplot as plt
 
+from task_types import read_task_type_names, name_task_type
+
 
 Colours = [ "#ff0000",
             "#00ff00",
@@ -27,6 +29,7 @@ index can then be used with plot-statistics.py.
 
   print( "Column \t| Counter" )
   print( "--------|----------------" )
+  names = read_task_type_names( args.file )
   input_file = open( args.file, "r" )
   for line in input_file:
       if line.startswith( "#" ):
@@ -37,7 +40,7 @@ index can then be used with plot-statistics.py.
               if token=="t":
                   print( "{}\t|  time (always used to plot)".format( column_index ) )
               else:
-                  print( "{}\t| {}".format( column_index, token ) )
+                  print( "{}\t| {}".format( column_index, name_task_type( token.strip(), names ) ) )
               column_index += 1
           exit(0)
   exit(1)

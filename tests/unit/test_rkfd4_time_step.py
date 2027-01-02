@@ -335,7 +335,7 @@ def test_fixed_time_step_size_skips_eigenvalue(tmp_path):
     assert (kernels / "Probe_fd4_3d.h").exists()
     assert not (kernels / "Probe_fd4_eigenvalue_3d.h").exists()
     assert not any(
-        isinstance(action_set, exahype2.api.rkfd4.actionsets.ComputeMaxEigenvalue)
+        action_set.get_action_set_name().endswith("ComputeMaxEigenvalue")
         for task in tasks.values()
         for action_set in task.action_sets
     )

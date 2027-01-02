@@ -76,6 +76,7 @@ int main(int argc, char** argv);
 #include "tarch/mpi/Rank.h"
 #include "tarch/multicore/Core.h"
 #include "tarch/multicore/orchestration/Strategy.h"
+#include "tarch/multicore/orchestration/Hardcoded.h"
 #include "peano4/peano.h"
 #include "peano4/DefaultStepReport.h"
 #include "exahype2/LoadBalancingConfiguration.h"
@@ -201,7 +202,7 @@ int main(int argc, char** argv) {
             "SUBNAMESPACE": self.project._subdirectory + "::" if self.project._subdirectory else "",
             "TIMEOUT": self.exahype_project._timeout,
             "NUMBER_OF_THREADS": self.exahype_project._number_of_threads,
-            "MULTICORE_ORCHESTRATION": self.exahype_project._multicore_orchestration,
+            "MULTICORE_ORCHESTRATION": self.exahype_project.multicore_orchestration_expression,
             "GPUS": self.exahype_project._gpus,
             "LOG_FILTER_FILE": self.exahype_project._log_filter_file,
             "STEP_REPORT_CLASS": self.exahype_project._step_report_class,

@@ -91,8 +91,31 @@ MLIRPass = IncludeMLIRFunctions \
          | ReuseMemRefAllocations
 
 class KernelFusion(Enum):
-    Off = 0
-    On = 1
+    """!
+
+    What a kernel of a configuration processes
+
+    - SingleTask: The kernel processes the data of one task. This task might
+      have side effects.
+    - StatelessTasks: The kernel processes all tasks, i.e. a whole set of
+      them in one call. It is optional.
+      Without it, Peano loops over the tasks of a set, and each one calls the
+      SingleTask kernel.
+
+    The key says nothing about the target or the output language of a kernel,
+    i.e. whether it runs on the CPU or a GPU and whether it is generated
+    through MLIR.
+    
+    The key also says nothing about to which degree task fusion is actually 
+    employed. This is, you might want to write a kernel for StatelessTasks
+    which executes the tasks one by one on the host if the number of tasks is
+    relatively small and only offloads big chunks to the GPU. This all 
+    aligns with @ref documentation_tarch_task_fusion_strategies. 
+
+    """
+
+    SingleTask = 0
+    StatelessTasks = 1
 
 # A configuration specified, in order, the type of target device, whether the kernel should
 # use the stateless variant if possible, the output language, the memory layout, and a list

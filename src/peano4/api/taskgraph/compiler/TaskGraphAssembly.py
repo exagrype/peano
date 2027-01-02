@@ -507,9 +507,12 @@ def _merge_two_tasks(first: Task, last: Task) -> Task:
     merged = Task(
         name=first.name + MERGE_NAME_SEPARATOR + last.name,
         entity=first.declared_entity | last.declared_entity,
-        may_spawn_background_tasks=True
-        if True in (first.may_spawn_background_tasks, last.may_spawn_background_tasks)
-        else None,
+        may_spawn_background_tasks=(
+            True
+            if True
+            in (first.may_spawn_background_tasks, last.may_spawn_background_tasks)
+            else None
+        ),
         tags=first.tags | last.tags,
     )
     merged.action_sets = list(first.action_sets) + list(last.action_sets)
@@ -545,9 +548,11 @@ def _merge_two_tasks(first: Task, last: Task) -> Task:
             else:
                 declare(
                     submodel,
-                    first_access[submodel]
-                    if submodel in first_access
-                    else last_access[submodel],
+                    (
+                        first_access[submodel]
+                        if submodel in first_access
+                        else last_access[submodel]
+                    ),
                 )
     return merged
 
@@ -748,6 +753,12 @@ class _Assembly:
         ordered = self.graph.ordered_tasks()
         split = {}
         for task in ordered:
+            # Without concatenation, the consumer would wait in a later traversal
+            if (
+                task.may_spawn_tasks_within_traversal_but_has_to_wait_in_endTraversal
+                and not self.concatenate
+            ):
+                continue
             reason = _reason_not_to_split(task)
             if reason is None:
                 split[task] = True
@@ -1020,7 +1031,9 @@ class _Assembly:
                 emitted.add(ready[0])
                 ordered_blocks.append(blocks[ready[0]])
             step.action_sets[:] = [
-                action_set for _, action_sets in ordered_blocks for action_set in action_sets
+                action_set
+                for _, action_sets in ordered_blocks
+                for action_set in action_sets
             ]
 
     def restore_hidden_data(self, steps: List["peano4.api.solversteps.Step"]):
@@ -1140,7 +1153,8 @@ class _Assembly:
                         ), f"{descendant.name} uses data of {task.name} on the main thread within the same traversal"
                         needs_barrier = True
                 if task.entity.is_global and any(
-                    ancestor in self._removed for ancestor in self._cached_ancestors(task)
+                    ancestor in self._removed
+                    for ancestor in self._cached_ancestors(task)
                 ):
                     needs_barrier = True
             if not needs_barrier:
@@ -1219,9 +1233,14 @@ class _Assembly:
             spawns_cell = spawns(index, CELL, True) or spawns(index, CELL, False)
             for kind in ENTITIES:
                 spawn_any = spawns(index, kind, True) or spawns(index, kind, False)
-                last_later = any(
-                    spawns(later, kind, False) for later in indices if later >= index
-                ) or kind in around_for_later_tasks
+                last_later = (
+                    any(
+                        spawns(later, kind, False)
+                        for later in indices
+                        if later >= index
+                    )
+                    or kind in around_for_later_tasks
+                )
                 around = kind != CELL and last_later and spawns_cell
                 needs_around[kind] = around
                 if not (spawn_any or around):
@@ -1230,9 +1249,11 @@ class _Assembly:
                     first=f"{stem}FirstTaskNumber",
                     last=f"{stem}LastTaskNumber",
                     around=f"{stem}TasksAround" if around else None,
-                    children=f"{stem}ChildrenTaskNumbers"
-                    if spawns(index, kind, False)
-                    else None,
+                    children=(
+                        f"{stem}ChildrenTaskNumbers"
+                        if spawns(index, kind, False)
+                        else None
+                    ),
                 )
             body = _touch_bodies(action_set)
             uses_attributes = _warn_about_unsafe_task(task, action_set, body)
@@ -1352,9 +1373,9 @@ class _Assembly:
                     labels.data.add_attribute(
                         dastgen2.attributes.IntegerArray(
                             name=attribute.children,
-                            cardinality="ThreePowerD"
-                            if kind == CELL
-                            else "(ThreePowerD/3)",
+                            cardinality=(
+                                "ThreePowerD" if kind == CELL else "(ThreePowerD/3)"
+                            ),
                         )
                     )
 
@@ -1398,11 +1419,17 @@ class _Assembly:
                 for earlier in wrapper.earlier
             )
             usage.append(
-                (produces, consumes, consumes or loads_carried_numbers, loads_carried_numbers)
+                (
+                    produces,
+                    consumes,
+                    consumes or loads_carried_numbers,
+                    loads_carried_numbers,
+                )
             )
-        for index, (step, (produces, consumes, loads, loads_carried_numbers)) in enumerate(
-            zip(steps, usage)
-        ):
+        for index, (
+            step,
+            (produces, consumes, loads, loads_carried_numbers),
+        ) in enumerate(zip(steps, usage)):
             if not (produces or consumes):
                 continue
             if self.concatenate:

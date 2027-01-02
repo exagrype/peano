@@ -54,6 +54,13 @@ the review does not ask again:
 
 - `benchmarks/exagrype/single-black-hole/illustrations/clip.py`
 
+The following scripts are part of the repository on purpose, as the code audit
+of the C++ which the Python API generates relies on them:
+
+- `documentation/cpp-outsourcing-audit/ask-before-commit.sh`
+- `documentation/cpp-outsourcing-audit/embedded_cpp_census.py`
+- `documentation/cpp-outsourcing-audit/run-on-session-end.sh`
+
 If a script only serves to supplement the documentation:
 
 - Rely predominantly on Peano's existing visualisation tools, such as
