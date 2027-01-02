@@ -61,8 +61,12 @@ void exahype2::MLIRCellDataFlattened::copyBackAndDestroy() {
 
   delete[] QIn.allocated;
   delete[] QOut.allocated;
+  delete[] cellCentre.allocated;
+  delete[] cellSize.allocated;
   QIn.allocated = nullptr;
   QOut.allocated = nullptr;
+  cellCentre.allocated = nullptr;
+  cellSize.allocated = nullptr;
 }
 
 std::string exahype2::MLIRCellDataFlattened::toString() const {
@@ -129,6 +133,8 @@ exahype2::MLIRCellDataNested::MLIRCellDataNested(
 void exahype2::MLIRCellDataNested::copyBackAndDestroy() {
   delete[] QIn.allocated;
   delete[] QOut.allocated;
+  delete[] cellCentre.allocated;
+  delete[] cellSize.allocated;
 }
 
 std::string exahype2::MLIRCellDataNested::toString() const {
