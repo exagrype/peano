@@ -47,7 +47,7 @@ class UpdateCellGPU(UpdateCell):
         non_persistent_gpu_data_suffix = "temporaryPatchData.copyBackAndDestroy();"
         return f"""{self._code_to_declare_strides()}
   {persistent_gpu_data_prefix if self.persistent_gpu_data_enabled else non_persistent_gpu_data_prefix}
-  {self._solver.compute_kernel_call}
+  {self._solver.single_task_kernel_call}
   {persistent_gpu_data_suffix if self.persistent_gpu_data_enabled else non_persistent_gpu_data_suffix}"""
 
     def get_name(self):

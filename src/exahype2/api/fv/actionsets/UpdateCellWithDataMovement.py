@@ -33,7 +33,7 @@ class UpdateCellWithDataMovement(UpdateCell):
         return f"""{self._code_to_declare_strides()}
   {self._code_to_declare_patch_data(kernel_in, kernel_out)}
   {self.temporary_cell_data_structure} temporaryPatchData(patchData, inputStride, outputStride);
-  {self._solver.compute_kernel_call}
+  {self._solver.single_task_kernel_call}
   temporaryPatchData.copyBackAndDestroy();"""
 
     def get_name(self):

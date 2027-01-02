@@ -274,10 +274,10 @@ class Solver(abc.ABC):
             def __init__(self, solver: Solver, configurations: KernelConfiguration):
                 self._solver = solver
                 self._configurations = configurations
-                if KernelFusion.On not in self._configurations:
-                    self._configurations[KernelFusion.On] = []
-                if KernelFusion.Off not in self._configurations:
-                    self._configurations[KernelFusion.Off] = []
+                if KernelFusion.FusedTask not in self._configurations:
+                    self._configurations[KernelFusion.FusedTask] = []
+                if KernelFusion.SingleTask not in self._configurations:
+                    self._configurations[KernelFusion.SingleTask] = []
 
             def construct_output(
                 self, exahype2_project, peano_project, time_step, add_global_tasks=True
@@ -699,7 +699,7 @@ class Solver(abc.ABC):
         # The kernel function calls are generated as late as possible, to
         # ensure that all PDE terms and the numerical scheme have been
         # specified
-        self.compute_kernel_call: str = None
+        self.single_task_kernel_call: str = None
 
     def _register_variables(self, variables: VariableSpecification, offset: int) -> int:
         """!

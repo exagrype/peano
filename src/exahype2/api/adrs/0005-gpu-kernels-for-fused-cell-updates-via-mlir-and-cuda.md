@@ -5,7 +5,7 @@ Date: 2027-01-01
 
 ## Context
 
-Fused cell updates (`peano4/api/taskgraph/adrs/0007`) are the batches which pay off on a
+Fused task kernels (`peano4/api/taskgraph/adrs/0007`) process the batches which pay off on a
 GPU. The Accelerator path of the MLIR kernels needs `dslhype-opt` and Polygeist, which are
 not part of the repository, and the machine on which this was developed has neither the
 CUDA toolkit nor an OpenMP or SYCL offloading compiler. It has an LLVM with the NVPTX
@@ -13,7 +13,7 @@ back-end and the CUDA driver.
 
 ## Decision
 
-A `KernelFusion.On` configuration with `Target.Accelerator` and `OutputLanguage.MLIR` of
+A `KernelFusion.FusedTask` configuration with `Target.Accelerator` and `OutputLanguage.MLIR` of
 `fv.RusanovWithExplicitEuler` is realised by `exahype2.api.dslhype2.cuda` when the code is
 generated:
 
@@ -26,7 +26,22 @@ generated:
 - The generated code holds the PTX and hands it to `exahype2::cuda::PatchKernel`, which
   opens the CUDA driver at run time.
 
-A set of one patch stays on the host: a launch costs far more than one host kernel.
+The user picks both kernels: the single task kernel (`KernelFusion.SingleTask`) and,
+optionally, a fused task kernel (`KernelFusion.FusedTask`), which processes all patches of a
+set of fused tasks at once. Without a fused task kernel, Peano loops over the tasks of a set,
+and each one calls the single task kernel. The single task kernel also takes over, once per
+task, for a set of one task (a launch costs far more than one host kernel), and for a set on
+the host if the fused task kernel needs a device.
+
+The generic loop is the better choice for the CCZ4 equations on the CPU. For the single black
+hole (Finite Volumes, 3d patches of 6^3, 19683 cells, no AMR, release, 8 threads,
+i9-10885H with 16 MB of shared last-level cache), a time step with fused task kernels for sets
+of 16 patches took 10 to 14 s, against 5 to 8 s without fusion. The generated C++ kernel
+completes each operation for all patches of a set before it starts the next one, and needs
+1.8 MB of temporaries per patch. The same build with one kernel call per patch took 5 to 6 s,
+had 4.8 times fewer last-level cache misses and moved 2.3 to 2.9 times less data from and to
+main memory (`perf stat`, two runs each). The Euler equations in 2d have small patches and
+did not show this.
 
 ## Consequences
 

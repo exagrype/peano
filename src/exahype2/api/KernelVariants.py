@@ -91,8 +91,12 @@ MLIRPass = IncludeMLIRFunctions \
          | ReuseMemRefAllocations
 
 class KernelFusion(Enum):
-    Off = 0
-    On = 1
+    """!
+    What a kernel processes: one task, or all tasks of a fused set at once
+    """
+
+    SingleTask = 0
+    FusedTask = 1
 
 # A configuration specified, in order, the type of target device, whether the kernel should
 # use the stateless variant if possible, the output language, the memory layout, and a list

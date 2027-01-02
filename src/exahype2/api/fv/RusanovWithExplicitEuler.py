@@ -308,7 +308,7 @@ class RusanovWithExplicitEuler(Solver.NumericalScheme):
         self.kernel_namespace = None
         self.max_eigenvalue_kernel_call = None
         self.cfl_constant = cfl_constant
-        self._generator = RusanovWithExplicitEulerGenerator(solver, {KernelFusion.Off: [(Target.Serial, False, OutputLanguage.CPP, MemoryLayout.AoS_AllNested, [])]})
+        self._generator = RusanovWithExplicitEulerGenerator(solver, {KernelFusion.SingleTask: [(Target.Serial, False, OutputLanguage.CPP, MemoryLayout.AoS_AllNested, [])]})
         self.__create_data_structures()
 
     @property
@@ -554,7 +554,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
 
         """
         result = []
-        accelerator_enabled = any([target == Target.Accelerator for (target, _,_,_,_) in self._configurations[KernelFusion.Off]])
+        accelerator_enabled = any([target == Target.Accelerator for (target, _,_,_,_) in self._configurations[KernelFusion.SingleTask]])
         for pde_term in self._solver.pde_terms:
             if isinstance(pde_term, InitPointWisely):
                 if pde_term.stateless:
@@ -564,7 +564,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
                         result.append((Target.Serial, True, OutputLanguage.CPP, MemoryLayout.AoS_AllFlattened, []))
                 else:
                     result.append((Target.Serial, False, OutputLanguage.CPP, MemoryLayout.AoS_AllFlattened, []))
-        return { KernelFusion.Off: result }
+        return { KernelFusion.SingleTask: result }
 
     def construct_output(self, exahype2_project, peano_project, time_step, add_global_tasks=True):
         # The kernels are stateless only if all PDE terms they call are. Otherwise
@@ -577,17 +577,17 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
                 pde_term_stateless_map[term.NAME] = term.stateless
 
         if terms and not all(pde_term_stateless_map.values()):
-            self._configurations[KernelFusion.Off] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.Off]]
-            self._configurations[KernelFusion.On] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.On]]
+            self._configurations[KernelFusion.SingleTask] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.SingleTask]]
+            self._configurations[KernelFusion.FusedTask] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.FusedTask]]
         # Construct the call first, as it validates the PDE terms' variants
         # Although we may generate multiple definitions for the purpose of benchmarking, we
         # only need one kernel call
-        self._solver.compute_kernel_call = self.__construct_kernel_calls(KernelFusion.Off)[0]
-        self._solver.fused_compute_kernel_call = self.__construct_kernel_calls(KernelFusion.On)[0]
+        self._solver.single_task_kernel_call = self.__construct_kernel_calls(KernelFusion.SingleTask)[0]
+        self._solver.fused_task_kernel_call = self.__construct_kernel_calls(KernelFusion.FusedTask)[0]
         # The eigenvalue kernel always runs on the host
         self._solver.numerical_scheme.max_eigenvalue_kernel_call = self.__construct_kernel_call(
             Target.Serial,
-            self._configurations[KernelFusion.Off][0][1],
+            self._configurations[KernelFusion.SingleTask][0][1],
             OutputLanguage.CPP,
             MemoryLayout.AoS_AllNested,
             function_name=self._solver.numerical_scheme.max_eigenvalue_kernel_function_name,
@@ -659,13 +659,13 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         update_cell_task.use_cell(self._solver._patch_with_halo, peano4.api.taskgraph.Task.DataAccess.READ_AND_DISCARD)
         update_cell_task.use_cell(self._solver._patch,           peano4.api.taskgraph.Task.DataAccess.WRITE)
         
-        if self._configurations[KernelFusion.Off][0][2] == OutputLanguage.CPP:
-            if self._configurations[KernelFusion.Off][0][0] == Target.Accelerator:
+        if self._configurations[KernelFusion.SingleTask][0][2] == OutputLanguage.CPP:
+            if self._configurations[KernelFusion.SingleTask][0][0] == Target.Accelerator:
                 update_cell_task.touch_first_time = UpdateCellGPU(
                     self._solver,
                     guard=self._solver.grid_selector.createCellGuard(),
                 )
-            elif self._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_AllFlattened or self._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_CellDataFlattened_TemporariesNested:
+            elif self._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_AllFlattened or self._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_CellDataFlattened_TemporariesNested:
                 update_cell_task.touch_first_time = UpdateCellWithDataMovement(
                     self._solver,
                     guard=self._solver.grid_selector.createCellGuard(),
@@ -677,7 +677,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
                     guard=self._solver.grid_selector.createCellGuard(),
                 )
         else:
-            if self._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_AllNested or self._configurations[KernelFusion.Off][0][3] == MemoryLayout.AoS_CellDataNested_TemporariesFlattened:
+            if self._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_AllNested or self._configurations[KernelFusion.SingleTask][0][3] == MemoryLayout.AoS_CellDataNested_TemporariesFlattened:
                 update_cell_task.touch_first_time = UpdateCellWithDataMovement(
                     self._solver,
                     guard=self._solver.grid_selector.createCellGuard(),
@@ -830,8 +830,8 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         non_stateless_kernel_generated=False
         mlir_kernel_generated=False
 
-        configuration_set = self._configurations[KernelFusion.Off]
-        for new_configuration in self._configurations[KernelFusion.On]:
+        configuration_set = self._configurations[KernelFusion.SingleTask]
+        for new_configuration in self._configurations[KernelFusion.FusedTask]:
             if self.__is_cuda_configuration(new_configuration):
                 continue
             if new_configuration not in configuration_set:
@@ -937,7 +937,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
                 output_directory=temporary_output_directory,
             )
         # The maximum eigenvalue is a kernel of its own, which always runs on the host
-        for stateless in sorted({stateless for (_, stateless, _, _, _) in self._configurations[KernelFusion.Off]}):
+        for stateless in sorted({stateless for (_, stateless, _, _, _) in self._configurations[KernelFusion.SingleTask]}):
             cell_data_type = dslhype.construct_cell_data_type(dimensions, Target.Serial, OutputLanguage.CPP, MemoryLayout.AoS_AllNested)
             dslhype.translate_dslhype_function(
                 solver=self._solver,
@@ -999,66 +999,58 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
     def __add_fused_update(self, update_cell_task):
         """!
 
-        Give the cell update a fused loop body if a KernelFusion.On
-        configuration asks for one
+        Give the cell update a fused loop body if there is a fused task kernel
 
-        Peano then updates the patches of fused tasks with one call of the
-        kernel of this configuration.
+        The user provides one through a KernelFusion.FusedTask configuration.
+        Without it, Peano loops over the tasks of a fused set, and each task
+        calls the single task kernel.
 
         """
-        if not self._configurations[KernelFusion.On]:
+        if not self._configurations[KernelFusion.FusedTask]:
             return
-        target, stateless, language, memory_layout, _ = self._configurations[
-            KernelFusion.On
+        configuration = self._configurations[KernelFusion.FusedTask][0]
+        target, stateless, language, memory_layout, _ = configuration
+        _, _, single_task_language, single_task_layout, _ = self._configurations[
+            KernelFusion.SingleTask
         ][0]
-        if self.__is_cuda_configuration(self._configurations[KernelFusion.On][0]):
-            # The host runs the per-cell kernel on the tasks which are not deployed
-            _, host_stateless, host_language, host_layout, _ = self._configurations[
-                KernelFusion.Off
-            ][0]
-            if self._solver.auxiliary_variables or not (stateless and host_stateless):
-                raise Exception(
-                    f"Solver {self._solver.name}: GPU kernels for fused cell updates require "
-                    "stateless PDE terms and no auxiliary variables"
-                )
-            scheme = self._solver.numerical_scheme
+        if self._solver.auxiliary_variables or not stateless:
+            raise Exception(
+                f"Solver {self._solver.name}: fused task kernels require stateless PDE "
+                "terms and no auxiliary variables"
+            )
+        scheme = self._solver.numerical_scheme
+        if self.__is_cuda_configuration(configuration):
             cuda_namespace = "::".join(scheme.kernel_namespace + ["cuda"])
             patch = [scheme.patch_size + 2 * scheme.halo_size, scheme.patch_size]
             input_stride, output_stride = [
                 f"{self._solver.unknowns} * (Dimensions==2 ? {n}*{n} : {n}*{n}*{n})"
                 for n in patch
             ]
-            update_cell_task.fused_touch_first_time = FusedUpdateCell(
-                self._solver,
-                kernel_call=f"::{cuda_namespace}::{cuda_function_name(scheme.kernel_function_name)}"
-                f"(patchData, {input_stride}, {output_stride}, targetDevice);",
-                # A launch costs far more than one host kernel, so tasks
-                # which are processed on their own stay on the host
-                device_guard="targetDevice >= 0 and patchData.numberOfCells > 1",
-                host_kernel_call=self._solver.compute_kernel_call,
-                host_temporary_cell_data_structure=self.__temporary_cell_data_structure(
-                    host_language, host_layout
-                ),
+            fused_task_kernel_call = (
+                f"::{cuda_namespace}::{cuda_function_name(scheme.kernel_function_name)}"
+                f"(patchData, {input_stride}, {output_stride}, targetDevice);"
             )
-            return
-        if self._solver.auxiliary_variables or not stateless:
-            print(
-                f"Solver {self._solver.name}: cannot fuse the cell updates into one kernel "
-                "call, as this requires stateless PDE terms and no auxiliary variables"
+            cell_data_structure = None
+        else:
+            fused_task_kernel_call = self._solver.fused_task_kernel_call
+            cell_data_structure = self.__temporary_cell_data_structure(
+                language, memory_layout
             )
-            return
         update_cell_task.fused_touch_first_time = FusedUpdateCell(
             self._solver,
-            kernel_call=self._solver.fused_compute_kernel_call,
-            temporary_cell_data_structure=self.__temporary_cell_data_structure(
-                language, memory_layout
+            fused_task_kernel_call=fused_task_kernel_call,
+            single_task_kernel_call=self._solver.single_task_kernel_call,
+            fused_task_kernel_needs_device=target == Target.Accelerator,
+            fused_task_cell_data_structure=cell_data_structure,
+            single_task_cell_data_structure=self.__temporary_cell_data_structure(
+                single_task_language, single_task_layout
             ),
         )
 
     @staticmethod
     def __is_cuda_configuration(configuration) -> bool:
         """!
-        Is this a KernelFusion.On configuration which dslhype2.cuda realises?
+        Is this a KernelFusion.FusedTask configuration which dslhype2.cuda realises?
         """
         target, _, language, _, _ = configuration
         return target == Target.Accelerator and language == OutputLanguage.MLIR
@@ -1066,7 +1058,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
     def __has_fused_cuda_kernel(self) -> bool:
         return any(
             self.__is_cuda_configuration(configuration)
-            for configuration in self._configurations[KernelFusion.On]
+            for configuration in self._configurations[KernelFusion.FusedTask]
         )
 
     @staticmethod

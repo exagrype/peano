@@ -1131,7 +1131,7 @@ Patch overlap data
 
         self.kernel_namespace = peano_project.namespace
         # Construct the call first, as it validates the PDE terms' variants
-        self._solver.compute_kernel_call = self.__construct_kernel_call(Target.Serial, False)
+        self._solver.single_task_kernel_call = self.__construct_kernel_call(Target.Serial, False)
         self._solver.compute_kernel_call_on_patch_interior = self.__construct_kernel_call(Target.Serial, False, self.kernel_function_name + "OnPatchInterior")
         self._solver.compute_kernel_call_on_shell = self.__construct_kernel_call(Target.Serial, False, self.kernel_function_name + "OnShell")
         self.max_eigenvalue_kernel_call = self.__construct_kernel_call(Target.Serial, False, self.max_eigenvalue_kernel_function_name)

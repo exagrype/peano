@@ -8,12 +8,17 @@ from peano4.api.taskgraph.FusedLoopBody import FusedLoopBody
 class FusedUpdateCell(FusedLoopBody):
     """!
 
-    Update the patches of a set of cells with one kernel call
+    Update the patches of a set of cells with the fused task kernel
 
     Counterpart of @ref exahype2.api.fv.actionsets.UpdateCell and
-    UpdateCellWithDataMovement for fused tasks: It collects the patches of all
-    tasks of the set in one exahype2::CellData object and calls the kernel once
-    for all of them.
+    UpdateCellWithDataMovement, which call the single task kernel: It collects
+    the patches of all tasks of the set in one exahype2::CellData object and
+    calls the fused task kernel once for all of them.
+
+    The user chooses both kernels (@ref exahype2.api.KernelVariants.KernelFusion). The single
+    task kernel is called once per task of the set if the set holds one task
+    only, or if the fused task kernel needs a device and the set has not been
+    deployed to one.
 
     Each task contributes pointers to its two patches, i.e. the patches are not
     copied. This does not work if the solver has auxiliary variables, as these
@@ -24,11 +29,11 @@ class FusedUpdateCell(FusedLoopBody):
     def __init__(
         self,
         solver,
-        kernel_call: str,
-        temporary_cell_data_structure: Optional[str] = None,
-        device_guard: Optional[str] = None,
-        host_kernel_call: str = "",
-        host_temporary_cell_data_structure: Optional[str] = None,
+        fused_task_kernel_call: str,
+        single_task_kernel_call: str,
+        fused_task_kernel_needs_device: bool = False,
+        fused_task_cell_data_structure: Optional[str] = None,
+        single_task_cell_data_structure: Optional[str] = None,
     ):
         """!
 
@@ -38,23 +43,22 @@ class FusedUpdateCell(FusedLoopBody):
           Has to have solver._patch and solver._patch_with_halo, and no
           auxiliary variables.
 
-        @param kernel_call: str
-          C++ call of the kernel. It gets `patchData`, or
-          `temporaryPatchData` if temporary_cell_data_structure is set.
+        @param fused_task_kernel_call: str
+          C++ call of the fused task kernel. It gets `patchData`, or
+          `temporaryPatchData` if fused_task_cell_data_structure is set.
 
-        @param temporary_cell_data_structure: str
-          C++ class which the kernel takes instead of exahype2::CellData, or
-          None. It has to offer copyBackAndDestroy().
+        @param single_task_kernel_call: str
+          Counterpart for the single task kernel, whose data holds one patch.
 
-        @param device_guard: str
-          If set, kernel_call only runs if this C++ condition holds, and
-          host_kernel_call otherwise.
+        @param fused_task_kernel_needs_device: bool
+          The fused task kernel cannot run on the host.
 
-        @param host_kernel_call: str
-          Counterpart of kernel_call if device_guard does not hold.
+        @param fused_task_cell_data_structure: str
+          C++ class which the fused task kernel takes instead of
+          exahype2::CellData, or None. It has to offer copyBackAndDestroy().
 
-        @param host_temporary_cell_data_structure: str
-          Counterpart of temporary_cell_data_structure for host_kernel_call.
+        @param single_task_cell_data_structure: str
+          Counterpart for the single task kernel.
 
         """
         assert (
@@ -62,11 +66,11 @@ class FusedUpdateCell(FusedLoopBody):
         ), f"Solver {solver.name}: fused cell updates do not support auxiliary variables"
         super().__init__()
         self._solver = solver
-        self._kernel_call = kernel_call
-        self._temporary_cell_data_structure = temporary_cell_data_structure
-        self._device_guard = device_guard
-        self._host_kernel_call = host_kernel_call
-        self._host_temporary_cell_data_structure = host_temporary_cell_data_structure
+        self._fused_task_kernel_call = fused_task_kernel_call
+        self._single_task_kernel_call = single_task_kernel_call
+        self._fused_task_kernel_needs_device = fused_task_kernel_needs_device
+        self._fused_task_cell_data_structure = fused_task_cell_data_structure
+        self._single_task_cell_data_structure = single_task_cell_data_structure
 
     def get_argument_members(self):
         return """
@@ -106,29 +110,36 @@ class FusedUpdateCell(FusedLoopBody):
 """
 
     def get_code(self):
-        kernel = self._code_to_call_kernel(
-            self._kernel_call, self._temporary_cell_data_structure
+        fused_task_kernel = self._code_to_call_kernel(
+            self._fused_task_kernel_call, self._fused_task_cell_data_structure
         )
-        if self._device_guard is not None:
-            host_kernel = self._code_to_call_kernel(
-                self._host_kernel_call, self._host_temporary_cell_data_structure
-            )
-            kernel = f"""
-          if ({self._device_guard}) {{
-{kernel}
-          }} else {{
-{host_kernel}
-          }}
-"""
+        single_task_kernel = self._code_to_call_kernel(
+            self._single_task_kernel_call, self._single_task_cell_data_structure
+        )
+        condition = "arguments.size() > 1"
+        if self._fused_task_kernel_needs_device:
+            condition += " and targetDevice >= 0"
         return f"""
-          ::exahype2::CellData<double,double> patchData(static_cast<int>(arguments.size()));
-          for (int i=0; i<patchData.numberOfCells; i++) {{
-            patchData.QIn[i]        = arguments[i]->QIn;
-            patchData.QOut[i]       = arguments[i]->QOut;
-            patchData.cellCentre[i] = arguments[i]->cellCentre;
-            patchData.cellSize[i]   = arguments[i]->cellSize;
-            patchData.t[i]          = arguments[i]->t;
-            patchData.dt[i]         = arguments[i]->dt;
+          const auto fillPatch = [](::exahype2::CellData<double,double>& patchData, int i, const FusedArgument& argument) {{
+            patchData.QIn[i]        = argument.QIn;
+            patchData.QOut[i]       = argument.QOut;
+            patchData.cellCentre[i] = argument.cellCentre;
+            patchData.cellSize[i]   = argument.cellSize;
+            patchData.t[i]          = argument.t;
+            patchData.dt[i]         = argument.dt;
+          }};
+
+          if ({condition}) {{
+            ::exahype2::CellData<double,double> patchData(static_cast<int>(arguments.size()));
+            for (int i=0; i<patchData.numberOfCells; i++) {{
+              fillPatch(patchData, i, *arguments[i]);
+            }}
+{fused_task_kernel}
+          }} else {{
+            for (const FusedArgument* argument : arguments) {{
+              ::exahype2::CellData<double,double> patchData(1);
+              fillPatch(patchData, 0, *argument);
+{single_task_kernel}
+            }}
           }}
-{kernel}
 """

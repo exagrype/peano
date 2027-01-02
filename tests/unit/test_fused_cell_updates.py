@@ -6,6 +6,7 @@ import pytest
 
 import exahype2.api
 import exahype2.api.dslhype2.cuda as cuda
+from exahype2.api.fv.actionsets import FusedUpdateCell
 import peano4.api
 import peano4.api.taskgraph
 
@@ -21,9 +22,9 @@ def _update_task(tmp_path, fused_kernel):
     scheme = exahype2.api.fv.RusanovWithExplicitEuler(solver, 9)
     solver.numerical_scheme = scheme
     kernel = exahype2.api.construct_kernel_configuration_case(stateless=True)
-    configurations = {exahype2.api.KernelFusion.Off: [kernel]}
+    configurations = {exahype2.api.KernelFusion.SingleTask: [kernel]}
     if fused_kernel:
-        configurations[exahype2.api.KernelFusion.On] = [kernel]
+        configurations[exahype2.api.KernelFusion.FusedTask] = [kernel]
     scheme._generator = exahype2.api.fv.RusanovWithExplicitEulerGenerator(
         solver, configurations
     )
@@ -41,12 +42,30 @@ def test_update_has_no_fused_body_without_a_fused_kernel(tmp_path):
     assert _update_task(tmp_path, fused_kernel=False).fused_touch_first_time is None
 
 
-def test_update_processes_a_set_of_tasks_with_one_kernel_call(tmp_path):
+def test_the_fused_task_kernel_of_the_user_processes_the_set(tmp_path):
     fused = _update_task(tmp_path, fused_kernel=True).fused_touch_first_time
-    assert "arguments.size()" in fused.get_code()
     assert "ProbeQ" in fused.get_argument_initialisation()
-    # A temporary C++ kernel works on the cell data object itself
-    assert fused.get_code().count("timeStepWithRusanov") == 1
+    # Once for the set, once for the single task
+    assert fused.get_code().count("timeStepWithRusanov") == 2
+
+
+@pytest.mark.parametrize("needs_device", [True, False])
+def test_single_task_kernel_takes_over_where_the_fused_one_cannot(needs_device):
+    solver = exahype2.api.Solver("Probe", 2)
+    solver.numerical_scheme = exahype2.api.fv.RusanovWithExplicitEuler(solver, 9)
+    code = FusedUpdateCell(
+        solver,
+        fused_task_kernel_call="fusedTaskKernel(patchData);",
+        single_task_kernel_call="singleTaskKernel(patchData);",
+        fused_task_kernel_needs_device=needs_device,
+    ).get_code()
+    fused_branch, single_branch = code.split("} else {")
+    assert "patchData(static_cast<int>(arguments.size()))" in fused_branch
+    assert "fusedTaskKernel" in fused_branch
+    assert "arguments.size() > 1" in fused_branch
+    assert ("targetDevice >= 0" in fused_branch) == needs_device
+    assert "patchData(1)" in single_branch
+    assert "singleTaskKernel" in single_branch
 
 
 _KERNEL = """define ptx_kernel void @peanoBatchKernel(ptr %0) {

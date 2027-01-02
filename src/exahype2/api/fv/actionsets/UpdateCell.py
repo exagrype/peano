@@ -113,7 +113,7 @@ class UpdateCell(AbstractFVLoopBody):
 
         """
         return f"""{self._code_to_declare_patch_data(kernel_in, kernel_out)}
-  {self._solver.compute_kernel_call}"""
+  {self._solver.single_task_kernel_call}"""
 
     def get_name(self):
         return __name__.replace(".py", "").replace(".", "_")

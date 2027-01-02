@@ -32,7 +32,7 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
         @param solver: exahype2.api.Solver
           Has to have an exahype2.api.rkfd4.CentralDifferencesWithRungeKutta
           as numerical scheme which has already constructed its kernel call,
-          i.e. solver.compute_kernel_call.
+          i.e. solver.single_task_kernel_call.
 
         @param stage: int
           Number of the Runge-Kutta stage, starting with zero.
@@ -118,7 +118,7 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
 
         """
         return f"""{self._code_to_declare_patch_data(kernel_in)}
-  {self._solver.compute_kernel_call}"""
+  {self._solver.single_task_kernel_call}"""
 
     def get_guard_of_operation(self, operation_name):
         if (

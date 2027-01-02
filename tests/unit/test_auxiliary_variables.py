@@ -332,7 +332,7 @@ def test_gpu_update_assembles_buffers_before_copying_to_the_device():
         "Bathymetry": types.SimpleNamespace(name="BathymetryHalo"),
         "Distortion": types.SimpleNamespace(name="DistortionHalo"),
     }
-    solver.compute_kernel_call = "kernel();"
+    solver.single_task_kernel_call = "kernel();"
     body = exahype2.api.fv.actionsets.UpdateCellGPU(solver, "true").get_code()
     # Stride of the kernels: three unknowns plus six auxiliary variables
     assert "int inputStride = 9 *" in body
@@ -377,7 +377,7 @@ def test_fd4_reconstructs_the_halos_of_auxiliary_variables(tmp_path):
     # The kernels see the unknowns plus the auxiliary variables
     assert (
         "Probe_rightHandSideWithFD4<\n    6,\n    2,\n    3,\n    1\n>"
-        in solver.compute_kernel_call
+        in solver.single_task_kernel_call
     )
 
 
