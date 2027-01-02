@@ -16,36 +16,34 @@ namespace tarch {
 }
 
 /**
- * Enumerator for task numbers
+ * Rank-global enumerator for tasks
  *
- * A task which other tasks depend on needs a number, and the dependencies refer
- * to this number only (see tarch::multicore::spawnTask()). Two tasks which are
- * alive at the same time hence must not share a number.
+ * The "problem" with tasks is that we often have different solvers running in
+ * parallel which all need their own task numbers. And these should, obviously,
+ * not conflict. The present enumerator tackles this problem:
  *
- * The class is a wrapper around a tarch::Enumerator. Each instance holds one of
- * its own, i.e. it keeps track of the numbers which it has handed out, and it
- * is reset on its own.
+ * The class is a wrapper layer around a set of enumerators. It is aware of the
+ * maximum number of tasks that our system can handle, and it splits this range
+ * into MaxNumberOfEnumerators equally sized parts. Every instance of this class
+ * only hands out numbers from its own part.
  *
- * ## Numbers of different instances are not disjoint
+ * If you had, for example, only numbers from 0 up to 10000-1 and at most two
+ * instances of tarch::multicore::TaskEnumerator, then the first instance would
+ * only hand out numbers from 0 to 5000-1, and the second one only from 5000 to
+ * 10000-1. They ensure that there is no conflict. The parts do not depend on how
+ * many instances exist, as numbers handed out before the construction of another
+ * instance have to remain within the range of their instance.
  *
- * Every instance starts to count at zero. The constructor lowers the maximum
- * of all instances to roughly the maximum integer divided by the number of
- * instances, but it does not shift the range of any of them. Two instances
- * hence hand out the same numbers.
- *
- * Code whose tasks can depend on each other, or which can be alive at the same
- * time and are waited for by number, therefore has to draw all numbers from
- * one instance. The generated code of the producer-consumer task graph
- * compilers does so through a static instance in the task labels (see
- * peano4.api.taskgraph.compiler.SpawnWithinTraversalAndThenWaitActionSet).
- *
- * The number administration is thread-safe. The creation of the underlying
- * tarch::Enumerator objects is protected by a semaphore which allows multiple
- * readers but only one writer.
+ * The actual task number administration is thread-safe, as we rely internally
+ * on tarch::Enumerator instances on the heap. However, the creation of these
+ * heap objects can lead to race conditions. Therefore, we protect this access
+ * explicitly with a semaphore allowing for multiple reads but only one write.
  */
 class tarch::multicore::TaskEnumerator {
   public:
     static constexpr int NoNumber = -1;
+
+    static constexpr int MaxNumberOfEnumerators = 128;
 
     TaskEnumerator();
     void reset();
@@ -53,11 +51,12 @@ class tarch::multicore::TaskEnumerator {
     /**
      * Get a new task number
      *
-     * The number is not in use within this instance. Other instances may hand
-     * out the same number (see the class documentation). The function delegates
-     * to tarch::Enumerator::getNumber() and is thread-safe.
+     * Returns a unique non-zero number which is not yet used anywhere else on
+     * this rank. The function delegates the call to an instance of
+     * @ref tarch::Enumerator::getNumber(). Consequently, it is
+     * thread-safe.
      *
-     * @return Non-negative number or tarch::Enumerator::NoNumber if there's no
+     * @return Non-zero number or tarch::Enumerator::NoNumber if there's no
      *   number left.
      */
     int getNumber();
@@ -66,7 +65,7 @@ class tarch::multicore::TaskEnumerator {
      * Release a task number
      *
      * Free a number again. number has to be the result of a previous
-     * getNumber() call on this instance. Is thread-safe.
+     * getNumber() call. Is thread-safe.
      */
     void releaseNumber( int value );
 

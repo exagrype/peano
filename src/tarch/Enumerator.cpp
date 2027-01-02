@@ -9,18 +9,19 @@
 tarch::logging::Log         tarch::Enumerator::_log( "tarch::Enumerator" );
 
 
-tarch::Enumerator::Enumerator(int max):
+tarch::Enumerator::Enumerator(int min, int max):
   _semaphore(),
   _activeNumbers(),
+  _min(min),
   _max(max),
-  _lastNumberHandedOut(-1)
+  _lastNumberHandedOut(min-1)
 {}
 
 
 void tarch::Enumerator::reset() {
   tarch::multicore::Lock lock( _semaphore );
   _activeNumbers.clear();
-  _lastNumberHandedOut = -1;
+  _lastNumberHandedOut = _min-1;
 }
 
 
@@ -34,30 +35,16 @@ int tarch::Enumerator::getNumber() {
 
   int result = NoNumber;
 
-  if ( size()<_max ) {
-    _lastNumberHandedOut++;
-
-    while (_activeNumbers.count(_lastNumberHandedOut) > 0) {
-      _lastNumberHandedOut++;
-      _lastNumberHandedOut = _lastNumberHandedOut % _max;
-    }
+  if ( size()<_max-_min ) {
+    do {
+      _lastNumberHandedOut = _lastNumberHandedOut+1<_max ? _lastNumberHandedOut+1 : _min;
+    } while (_activeNumbers.count(_lastNumberHandedOut) > 0);
 
     _activeNumbers.insert(_lastNumberHandedOut);
     result = _lastNumberHandedOut;
   }
 
   return result;
-}
-
-
-void tarch::Enumerator::setMax( int max ) {
-  for (auto& p: _activeNumbers) {
-    if (p>=_max) {
-      logError( "setMax(max)", "had handed out " << p << " while new max is set to " << max );
-      assertion(false);
-    }
-  }
-  _max = max;
 }
 
 
@@ -74,7 +61,7 @@ void tarch::Enumerator::releaseNumber( int number ) {
     assertionEquals(_activeNumbers.count(number), 1);
     _activeNumbers.erase(number);
     if (number>=_lastNumberHandedOut) {
-      _lastNumberHandedOut /= 2;
+      _lastNumberHandedOut = _min + (_lastNumberHandedOut-_min)/2;
     }
   }
 }

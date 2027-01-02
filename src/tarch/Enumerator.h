@@ -29,14 +29,15 @@ class tarch::Enumerator {
   public:
     static constexpr int NoNumber = -1;
 
-    Enumerator(int max = std::numeric_limits<int>::max()-2 );
+    /**
+     * Hand out numbers from the range [min,max)
+     */
+    Enumerator(int min = 0, int max = std::numeric_limits<int>::max()-2 );
 
     /**
      * Complete reset, which basically eliminates all the active numbers.
      */
     void reset();
-
-    void setMax( int max );
 
     /**
      * Return unique number
@@ -73,7 +74,8 @@ class tarch::Enumerator {
 
     tarch::multicore::BooleanSemaphore _semaphore;
     std::set<int>                      _activeNumbers;
-    int                                _max;
+    const int                          _min;
+    const int                          _max;
     int                                _lastNumberHandedOut;
 };
 
