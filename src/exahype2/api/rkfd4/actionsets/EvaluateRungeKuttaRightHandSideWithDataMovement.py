@@ -26,6 +26,12 @@ class EvaluateRungeKuttaRightHandSideWithDataMovement(AbstractRKFD4ActionSet):
     PDE_TERMS = ("volumetricSource", "flux", "nonconservativeProduct", "maxEigenvalue")
 
     def get_task_type_name(self):
+        """!
+
+        Adds the stage: The stages run different code, so statistics and
+        orchestrations should tell them apart.
+
+        """
         return f"{super().get_task_type_name()}::stage{self.stage}"
 
     def __init__(self, solver, stage, guard, temporary_cell_data_structure: str):

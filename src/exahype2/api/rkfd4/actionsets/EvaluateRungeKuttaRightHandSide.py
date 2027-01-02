@@ -45,9 +45,22 @@ class EvaluateRungeKuttaRightHandSide(AbstractRKFD4ActionSet):
         self.guard = guard
 
     def get_task_type_name(self):
+        """!
+
+        Adds the stage: The stages run different code, so statistics and
+        orchestrations should tell them apart.
+
+        """
         return f"{super().get_task_type_name()}::stage{self.stage}"
 
     def get_stateless_task_condition(self):
+        """!
+
+        Overwritten as the terms of a stage see the stage's time stamp and
+        not the minimum time stamp of the solver, which the condition has to
+        use, too.
+
+        """
         instance = f"repositories::{self._solver.get_name_of_global_instance()}"
         relative_time_step_size = (
             self._solver.numerical_scheme.butcher_tableau.relative_time_step_sizes()[

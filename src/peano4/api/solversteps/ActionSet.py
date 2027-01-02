@@ -180,10 +180,18 @@ class ActionSet(object):
 
         May the cell events of this action set run as fusable tasks?
 
-        A task graph compiler which spawns a cell event as task gives the task
-        a type of its own, such that Peano can fuse it with others, if the
-        action set does its work through stateless PDE terms
-        (@ref peano4.api.taskgraph.compiler.TaskType).
+        Introduced for task fusion: Peano fuses tasks of the same type only
+        and tasks without a type never. The compilers used to spawn all tasks
+        without one, as only an action set knows whether its tasks get along
+        without the state of the solver, i.e. whether they are worth fusing
+        (@ref src/peano4/api/taskgraph/adrs/0006-stateless-tasks-get-a-task-type.md).
+
+        ## Users:
+
+        @ref peano4.api.taskgraph.compiler.TaskType.task_type_of_spawned_task,
+        which the action sets of the task graph compilers call wherever they
+        spawn a cell event. The ExaHyPE 2 action sets and the refinement
+        criterion overwrite this method.
 
         ## Returns:
 
@@ -197,9 +205,27 @@ class ActionSet(object):
     def get_task_type_name(self) -> str:
         """!
 
-        Name under which the tasks of this action set are registered with
-        peano4::parallel::getTaskType(). An orchestration can identify the
-        tasks through this name.
+        Name under which the tasks of this action set are registered
+
+        Introduced together with get_stateless_task_condition(), as a task
+        type is a mere number. The name tells people and orchestrations which
+        tasks are behind it. It does not decide which tasks are fused: Each
+        spawn statement gets a number of its own, even if names coincide.
+
+        ## Users:
+
+        @ref peano4.api.taskgraph.compiler.TaskType.task_type_of_spawned_task
+        appends the event and hands the name to
+        peano4::parallel::getTaskType(). An orchestration can look it up with
+        peano4::parallel::getClassNameOfType(). The statistics record it, and
+        plot-statistics.py and inspect-statistics.py label their output with
+        it. The method is only called if get_stateless_task_condition() does
+        not return None.
+
+        ## Returns:
+
+        The action set name by default. The ExaHyPE 2 action sets add the
+        solver, as the action set names of two solvers coincide.
 
         """
         return self.get_action_set_name()

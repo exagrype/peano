@@ -18,9 +18,23 @@ class AbstractRKFD4ActionSet(ActionSet):
     """! Kinds of PDE terms (PDETerm.NAME) which the events call"""
 
     def get_stateless_task_condition(self):
+        """!
+
+        Lets the tasks be fused if the solver holds a stateless variant of
+        the PDE_TERMS, see
+        @ref peano4.api.solversteps.ActionSet.ActionSet.get_stateless_task_condition().
+
+        """
         return self._solver.get_stateless_task_condition(self.PDE_TERMS)
 
     def get_task_type_name(self):
+        """!
+
+        Adds the solver, such that statistics tell the tasks of two solvers
+        apart, see
+        @ref peano4.api.solversteps.ActionSet.ActionSet.get_task_type_name().
+
+        """
         return f"{self._solver.name}::{type(self).__name__}"
 
     def __init__(self, solver):
