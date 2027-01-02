@@ -40,6 +40,41 @@ void tarch::multicore::tests::TaskTest::run() {
   testMethod( testFusionOfTasksWithNativeSuccessors );
   testMethod( testChainsOfFusedAndNativeTasks );
   testMethod( testLimitOfHeldBackTasks );
+  testMethod( testFuseFunctor );
+}
+
+
+void tarch::multicore::tests::TaskTest::testFuseFunctor() {
+  constexpr int TaskType = 1;
+
+  int  runs        = 0;
+  int  sum         = 0;
+  int  invocations = 0;
+  auto run         = [&runs]() { runs++; };
+  auto fuse        = [&sum, &invocations](const std::vector<void*>& arguments, int targetDevice) {
+    invocations++;
+    for (void* argument : arguments) {
+      sum += *static_cast<int*>(argument);
+    }
+  };
+
+  tarch::multicore::TaskWithCopyOfFunctor first(TaskType, Task::DefaultPriority, run, std::make_shared<int>(1), fuse);
+  tarch::multicore::TaskWithCopyOfFunctor second(TaskType, Task::DefaultPriority, run, std::make_shared<int>(2), fuse);
+  tarch::multicore::TaskWithCopyOfFunctor third(TaskType, Task::DefaultPriority, run, std::make_shared<int>(4), fuse);
+
+  first.fuse({&second, &third});
+  validateEquals(invocations, 1);
+  validateEquals(sum, 7);
+  validateEquals(runs, 0);
+
+  second.run();
+  validateEquals(runs, 1);
+
+  tarch::multicore::TaskWithCopyOfFunctor fourth(TaskType, Task::DefaultPriority, run);
+  tarch::multicore::TaskWithCopyOfFunctor fifth(TaskType, Task::DefaultPriority, run);
+  fourth.fuse({&fifth});
+  validateEquals(runs, 3);
+  validateEquals(invocations, 1);
 }
 
 

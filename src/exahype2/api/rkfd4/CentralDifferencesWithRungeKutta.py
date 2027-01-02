@@ -1157,16 +1157,14 @@ Patch overlap data
             ## (see adrs/0002-eigenvalue-follows-projection.md).
             eigenvalue_task = None
             if is_last_stage and self.has_adaptive_time_step_size:
-                eigenvalue_task = peano4.api.taskgraph.Task(
-                    name=f"{name}_Compute max eigenvalue", entity=Entity.CELL
+                eigenvalue_task = peano4.api.taskgraph.CellTask(
+                    name=f"{name}_Compute max eigenvalue"
                 )
                 eigenvalue_task.use_cell(output, Access.READ_AND_WRITE)
                 eigenvalue_task.use_cell(self._solver._max_eigenvalue, Access.WRITE)
                 for auxiliary in self._solver.auxiliary_variables:
                     eigenvalue_task.use_cell(auxiliary.patch, Access.READ_AND_WRITE)
-                eigenvalue_task.add_action_set(
-                    ComputeMaxEigenvalue(self._solver, guard=cell_guard)
-                )
+                eigenvalue_task.touch_first_time = ComputeMaxEigenvalue(self._solver, guard=cell_guard)
                 eigenvalue_task.add_dependency(combination_task)
                 time_step.add_task(eigenvalue_task)
                 reduction_task = peano4.api.taskgraph.Task(

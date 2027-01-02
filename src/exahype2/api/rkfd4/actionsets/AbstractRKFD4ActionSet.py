@@ -47,6 +47,10 @@ class AbstractRKFD4ActionSet(ActionSet):
         return False
 
     def get_includes(self):
+        return self.get_includes_of_solver(self._solver)
+
+    @staticmethod
+    def get_includes_of_solver(solver):
         """!
         The includes cover the kernels the numerical scheme generates (@ref
         exahype2.api.rkfd4.CentralDifferencesWithRungeKutta), so all action
@@ -62,9 +66,9 @@ class AbstractRKFD4ActionSet(ActionSet):
 #include "exahype2/fd/PatchUtils.h"
 #include "tarch/timing/Measurement.h"
 #include "tarch/timing/Watch.h"
-#include "kernels/{self._solver.name}_fd4.h"
+#include "kernels/{solver.name}_fd4.h"
 #include "kernels/rungekutta_linear_combination.h"
 """
-            + self._solver._get_default_includes()
-            + self._solver.user_solver_includes
+            + solver._get_default_includes()
+            + solver.user_solver_includes
         )

@@ -23,7 +23,9 @@ def _time_step(scheme, tmp_path):
     solver.add_pde_term(exahype2.api.Flux(implementation="F[0] = Q[0]; F[1] = Q[1];"))
     solver.add_pde_term(exahype2.api.MaxEigenvalue(implementation="*lambdaMax = 1.0;"))
     solver.numerical_scheme = SCHEMES[scheme](solver, 9)
-    exahype2_project = types.SimpleNamespace(periodic_BC=[True, True, True], _dimensions=3)
+    exahype2_project = types.SimpleNamespace(
+        periodic_BC=[True, True, True], _dimensions=3
+    )
     peano_project = peano4.api.Project(["probe"], "probe", str(tmp_path))
     graph = peano4.api.taskgraph.Graph()
     solver.numerical_scheme.construct_output(exahype2_project, peano_project, graph)
@@ -45,7 +47,9 @@ def test_eigenvalue_is_computed_stored_and_reduced_before_the_time_step_size(
     assert reduce in cfl.dependencies
     # The refinement criterion reads the updated cells. It does not wait for
     # the eigenvalue, nor for the projection onto the faces
-    refinement = tasks[f"Probe_{exahype2.api.Solver.NumericalScheme.DYNAMIC_MESH_REFINEMENT_TASK_NAME}"]
+    refinement = tasks[
+        f"Probe_{exahype2.api.Solver.NumericalScheme.DYNAMIC_MESH_REFINEMENT_TASK_NAME}"
+    ]
     assert refinement.dependencies == [tasks["Probe_Update cell"]]
 
 
@@ -93,7 +97,7 @@ def test_update_does_not_store_an_eigenvalue(scheme, tmp_path):
             body = action_set.get_body_of_operation(
                 peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
             )
-            if type(action_set).__name__ == "ComputeMaxEigenvalue":
+            if action_set.get_action_set_name().endswith("ComputeMaxEigenvalue"):
                 assert "max_eigenvalue_kernel" not in body
                 assert "setMaxEigenvalue( 0" in body
     for name in ["Probe_Update cell", "Probe_Update cell shell"]:
@@ -106,13 +110,17 @@ def test_update_does_not_store_an_eigenvalue(scheme, tmp_path):
             assert "setMaxEigenvalue" not in body
 
 
+def _kind(action_set):
+    """! Class of an action set, or of the loop body of a CellTask"""
+    bodies = getattr(action_set, "loop_bodies", None)
+    return type(bodies[0] if bodies else action_set).__name__
+
+
 @pytest.mark.parametrize("scheme", SCHEMES)
 def test_update_eigenvalue_and_reduction_fold_into_one_traversal(scheme, tmp_path):
     _, tasks, graph = _time_step(scheme, tmp_path)
     steps = FuseSteps.translate(graph, "S", None, None)
-    names = [
-        [type(action_set).__name__ for action_set in step.action_sets] for step in steps
-    ]
+    names = [[_kind(action_set) for action_set in step.action_sets] for step in steps]
     holders = [
         step_names
         for step_names in names

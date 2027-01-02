@@ -195,6 +195,11 @@ their meaning.
 """
 
 from .Task import Task
+from .LoopBody import LoopBody
+from .FusedLoopBody import FusedLoopBody
+from .CellTask import CellTask
+from .FaceTask import FaceTask
+from .VertexTask import VertexTask
 from .Graph import Graph, wait_for_visualisations
 from .Runner import create_runner
 from . import compiler

@@ -2,6 +2,7 @@
 # use, please see the copyright notice at www.peano-framework.org
 from peano4.api.solversteps.ActionSet import ActionSet
 
+from .CreateTask import code_to_create_task
 from .TaskType import task_type_of_spawned_task
 
 
@@ -186,15 +187,12 @@ class SpawnCellTaskActionSet(ActionSet):
         statements, task_type = task_type_of_spawned_task(
             self.action_set, operation_name
         )
-        return f"""{statements}
+        fused_statements, task = code_to_create_task(
+            self.action_set, operation_name, task_type, self._lambda_captures()
+        )
+        return f"""{statements}{fused_statements}
     tarch::multicore::spawnTask(
-      new tarch::multicore::TaskWithCopyOfFunctor(
-        {task_type},
-        tarch::multicore::Task::DefaultPriority,
-        [{self._lambda_captures()}]() mutable {{
-{self.action_set.get_body_of_operation(operation_name)}
-        }}
-      ),
+      {task},
       {in_dependencies},
       {number}
     );

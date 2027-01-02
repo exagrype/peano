@@ -20,7 +20,9 @@ call one of them, as it hands the initial condition 25 entries only.
 
 def _init_point_wisely(cpp_function: str) -> exahype2.api.InitPointWisely:
     return exahype2.api.InitPointWisely(
-        implementation=f"::exagrype::initialvalues::{cpp_function}(Q, x, 0.0);"
+        implementation=f"::exagrype::initialvalues::{cpp_function}(Q, x, 0.0);",
+        # Calls a host library, i.e. must not go to a GPU
+        stateless=False,
     )
 
 
@@ -138,7 +140,9 @@ def single_black_hole(mass: float = 1.0) -> exahype2.api.InitPointWisely:
 #else
 #error "exagrype.api.initialvalues.single_black_hole() requires TwoPunctures: configure Peano with --with-gsl (or -DWITH_GSL=ON)"
 #endif
-"""
+""",
+        # TwoPunctures and GSL are not GPU-ready
+        stateless=False,
     )
 
 
@@ -174,7 +178,9 @@ def boosted_black_hole(
 #else
 #error "exagrype.api.initialvalues.boosted_black_hole() requires TwoPunctures: configure Peano with --with-gsl (or -DWITH_GSL=ON)"
 #endif
-"""
+""",
+        # TwoPunctures and GSL are not GPU-ready
+        stateless=False,
     )
 
 
@@ -220,5 +226,7 @@ def binary_black_hole(
 #else
 #error "exagrype.api.initialvalues.binary_black_hole() requires TwoPunctures: configure Peano with --with-gsl (or -DWITH_GSL=ON)"
 #endif
-"""
+""",
+        # TwoPunctures and GSL are not GPU-ready
+        stateless=False,
     )

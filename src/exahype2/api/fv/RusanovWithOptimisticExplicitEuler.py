@@ -1138,12 +1138,12 @@ Patch overlap data
         self.__create_time_step_functions(peano_project.directory)
         
         reconstruction_task           = peano4.api.taskgraph.Task(name=f"{self._solver.name}_{self.RECONSTRUCTION_TASK_NAME}", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
-        update_cell_task              = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Update cell", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
+        update_cell_task              = peano4.api.taskgraph.CellTask(name=f"{self._solver.name}_Update cell")
         update_cell_shell_task        = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Update cell shell", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
         insert_patch_interior_task    = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Insert patch interior", entity=peano4.api.taskgraph.Task.GridEntity.CELL, may_spawn_background_tasks=False)
         discard_patch_interior_task   = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Discard patch interior", entity=peano4.api.taskgraph.Task.GridEntity.CELL, may_spawn_background_tasks=False)
         project_on_faces_task         = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Project on faces", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
-        compute_eigenvalue_task       = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Compute max eigenvalue", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
+        compute_eigenvalue_task       = peano4.api.taskgraph.CellTask(name=f"{self._solver.name}_Compute max eigenvalue")
         reduce_eigenvalue_task        = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Reduce max eigenvalue", entity=peano4.api.taskgraph.Task.GridEntity.CELL)
         compute_cfl_condition_task    = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Compute global CFL condition", entity=peano4.api.taskgraph.Task.GridEntity.GLOBAL_END_OF_STEP, may_spawn_background_tasks=False)
         spawn_patch_interior_task     = peano4.api.taskgraph.Task(name=f"{self._solver.name}_Spawn patch interior update", entity=peano4.api.taskgraph.Task.GridEntity.CELL, may_spawn_background_tasks=False)
@@ -1231,11 +1231,9 @@ Patch overlap data
         update_cell_task.use_cell(self._solver._patch_with_halo, peano4.api.taskgraph.Task.DataAccess.READ_AND_DISCARD)
         update_cell_task.use_cell(self._solver._patch,           peano4.api.taskgraph.Task.DataAccess.WRITE)
         update_cell_task.use_cell(self._solver._max_eigenvalue_and_time_step_sizes,  peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE)
-        update_cell_task.add_action_set(
-            UpdateCell(
-                self._solver,
-                guard=traditional_guard,
-            )
+        update_cell_task.touch_first_time = UpdateCell(
+            self._solver,
+            guard=traditional_guard,
         )
         update_cell_task.tags.add(Solver.SolutionUpdateTaskTag)
 
@@ -1297,12 +1295,10 @@ Patch overlap data
         compute_eigenvalue_task.add_dependency(insert_patch_interior_task)
         compute_eigenvalue_task.use_cell(self._solver._patch, peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE)
         compute_eigenvalue_task.use_cell(self._solver._max_eigenvalue_and_time_step_sizes, peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE)
-        compute_eigenvalue_task.add_action_set(
-            ComputeMaxEigenvalue(
-                self._solver,
-                guard=cell_guard,
-                max_eigenvalue=self._solver._max_eigenvalue_and_time_step_sizes,
-            )
+        compute_eigenvalue_task.touch_first_time = ComputeMaxEigenvalue(
+            self._solver,
+            guard=cell_guard,
+            max_eigenvalue=self._solver._max_eigenvalue_and_time_step_sizes,
         )
         reduce_eigenvalue_task.add_dependency(compute_eigenvalue_task)
         reduce_eigenvalue_task.use_cell(self._solver._max_eigenvalue_and_time_step_sizes, peano4.api.taskgraph.Task.DataAccess.READ_AND_WRITE)

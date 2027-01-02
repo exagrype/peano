@@ -333,11 +333,7 @@ def test_gpu_update_assembles_buffers_before_copying_to_the_device():
         "Distortion": types.SimpleNamespace(name="DistortionHalo"),
     }
     solver.compute_kernel_call = "kernel();"
-    body = exahype2.api.fv.actionsets.UpdateCellGPU(
-        solver, "true"
-    ).get_body_of_operation(
-        peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME
-    )
+    body = exahype2.api.fv.actionsets.UpdateCellGPU(solver, "true").get_code()
     # Stride of the kernels: three unknowns plus six auxiliary variables
     assert "int inputStride = 9 *" in body
     assert body.index("std::vector<double> kernelIn") < body.index("CopyCellDataGPU")

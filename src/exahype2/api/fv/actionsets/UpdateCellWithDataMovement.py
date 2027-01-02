@@ -1,6 +1,6 @@
 # This file is part of the ExaHyPE2 project. For conditions of distribution and
 # use, please see the copyright notice at www.peano-framework.org
-from .AbstractFVActionSet import AbstractFVActionSet
+from .AbstractFVLoopBody import AbstractFVLoopBody
 
 from exahype2.api.Solver import Solver
 from ...AuxiliaryVariables import (
@@ -8,10 +8,9 @@ from ...AuxiliaryVariables import (
     code_to_allocate_kernel_output,
     code_to_copy_back_kernel_output,
 )
-import peano4.api
 
 
-class UpdateCellWithDataMovement(AbstractFVActionSet):
+class UpdateCellWithDataMovement(AbstractFVLoopBody):
     """!
 
     Update a Finite Volume patch (solver._patch) from its halo-augmented
@@ -48,26 +47,23 @@ class UpdateCellWithDataMovement(AbstractFVActionSet):
           peano4.api.toolbox.GridSelector).
 
         """
-        AbstractFVActionSet.__init__(self, solver)
-        self.guard = guard
+        AbstractFVLoopBody.__init__(self, solver, guard)
         self.temporary_cell_data_structure = temporary_cell_data_structure
 
-    def get_body_of_operation(self, operation_name):
-        result = ""
+    def get_code(self):
 
         stride_per_dof = self._solver.unknowns + self._solver.number_of_auxiliary_variables
         input_dofs_per_axis = self._solver.numerical_scheme.patch_size + 2 * self._solver.numerical_scheme.halo_size
         output_dofs_per_axis = self._solver.numerical_scheme.patch_size
 
 
-        if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
-            solver = self._solver
-            unknowns_in  = f"fineGridCell{solver._patch_with_halo.name}.value"
-            unknowns_out = f"fineGridCell{solver._patch.name}.value"
-            has_parameters = len(solver.auxiliary_variables) > 0
-            kernel_in  = "kernelIn.data()" if has_parameters else unknowns_in
-            kernel_out = "kernelOut.data()" if has_parameters else unknowns_out
-            result = f"""
+        solver = self._solver
+        unknowns_in  = f"fineGridCell{solver._patch_with_halo.name}.value"
+        unknowns_out = f"fineGridCell{solver._patch.name}.value"
+        has_parameters = len(solver.auxiliary_variables) > 0
+        kernel_in  = "kernelIn.data()" if has_parameters else unknowns_in
+        kernel_out = "kernelOut.data()" if has_parameters else unknowns_out
+        result = f"""
   #if Dimensions == 2
     int inputStride = {stride_per_dof} * {input_dofs_per_axis} * {input_dofs_per_axis};
     int outputStride = {stride_per_dof} * {output_dofs_per_axis} * {output_dofs_per_axis};
@@ -89,10 +85,5 @@ class UpdateCellWithDataMovement(AbstractFVActionSet):
 """
         return result
 
-    def get_guard_of_operation(self, operation_name):
-        if operation_name == peano4.api.solversteps.ActionSet.OPERATION_TOUCH_CELL_FIRST_TIME:
-            return self.guard
-        return "true"
-
-    def get_action_set_name(self):
+    def get_name(self):
         return __name__.replace(".py", "").replace(".", "_")

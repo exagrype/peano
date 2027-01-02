@@ -179,6 +179,11 @@ The target decides which kernel is written:
   (`undefined reference to tarch::accelerator::GPUMemoryManager`). How to configure it with Clang is described
   on @ref documentation_toolchains_llvm.
 
+__Routines which use a library that is not GPU-ready have to be "not stateless".__
+Register such a PDE term or initial condition with `stateless=False`, which is the default, e.g. the
+black hole initial data of ExaGRyPE, which call TwoPunctures and therefore GSL. The kernel analysis then keeps the routine
+on the host: its task gets no type for task fusion, and no device code calls the term.
+
 Code which ends up on a GPU should use `std::fmax` and `std::fabs` rather than `std::max` and `std::abs`.
 The latter two are often buggy in device code.
 

@@ -194,6 +194,23 @@ class ActionSet(object):
         """
         return None
 
+    def get_fused_body_of_operation(
+        self, operation_name: str
+    ) -> Optional["peano4.api.taskgraph.FusedLoopBody"]:
+        """!
+
+        Code which processes a set of fused tasks of this event at once
+
+        Only of relevance if a task graph compiler spawns the event as tasks,
+        and Peano fuses them (@ref get_stateless_task_condition()).
+
+        ## Returns:
+
+        None, i.e. fused tasks run one after another.
+
+        """
+        return None
+
     def get_task_type_name(self) -> str:
         """!
 
