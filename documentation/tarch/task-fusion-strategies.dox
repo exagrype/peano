@@ -158,6 +158,8 @@ project.max_number_of_held_back_tasks = 10000
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The default orchestration is determined through @ref tarch::multicore::orchestration::createDefaultStrategy().
+It uses @ref tarch::multicore::orchestration::FusionImplementation::EagerConsumerTasks,
+with and without GPUs.
 It should also ready enable fusion. 
 
 
