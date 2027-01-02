@@ -274,8 +274,8 @@ class Solver(abc.ABC):
             def __init__(self, solver: Solver, configurations: KernelConfiguration):
                 self._solver = solver
                 self._configurations = configurations
-                if KernelFusion.FusedTask not in self._configurations:
-                    self._configurations[KernelFusion.FusedTask] = []
+                if KernelFusion.FusedTasks not in self._configurations:
+                    self._configurations[KernelFusion.FusedTasks] = []
                 if KernelFusion.SingleTask not in self._configurations:
                     self._configurations[KernelFusion.SingleTask] = []
 

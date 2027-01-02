@@ -92,11 +92,23 @@ MLIRPass = IncludeMLIRFunctions \
 
 class KernelFusion(Enum):
     """!
-    What a kernel processes: one task, or all tasks of a fused set at once
+
+    What a kernel of a configuration processes
+
+    - SingleTask: The kernel processes the data of one task.
+    - FusedTasks: The kernel processes all tasks of a fused set in one call
+      (@ref documentation_tarch_task_fusion_strategies). It is optional.
+      Without it, Peano loops over the tasks of a set, and each one calls the
+      SingleTask kernel.
+
+    The key says nothing about the target or the output language of a kernel,
+    i.e. whether it runs on the CPU or a GPU and whether it is generated
+    through MLIR.
+
     """
 
     SingleTask = 0
-    FusedTask = 1
+    FusedTasks = 1
 
 # A configuration specified, in order, the type of target device, whether the kernel should
 # use the stateless variant if possible, the output language, the memory layout, and a list

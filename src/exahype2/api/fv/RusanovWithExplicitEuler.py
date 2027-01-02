@@ -578,12 +578,12 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
 
         if terms and not all(pde_term_stateless_map.values()):
             self._configurations[KernelFusion.SingleTask] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.SingleTask]]
-            self._configurations[KernelFusion.FusedTask] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.FusedTask]]
+            self._configurations[KernelFusion.FusedTasks] = [(target, False, language, layout, passes) for (target, _, language, layout, passes) in self._configurations[KernelFusion.FusedTasks]]
         # Construct the call first, as it validates the PDE terms' variants
         # Although we may generate multiple definitions for the purpose of benchmarking, we
         # only need one kernel call
         self._solver.single_task_kernel_call = self.__construct_kernel_calls(KernelFusion.SingleTask)[0]
-        self._solver.fused_task_kernel_call = self.__construct_kernel_calls(KernelFusion.FusedTask)[0]
+        self._solver.fused_task_kernel_call = self.__construct_kernel_calls(KernelFusion.FusedTasks)[0]
         # The eigenvalue kernel always runs on the host
         self._solver.numerical_scheme.max_eigenvalue_kernel_call = self.__construct_kernel_call(
             Target.Serial,
@@ -831,7 +831,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
         mlir_kernel_generated=False
 
         configuration_set = self._configurations[KernelFusion.SingleTask]
-        for new_configuration in self._configurations[KernelFusion.FusedTask]:
+        for new_configuration in self._configurations[KernelFusion.FusedTasks]:
             if self.__is_cuda_configuration(new_configuration):
                 continue
             if new_configuration not in configuration_set:
@@ -1001,14 +1001,14 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
 
         Give the cell update a fused loop body if there is a fused task kernel
 
-        The user provides one through a KernelFusion.FusedTask configuration.
+        The user provides one through a KernelFusion.FusedTasks configuration.
         Without it, Peano loops over the tasks of a fused set, and each task
         calls the single task kernel.
 
         """
-        if not self._configurations[KernelFusion.FusedTask]:
+        if not self._configurations[KernelFusion.FusedTasks]:
             return
-        configuration = self._configurations[KernelFusion.FusedTask][0]
+        configuration = self._configurations[KernelFusion.FusedTasks][0]
         target, stateless, language, memory_layout, _ = configuration
         _, _, single_task_language, single_task_layout, _ = self._configurations[
             KernelFusion.SingleTask
@@ -1050,7 +1050,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
     @staticmethod
     def __is_cuda_configuration(configuration) -> bool:
         """!
-        Is this a KernelFusion.FusedTask configuration which dslhype2.cuda realises?
+        Is this a KernelFusion.FusedTasks configuration which dslhype2.cuda realises?
         """
         target, _, language, _, _ = configuration
         return target == Target.Accelerator and language == OutputLanguage.MLIR
@@ -1058,7 +1058,7 @@ class RusanovWithExplicitEulerGenerator(Solver.NumericalScheme.NumericalSchemeGe
     def __has_fused_cuda_kernel(self) -> bool:
         return any(
             self.__is_cuda_configuration(configuration)
-            for configuration in self._configurations[KernelFusion.FusedTask]
+            for configuration in self._configurations[KernelFusion.FusedTasks]
         )
 
     @staticmethod

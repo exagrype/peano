@@ -275,7 +275,7 @@ if args.fuse_cells > 0:
     device = "::tarch::multicore::Task::Host"
     if args.gpu and args.mlir:
         device = "0"
-        configurations[exahype2.api.KernelFusion.FusedTask] = [kernel]
+        configurations[exahype2.api.KernelFusion.FusedTasks] = [kernel]
         configurations[exahype2.api.KernelFusion.SingleTask] = [
             exahype2.api.construct_kernel_configuration_case(
                 stateless=True, output_language=language

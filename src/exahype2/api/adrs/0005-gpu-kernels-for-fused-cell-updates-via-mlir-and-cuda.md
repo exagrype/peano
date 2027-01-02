@@ -13,7 +13,7 @@ back-end and the CUDA driver.
 
 ## Decision
 
-A `KernelFusion.FusedTask` configuration with `Target.Accelerator` and `OutputLanguage.MLIR` of
+A `KernelFusion.FusedTasks` configuration with `Target.Accelerator` and `OutputLanguage.MLIR` of
 `fv.RusanovWithExplicitEuler` is realised by `exahype2.api.dslhype2.cuda` when the code is
 generated:
 
@@ -27,7 +27,7 @@ generated:
   opens the CUDA driver at run time.
 
 The user picks both kernels: the single task kernel (`KernelFusion.SingleTask`) and,
-optionally, a fused task kernel (`KernelFusion.FusedTask`), which processes all patches of a
+optionally, a fused task kernel (`KernelFusion.FusedTasks`), which processes all patches of a
 set of fused tasks at once. Without a fused task kernel, Peano loops over the tasks of a set,
 and each one calls the single task kernel. The single task kernel also takes over, once per
 task, for a set of one task (a launch costs far more than one host kernel), and for a set on

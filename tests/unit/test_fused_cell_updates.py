@@ -24,7 +24,7 @@ def _update_task(tmp_path, fused_kernel):
     kernel = exahype2.api.construct_kernel_configuration_case(stateless=True)
     configurations = {exahype2.api.KernelFusion.SingleTask: [kernel]}
     if fused_kernel:
-        configurations[exahype2.api.KernelFusion.FusedTask] = [kernel]
+        configurations[exahype2.api.KernelFusion.FusedTasks] = [kernel]
     scheme._generator = exahype2.api.fv.RusanovWithExplicitEulerGenerator(
         solver, configurations
     )
